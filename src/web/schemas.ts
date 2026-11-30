@@ -1764,6 +1764,8 @@ export const SettingsUpdateSchema = z
      * 'tiles'   = label over value with a bar underneath, no icons
      */
     headerStatsStyle: z.enum(['classic', 'compact', 'tiles']).optional(),
+    /** Plan-usage chip numbers (per-device): 'used' (default) or 'remaining' (100 - used). */
+    planUsageMode: z.enum(['used', 'remaining']).optional(),
     showTokenCount: z.boolean().optional(),
     showCost: z.boolean().optional(),
     showLifecycleLog: z.boolean().optional(),

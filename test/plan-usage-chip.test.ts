@@ -44,6 +44,29 @@ function loadCodemanAppClass() {
 type UsageApp = { updatePlanUsageChip: (data: unknown) => void };
 
 describe('header plan usage chip', () => {
+  it('shows what is left when planUsageMode is remaining, keeping the color by what is used', () => {
+    const { CodemanApp, chip } = loadCodemanAppClass();
+    const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp & {
+      loadAppSettingsFromStorage: () => object;
+    };
+    app.loadAppSettingsFromStorage = () => ({ planUsageMode: 'remaining' });
+
+    app.updatePlanUsageChip({
+      fiveHour: { usedPercentage: 90, resetAt: 1000 },
+      sevenDay: { usedPercentage: 30, resetAt: 2000 },
+    });
+
+    expect(chip.innerHTML).toContain('<span class="pu-val pu-red">10%</span>');
+    expect(chip.innerHTML).toContain('<span class="pu-val pu-green">70%</span>');
+    expect(chip.title).toContain('5-hour limit: 10% left');
+    expect(chip.title).toContain('Weekly limit: 70% left');
+
+    app.loadAppSettingsFromStorage = () => ({});
+    app.updatePlanUsageChip({ fiveHour: { usedPercentage: 90, resetAt: 1000 } });
+    expect(chip.innerHTML).toContain('<span class="pu-val pu-red">90%</span>');
+    expect(chip.title).toContain('5-hour limit: 90% used');
+  });
+
   it('renders Claude first and the main Codex limits underneath', () => {
     const { CodemanApp, chip } = loadCodemanAppClass();
     const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp;

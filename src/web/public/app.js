@@ -3839,6 +3839,14 @@ class CodemanApp {
     const pct = (w) => (w && typeof w.usedPercentage === 'number' ? Math.round(w.usedPercentage) : null);
     // Per-window color by how much is used up: green < 60%, yellow 60–84%, red ≥ 85%.
     const colorClass = (p) => (p >= 85 ? 'pu-red' : p >= 60 ? 'pu-yellow' : 'pu-green');
+    // Per-device choice of showing usage (default) or remaining allowance.
+    // The color keeps following how much is USED, so red still means "almost out".
+    let remaining = false;
+    try {
+      remaining = this.loadAppSettingsFromStorage?.()?.planUsageMode === 'remaining';
+    } catch {}
+    const shown = (n) => (remaining ? Math.max(0, 100 - n) : n);
+    const word = remaining ? 'left' : 'used';
     // innerHTML here is XSS-safe ONLY because every interpolated value is a
     // coerced finite number and the labels/classes are fixed literals. If a
     // string field (e.g. modelDisplayName, which the route also broadcasts) is
@@ -3863,9 +3871,9 @@ class CodemanApp {
       }
       const n = Math.round(Number(p));
       if (!Number.isFinite(n)) return '';
-      const fill = Math.min(100, Math.max(0, n));
+      const fill = Math.min(100, Math.max(0, shown(n)));
       const cls = colorClass(n);
-      return `<span class="pu-win"><span class="pu-ring ${cls}" style="--pu:${fill}"></span><span class="pu-label">${label}</span><span class="pu-val ${cls}">${n}%</span><span class="pu-meter ${cls}"><i style="width:${fill}%"></i></span></span>`;
+      return `<span class="pu-win"><span class="pu-ring ${cls}" style="--pu:${fill}"></span><span class="pu-label">${label}</span><span class="pu-val ${cls}">${shown(n)}%</span><span class="pu-meter ${cls}"><i style="width:${fill}%"></i></span></span>`;
     };
     // The provider label only earns its space when there is more than one
     // provider to tell apart: a machine with Claude alone shows bare windows.
@@ -3898,16 +3906,16 @@ class CodemanApp {
       const lines = [];
       const five = pct(usage?.fiveHour);
       const seven = pct(usage?.sevenDay);
-      if (five !== null) lines.push(`5-hour limit: ${five}% used (resets ${resetStr(usage.fiveHour)})`);
+      if (five !== null) lines.push(`5-hour limit: ${shown(five)}% ${word} (resets ${resetStr(usage.fiveHour)})`);
       else if (idle && seven !== null) lines.push('5-hour limit: no active session window');
-      if (seven !== null) lines.push(`Weekly limit: ${seven}% used (resets ${resetStr(usage.sevenDay)})`);
+      if (seven !== null) lines.push(`Weekly limit: ${shown(seven)}% ${word} (resets ${resetStr(usage.sevenDay)})`);
       const month = pct(usage?.monthly);
       if (month !== null) {
         // Counts are coerced finite numbers, so interpolating them stays XSS-safe like the rest.
         const m = usage.monthly;
         const counts =
           Number.isFinite(m.used) && Number.isFinite(m.limit) ? `${Math.round(m.used)} of ${Math.round(m.limit)} requests, ` : '';
-        lines.push(`Premium requests this month: ${month}% used (${counts}resets ${resetStr(m)})`);
+        lines.push(`Premium requests this month: ${shown(month)}% ${word} (${counts}resets ${resetStr(m)})`);
       }
       return lines.length ? `${provider} plan usage\n${lines.join('\n')}` : '';
     };
