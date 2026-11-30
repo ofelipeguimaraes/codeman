@@ -601,7 +601,7 @@ Object.assign(CodemanApp.prototype, {
       } else {
         // No cases yet: nothing is selected and nothing can run until a case is linked or created
         select.value = '';
-        document.getElementById('dirDisplay').textContent = 'Nenhum case: vincule um projeto';
+        document.getElementById('dirDisplay').textContent = 'No case yet: link a project';
         this.updateMobileCaseLabel('');
       }
       this.updateCasePickerInput(select.value);
@@ -723,7 +723,7 @@ Object.assign(CodemanApp.prototype, {
     try {
       // A session needs a case before it can start.
       if (!options.worktree && !this._runCaseName(options)) {
-        this.showToast?.('Escolha um case (projeto) antes de abrir uma sessão.', 'error');
+        this.showToast?.('Choose a case (project) before starting a session.', 'error');
         return;
       }
       const mode = options.mode || this._runMode || 'claude';

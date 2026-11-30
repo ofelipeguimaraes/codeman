@@ -4335,7 +4335,7 @@ export function registerSessionRoutes(
     // There is no default case. A session (shell or any CLI) only starts in a
     // case the caller names; nothing falls back to (and creates) a "testcase" folder.
     if (!caseName) {
-      return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Escolha um case (projeto) para abrir a sessão.');
+      return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Choose a case (project) to start a session.');
     }
 
     // Resolved ONCE here: the same value labels a case directory this request creates
