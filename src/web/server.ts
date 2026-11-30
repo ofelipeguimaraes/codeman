@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, readFileSync, chmodSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { execSync } from 'node:child_process';
-import { hostname as getHostname, uptime as osUptime } from 'node:os';
+import { uptime as osUptime } from 'node:os';
 import { looksLikeHostReboot, newestPersistedActivity, planRebootRestore } from '../reboot-restore.js';
 import { rebootRestoreRegistry } from './reboot-restore-registry.js';
 import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
@@ -613,7 +613,6 @@ export class WebServer extends EventEmitter {
   });
   private teamWatcher: TeamWatcher = new TeamWatcher();
   private _orchestratorLoop: import('../orchestrator-loop.js').OrchestratorLoop | null = null;
-  private readonly titleHostname: string;
   private windowTitle: string;
   private readonly indexHtmlTemplate: string;
   private readonly allowUnauthenticatedNetwork: boolean;
@@ -650,8 +649,9 @@ export class WebServer extends EventEmitter {
     this.allowUnauthenticatedNetwork =
       allowUnauthenticatedNetwork || isExplicitlyEnabled(process.env.CODEMAN_ALLOW_UNAUTHENTICATED_NETWORK);
     this.allowUnauthenticatedTunnel = allowUnauthenticatedTunnel;
-    this.titleHostname = titleHostname || getHostname();
-    this.windowTitle = `codeman:${this.titleHostname}`;
+    void titleHostname; // --title-hostname still parses, but the title no longer shows a host
+    // Use the configured display name as the page title.
+    this.windowTitle = 'codeman';
     this.indexHtmlTemplate = readFileSync(join(__dirname, 'public', 'index.html'), 'utf-8');
 
     // Ingress: strip the reverse-proxy prefix so all internal routing stays
@@ -1969,7 +1969,7 @@ export class WebServer extends EventEmitter {
     // Solo renders read no settings; recomputing here would reset the shared
     // push-notification prefix (hostTitle) to the default name.
     if (!soloSessionId) {
-      this.windowTitle = `${displayName === 'Codeman' ? 'codeman' : displayName}:${this.titleHostname}`;
+      this.windowTitle = displayName === 'Codeman' ? 'codeman' : displayName;
     }
     let html = this.indexHtmlTemplate.replace(
       '<title>Codeman</title>',

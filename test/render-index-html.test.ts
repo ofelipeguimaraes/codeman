@@ -127,6 +127,13 @@ afterEach(() => {
 });
 
 describe('WebServer.renderIndexHtml', () => {
+  it('titles the page with the configured name only, without ":hostname"', async () => {
+    const { server } = makeServer({ displayName: 'VPS' });
+    expect(await render(server)).toContain('<title>VPS</title>');
+    const plain = makeServer({});
+    expect(await render(plain.server)).toContain('<title>codeman</title>');
+  });
+
   it('keeps the multi-monitor button hidden by default and reads settings FRESH', async () => {
     const { server, readSettings } = makeServer({});
     const html = await render(server);
