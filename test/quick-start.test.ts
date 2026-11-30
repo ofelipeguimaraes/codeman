@@ -137,13 +137,7 @@ describe('Quick Start API', () => {
       expect(data.data.caseName).toBe(testCaseName);
     });
 
-    it('should default to "testcase" when no caseName provided', async () => {
-      // Clean up testcase if it exists from previous runs
-      const testcasePath = join(CASES_DIR, 'testcase');
-      if (!createdCases.includes('testcase')) {
-        createdCases.push('testcase');
-      }
-
+    it('should refuse to start without a caseName (no default case)', async () => {
       const response = await fetch(`${baseUrl}/api/quick-start`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -152,8 +146,8 @@ describe('Quick Start API', () => {
 
       const data = await response.json();
 
-      expect(data.success).toBe(true);
-      expect(data.data.caseName).toBe('testcase');
+      expect(data.success).toBe(false);
+      expect(existsSync(join(CASES_DIR, 'testcase'))).toBe(false);
     });
   });
 });

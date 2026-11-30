@@ -579,7 +579,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** The case a new session from the palette starts in: the case the query names, else the Run button's case. */
   _commandPaletteCaseName(query = '') {
-    return this._findCommandPaletteCaseMatch(query) || document.getElementById('quickStartCase')?.value || 'testcase';
+    return this._findCommandPaletteCaseMatch(query) || document.getElementById('quickStartCase')?.value || '';
   },
 
   /** The case of the new-session row on screen (the palette's last render), for the agent switch. */

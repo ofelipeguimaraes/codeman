@@ -266,10 +266,6 @@ Object.assign(CodemanApp.prototype, {
       seen.add(c.name);
       normalized.push(c);
     }
-    if (!seen.has('testcase')) {
-      normalized.push({ name: 'testcase' });
-    }
-
     return normalized
       .map(c => {
         const label = this.formatCasePickerLabel(c);
@@ -304,7 +300,7 @@ Object.assign(CodemanApp.prototype, {
     const input = document.getElementById('quickStartCaseSearch');
     if (!input) return;
     const option = this.getCasePickerOptions().find(item => item.name === caseName);
-    input.value = option?.label || caseName || 'testcase';
+    input.value = option?.label || caseName || '';
     input.title = option?.label || input.value;
   },
 
@@ -368,7 +364,7 @@ Object.assign(CodemanApp.prototype, {
         } else if (cases.length > 0) {
           // The selected case was removed on disk: fall back the way the initial
           // load does, without saving it as the user's last-used case.
-          const fallback = cases.find(c => c.name === 'testcase') || cases[0];
+          const fallback = cases[0];
           select.value = fallback.name;
           this.updateDirDisplayForCase(fallback.name);
           this.updateMobileCaseLabel(fallback.name);
@@ -401,7 +397,7 @@ Object.assign(CodemanApp.prototype, {
     if (!input || !list || !select) return;
 
     const options = this.filterCasePickerOptions(this.getCasePickerOptions(), this._casePickerFilter || '');
-    const selectedName = select.value || 'testcase';
+    const selectedName = select.value || '';
     // The arrow keys walk the cases, then the action rows under them.
     const maxIndex = options.length + CASE_PICKER_ACTIONS.length - 1;
     this._casePickerActiveIndex = Math.min(Math.max(this._casePickerActiveIndex || 0, 0), maxIndex);
@@ -469,7 +465,7 @@ Object.assign(CodemanApp.prototype, {
   selectQuickStartCase(caseName, { save = true } = {}) {
     const select = document.getElementById('quickStartCase');
     if (!select) return;
-    select.value = caseName || 'testcase';
+    select.value = caseName || '';
     this.updateCasePickerInput(select.value);
     this.closeCasePicker();
     this.updateDirDisplayForCase(select.value);
@@ -597,16 +593,16 @@ Object.assign(CodemanApp.prototype, {
         this.updateDirDisplayForCase(lastUsedCase);
         this.updateMobileCaseLabel(lastUsedCase);
       } else if (cases.length > 0) {
-        // Fallback to testcase or first case
-        const firstCase = cases.find(c => c.name === 'testcase') || cases[0];
+        // Fallback to the first case (there is no default case: a session always runs in a chosen one)
+        const firstCase = cases[0];
         select.value = firstCase.name;
         this.updateDirDisplayForCase(firstCase.name);
         this.updateMobileCaseLabel(firstCase.name);
       } else {
-        // No cases exist yet - show the default case name as directory
-        select.value = 'testcase';
-        document.getElementById('dirDisplay').textContent = '~/codeman-cases/testcase';
-        this.updateMobileCaseLabel('testcase');
+        // No cases yet: nothing is selected and nothing can run until a case is linked or created
+        select.value = '';
+        document.getElementById('dirDisplay').textContent = 'Nenhum case: vincule um projeto';
+        this.updateMobileCaseLabel('');
       }
       this.updateCasePickerInput(select.value);
       this.renderCasePickerList();
@@ -725,6 +721,11 @@ Object.assign(CodemanApp.prototype, {
     }
 
     try {
+      // A session needs a case before it can start.
+      if (!options.worktree && !this._runCaseName(options)) {
+        this.showToast?.('Escolha um case (projeto) antes de abrir uma sessão.', 'error');
+        return;
+      }
       const mode = options.mode || this._runMode || 'claude';
       if (mode === 'shell') {
         return await this.runShell(options);
@@ -2157,7 +2158,7 @@ Object.assign(CodemanApp.prototype, {
   /** The case a launch runs in: its worktree's, the one it names (a tab's "+"), else the toolbar's. */
   _runCaseName(options) {
     if (options.worktree) return options.worktree.caseName;
-    return options.caseName || document.getElementById('quickStartCase').value || 'testcase';
+    return options.caseName || document.getElementById('quickStartCase')?.value || '';
   },
 
   /**
@@ -3619,7 +3620,8 @@ Object.assign(CodemanApp.prototype, {
     const popover = document.getElementById('caseSettingsPopover');
     if (popover.classList.contains('hidden')) {
       // Load settings for current case
-      const caseName = document.getElementById('quickStartCase').value || 'testcase';
+      const caseName = document.getElementById('quickStartCase').value;
+      if (!caseName) return;
       const settings = this.getCaseSettings(caseName);
       document.getElementById('caseAgentTeams').checked = settings.agentTeams;
       document.getElementById('caseOpusContext1m').checked = settings.opusContext1m;
@@ -3758,7 +3760,8 @@ Object.assign(CodemanApp.prototype, {
   },
 
   onCaseSettingChanged() {
-    const caseName = document.getElementById('quickStartCase').value || 'testcase';
+    const caseName = document.getElementById('quickStartCase').value;
+    if (!caseName) return;
     const settings = this.getCaseSettings(caseName);
     settings.agentTeams = document.getElementById('caseAgentTeams').checked;
     settings.opusContext1m = document.getElementById('caseOpusContext1m').checked;
@@ -3773,7 +3776,8 @@ Object.assign(CodemanApp.prototype, {
   toggleCaseSettingsMobile() {
     const popover = document.getElementById('caseSettingsPopoverMobile');
     if (popover.classList.contains('hidden')) {
-      const caseName = document.getElementById('quickStartCase').value || 'testcase';
+      const caseName = document.getElementById('quickStartCase').value;
+      if (!caseName) return;
       const settings = this.getCaseSettings(caseName);
       document.getElementById('caseAgentTeamsMobile').checked = settings.agentTeams;
       document.getElementById('caseOpusContext1mMobile').checked = settings.opusContext1m;
@@ -3793,7 +3797,8 @@ Object.assign(CodemanApp.prototype, {
   },
 
   onCaseSettingChangedMobile() {
-    const caseName = document.getElementById('quickStartCase').value || 'testcase';
+    const caseName = document.getElementById('quickStartCase').value;
+    if (!caseName) return;
     const settings = this.getCaseSettings(caseName);
     settings.agentTeams = document.getElementById('caseAgentTeamsMobile').checked;
     settings.opusContext1m = document.getElementById('caseOpusContext1mMobile').checked;
@@ -5567,7 +5572,7 @@ Object.assign(CodemanApp.prototype, {
         }
         await this.loadQuickStartCases(currentCase === name ? null : currentCase);
         if (currentCase === name) {
-          await this.saveLastUsedCase(document.getElementById('quickStartCase')?.value || 'testcase');
+          { const next = document.getElementById('quickStartCase')?.value; if (next) await this.saveLastUsedCase(next); }
         }
       } else {
         this.showToast(data.error || 'Failed to delete case', 'error');
@@ -5646,7 +5651,7 @@ Object.assign(CodemanApp.prototype, {
     if (currentDeleted) select?.blur?.();
     await this.loadQuickStartCases(currentDeleted ? null : currentCase);
     if (currentDeleted) {
-      await this.saveLastUsedCase(document.getElementById('quickStartCase')?.value || 'testcase');
+      { const next = document.getElementById('quickStartCase')?.value; if (next) await this.saveLastUsedCase(next); }
     }
     this.renderCaseManageList();
   },

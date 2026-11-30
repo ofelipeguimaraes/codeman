@@ -186,13 +186,7 @@ describe('Run launch synchronization', () => {
 
     // Fail loudly if the scan matched nothing: a silently empty scan would make
     // every assertion below vacuously true.
-    expect([...bodies.keys()]).toEqual(
-      expect.arrayContaining([
-        'runClaude',
-        'runShell',
-        '_runCliMode',
-      ])
-    );
+    expect([...bodies.keys()]).toEqual(expect.arrayContaining(['runClaude', 'runShell', '_runCliMode']));
 
     for (const [name, body] of bodies) {
       expect(body, `${name}() must not clear a terminal it may not own`).not.toContain('this.terminal.clear(');
@@ -228,8 +222,8 @@ describe('Run launch synchronization', () => {
         })
     );
 
-    const first = app.run();
-    const duplicate = app.run();
+    const first = app.run({ caseName: 'proj' });
+    const duplicate = app.run({ caseName: 'proj' });
 
     expect(app.runClaude).toHaveBeenCalledTimes(1);
     expect(runBtn.disabled).toBe(true);
@@ -240,6 +234,30 @@ describe('Run launch synchronization', () => {
 
     expect(runBtn.disabled).toBe(false);
     expect(runBtn.removeAttribute).toHaveBeenCalledWith('aria-busy');
+  });
+
+  it('refuses to run without a chosen case (no default testcase)', async () => {
+    const CodemanApp = function CodemanApp(this: any) {};
+    const context = vm.createContext({
+      CodemanApp,
+      localStorage: { getItem: () => null, setItem: () => {} },
+      document: { getElementById: (id: string) => (id === 'quickStartCase' ? { value: '' } : null) },
+      console,
+    });
+    const sessionUi = readFileSync(resolve(import.meta.dirname, '../src/web/public/session-ui.js'), 'utf8');
+    vm.runInContext(sessionUi, context, { filename: 'session-ui.js' });
+    const app = new (CodemanApp as any)();
+    app._runMinLockMs = 0;
+    app.runClaude = vi.fn(async () => {});
+    app.runShell = vi.fn(async () => {});
+    app.showToast = vi.fn();
+
+    await app.run();
+    await app.run({ mode: 'shell' });
+
+    expect(app.runClaude).not.toHaveBeenCalled();
+    expect(app.runShell).not.toHaveBeenCalled();
+    expect(app.showToast).toHaveBeenCalledTimes(2);
   });
 
   it('renders a POST response session immediately without waiting for SSE', async () => {
@@ -799,13 +817,7 @@ describe('case selector refresh', () => {
 
     const options = app.buildCasePickerOptions(cases);
 
-    expect(options.map((option: any) => option.name)).toEqual([
-      'Alpha',
-      'moneytrove',
-      'plex-previews',
-      'testcase',
-      'zeta',
-    ]);
+    expect(options.map((option: any) => option.name)).toEqual(['Alpha', 'moneytrove', 'plex-previews', 'zeta']);
     expect(options.find((option: any) => option.name === 'moneytrove')?.label).toBe('moneytrove @ mac-mini');
     expect(app.filterCasePickerOptions(options, 'MAC').map((option: any) => option.name)).toEqual(['moneytrove']);
     expect(app.filterCasePickerOptions(options, 'plex').map((option: any) => option.name)).toEqual(['plex-previews']);
@@ -953,9 +965,9 @@ describe('case selector refresh', () => {
     expect(elements.quickStartCaseList.innerHTML).toContain('No cases match');
     expect(elements.quickStartCaseList.innerHTML).toContain('data-case-action="add"');
 
-    // The arrow keys walk past the cases (Alpha, testcase, zeta) onto the rows; Enter runs one.
+    // The arrow keys walk past the cases (Alpha, zeta) onto the rows; Enter runs one.
     app.openCasePicker('');
-    for (let i = 0; i < 3; i++) listeners.keydown({ key: 'ArrowDown', preventDefault: vi.fn() });
+    for (let i = 0; i < 2; i++) listeners.keydown({ key: 'ArrowDown', preventDefault: vi.fn() });
     expect(elements.quickStartCaseList.innerHTML).toMatch(
       /class="case-combobox-action active"[^>]*data-case-action="add"/
     );

@@ -4308,7 +4308,7 @@ export function registerSessionRoutes(
     if (capMsg) return createErrorResponse(ApiErrorCode.SESSION_BUSY, capMsg);
 
     const {
-      caseName = 'testcase',
+      caseName,
       sessionName,
       mode = 'claude',
       modelOverride,
@@ -4331,6 +4331,12 @@ export function registerSessionRoutes(
       tabGroupId,
       worktree,
     } = parseBody(QuickStartSchema, req.body);
+
+    // There is no default case. A session (shell or any CLI) only starts in a
+    // case the caller names; nothing falls back to (and creates) a "testcase" folder.
+    if (!caseName) {
+      return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Escolha um case (projeto) para abrir a sessão.');
+    }
 
     // Resolved ONCE here: the same value labels a case directory this request creates
     // (agent-case-marker.ts) and draws the tab lineage line on the session below.

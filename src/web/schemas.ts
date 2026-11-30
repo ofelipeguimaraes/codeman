@@ -2361,11 +2361,7 @@ export const DiscordNotifySchema = z
 
 /** POST /api/ralph-loop/start */
 export const RalphLoopStartSchema = z.object({
-  caseName: z
-    .string()
-    .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid case name format')
-    .optional()
-    .default('testcase'),
+  caseName: z.string().regex(/^[a-zA-Z0-9_-]+$/, 'Invalid case name format'),
   taskDescription: z.string().min(1).max(100000),
   completionPhrase: z.string().max(100).default('COMPLETE'),
   maxIterations: z.number().int().min(0).max(1000).nullable().default(10),
