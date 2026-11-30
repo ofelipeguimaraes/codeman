@@ -1,0 +1,60 @@
+/** @fileoverview Claude plan usage read from Anthropic. */
+
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parseClaudeUsage, readClaudeAccessToken, readClaudePlanUsage } from '../src/claude-plan-usage.js';
+
+const ORIG = process.env.CLAUDE_CONFIG_DIR;
+let dir: string | null = null;
+
+function login(accessToken: string, expiresAt: number) {
+  dir = mkdtempSync(join(tmpdir(), 'claude-usage-'));
+  writeFileSync(join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken, expiresAt } }));
+  process.env.CLAUDE_CONFIG_DIR = dir;
+}
+
+afterEach(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = null;
+  if (ORIG === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+  else process.env.CLAUDE_CONFIG_DIR = ORIG;
+});
+
+describe('Claude plan usage', () => {
+  it('maps five_hour and seven_day to the chip windows', () => {
+    const t = parseClaudeUsage({
+      five_hour: { utilization: 10, resets_at: '2026-11-30T08:00:00+00:00' },
+      seven_day: { utilization: 9, resets_at: '2026-12-06T17:00:00+00:00' },
+    });
+    expect(t?.fiveHour).toEqual({ usedPercentage: 10, resetAt: Date.parse('2026-11-30T08:00:00+00:00') });
+    expect(t?.sevenDay?.usedPercentage).toBe(9);
+  });
+
+  it('returns null when there is no window', () => {
+    expect(parseClaudeUsage({ five_hour: null, seven_day: { utilization: null } })).toBeNull();
+    expect(parseClaudeUsage(null)).toBeNull();
+  });
+
+  it('reads the token from the credentials file and skips an expired one', async () => {
+    login('tok-ok', Date.now() + 3_600_000);
+    expect(await readClaudeAccessToken('linux')).toBe('tok-ok');
+    rmSync(dir as string, { recursive: true, force: true });
+    login('tok-old', Date.now() - 1000);
+    expect(await readClaudeAccessToken('linux')).toBeNull();
+  });
+
+  it('asks the usage endpoint with the token and gives up quietly on an error', async () => {
+    login('tok-ok', Date.now() + 3_600_000);
+    const ok = vi.fn(
+      async () => new Response(JSON.stringify({ five_hour: { utilization: 42, resets_at: '2026-11-30T08:00:00Z' } }))
+    );
+    const usage = await readClaudePlanUsage(ok as unknown as typeof fetch);
+    expect(usage?.fiveHour?.usedPercentage).toBe(42);
+    const init = (ok.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-ok');
+    const bad = vi.fn(async () => new Response('nope', { status: 401 }));
+    expect(await readClaudePlanUsage(bad as unknown as typeof fetch)).toBeNull();
+  });
+});

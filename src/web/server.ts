@@ -198,7 +198,13 @@ import { SseEvent } from './sse-events.js';
 import { MAX_ROUTE_PARAM_LENGTH } from './route-helpers.js';
 import { mutateSettingsFile } from './settings-writer.js';
 import { migrateAgentSkillDefault } from './agent-skill-default-migration.js';
-import { getLatestPlanUsage, setLatestCodexPlanUsage, setLatestCopilotPlanUsage } from './plan-usage-latest.js';
+import {
+  getLatestPlanUsage,
+  setLatestCodexPlanUsage,
+  setLatestCopilotPlanUsage,
+  setLatestPlanUsage,
+} from './plan-usage-latest.js';
+import { readClaudePlanUsage } from '../claude-plan-usage.js';
 import { telemetrySignature } from '../usage-telemetry.js';
 import { readCodexPlanUsage, resolveCodexBinaryPath } from '../utils/codex-cli-resolver.js';
 import { isCopilotAvailable } from '../utils/copilot-cli-resolver.js';
@@ -280,6 +286,8 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 // while capping growth of `sseClientsById` and blocking pathological inputs.
 const SSE_CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CODEX_USAGE_POLL_INTERVAL_MS = 5 * 60_000;
+// Read Claude limits directly from Anthropic as well as from the live statusline.
+const CLAUDE_USAGE_POLL_INTERVAL_MS = 2 * 60_000;
 // Copilot's quota is read over the network from GitHub, and a monthly figure moves slowly.
 const COPILOT_USAGE_POLL_INTERVAL_MS = 10 * 60_000;
 
@@ -549,6 +557,8 @@ export class WebServer extends EventEmitter {
   private lastRecordedTokens: Map<string, { input: number; output: number }> = new Map();
   private codexUsageRefreshInFlight = false;
   private lastCodexUsageSignature: string | null = null;
+  private claudeUsageRefreshInFlight = false;
+  private lastClaudeUsageSignature: string | null = null;
   private copilotUsageRefreshInFlight = false;
   private lastCopilotUsageSignature: string | null = null;
   // Server startup time for respawn grace period calculation
@@ -3424,6 +3434,28 @@ export class WebServer extends EventEmitter {
     }
   }
 
+  /**
+   * Claude plan limits (5-hour and weekly) for the header chip, read from Anthropic with the
+   * login Claude Code keeps on this host. Keeps the chip right when no Claude session runs here;
+   * a statusline report from a live session still updates it in between.
+   */
+  private async refreshClaudePlanUsage(): Promise<void> {
+    if (this.claudeUsageRefreshInFlight) return;
+    this.claudeUsageRefreshInFlight = true;
+    try {
+      const usage = await readClaudePlanUsage();
+      if (!usage) return;
+      const signature = telemetrySignature(usage);
+      if (signature === this.lastClaudeUsageSignature) return;
+      this.lastClaudeUsageSignature = signature;
+      const snapshot = setLatestPlanUsage({ ...usage });
+      this.cachedLightState = null;
+      this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+    } finally {
+      this.claudeUsageRefreshInFlight = false;
+    }
+  }
+
   private async refreshCodexPlanUsage(): Promise<void> {
     if (this.codexUsageRefreshInFlight) return;
     this.codexUsageRefreshInFlight = true;
@@ -3685,6 +3717,10 @@ export class WebServer extends EventEmitter {
     // Main Codex subscription limits come from the signed-in local CLI. Keep
     // this read-only and host-scoped; multi-user SSE routing makes it admin-only.
     if (!this.testMode) {
+      void this.refreshClaudePlanUsage();
+      this.cleanup.setInterval(() => void this.refreshClaudePlanUsage(), CLAUDE_USAGE_POLL_INTERVAL_MS, {
+        description: 'Claude plan-usage refresh',
+      });
       void this.refreshCodexPlanUsage();
       this.cleanup.setInterval(() => void this.refreshCodexPlanUsage(), CODEX_USAGE_POLL_INTERVAL_MS, {
         description: 'Codex plan-usage refresh',
