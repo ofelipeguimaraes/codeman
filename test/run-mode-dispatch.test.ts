@@ -59,6 +59,8 @@ function loadHarness(catalog: Array<{ id: string; kind: string; enabled: boolean
   win.eval(`${SESSION_UI_JS}\nwindow.__TEST_RUN_MODE_LAUNCH = RUN_MODE_LAUNCH;`);
   const app = new win.CodemanApp();
   app._runMinLockMs = 0; // run() otherwise holds its lock for >= 500ms per call
+  // run() requires a case, so the harness names one.
+  app._runCaseName = () => 'proj';
   app.runClaude = vi.fn(async () => 'claude');
   app.runShell = vi.fn(async () => 'shell');
   app._runCliMode = vi.fn(async (mode: string) => `cli:${mode}`);

@@ -287,7 +287,7 @@ describe('advisorModel request validation', () => {
   it.each([
     ['CreateSessionSchema', CreateSessionSchema, { workingDir: '/tmp' }],
     ['QuickStartSchema', QuickStartSchema, {}],
-    ['RalphLoopStartSchema', RalphLoopStartSchema, { taskDescription: 'x' }],
+    ['RalphLoopStartSchema', RalphLoopStartSchema, { taskDescription: 'x', caseName: 'proj' }],
   ] as const)('%s accepts advisor models and rejects the rest', (_name, schema, base) => {
     expect(schema.safeParse({ ...base, advisorModel: 'opus' }).success).toBe(true);
     expect(schema.safeParse({ ...base, advisorModel: 'claude-fable-5-1' }).success).toBe(true);
