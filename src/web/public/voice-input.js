@@ -711,7 +711,7 @@ const VoiceInput = {
       || (navigator.maxTouchPoints > 0 && /Linux/i.test(navigator.platform || '') && !/CrOS/.test(ua));
     this.recognition.continuous = !this._webSpeechSingleUtterance;
     this.recognition.interimResults = true;
-    this.recognition.lang = 'en-US';
+    this.recognition.lang = this._getDeepgramConfig().language || 'pt-BR';
     this.recognition.maxAlternatives = 1;
 
     this.recognition.onresult = (e) => this._onWebSpeechResult(e);
@@ -782,7 +782,7 @@ const VoiceInput = {
     ClaudeVoiceProvider.start({
       // The upstream endpoint wants a bare language tag; the Deepgram picker's
       // 'en-US' style narrows to its base, and 'multi' means auto-detect.
-      language: (cfg.language || 'en-US').split('-')[0],
+      language: (cfg.language || 'pt-BR').split('-')[0],
       keyterms,
       onStream: (stream) => this._startLevelMeter(stream),
       onResult: (text, isFinal) => {
@@ -831,7 +831,7 @@ const VoiceInput = {
 
     DeepgramProvider.start({
       apiKey: cfg.apiKey,
-      language: cfg.language || 'en-US',
+      language: cfg.language || 'pt-BR',
       keyterms,
       onStream: (stream) => {
         this._startLevelMeter(stream);

@@ -811,7 +811,7 @@ Object.assign(CodemanApp.prototype, {
     // Voice settings (loaded from localStorage only)
     const voiceCfg = VoiceInput._getDeepgramConfig();
     document.getElementById('voiceDeepgramKey').value = voiceCfg.apiKey || '';
-    document.getElementById('voiceLanguage').value = voiceCfg.language || 'en-US';
+    document.getElementById('voiceLanguage').value = voiceCfg.language || 'pt-BR';
     document.getElementById('voiceKeyterms').value = voiceCfg.keyterms || DEFAULT_VOICE_KEYTERMS;
     document.getElementById('voiceInsertMode').value = voiceCfg.insertMode || 'direct';
     document.getElementById('voiceProvider').value = voiceCfg.provider || 'auto';
