@@ -25,6 +25,24 @@
   font-weight: 100 800;
   src: url('fonts/jetbrains-mono-variable.woff2') format('woff2');
 }
+/* Terminal font, matching the macOS Terminal
+   (MesloLGSDZ Nerd Font, Apache 2.0 + MIT, fonts/LICENSE-meslo.txt). Bundled so it is
+   also used where it is not installed (iPhone). Subset to text, punctuation and box
+   drawing; the icons keep coming from Symbols Nerd Font Mono below. */
+@font-face {
+  font-family: 'MesloLGSDZ Nerd Font Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('fonts/meslo-lgsdz-nerd-font-mono-regular.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'MesloLGSDZ Nerd Font Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('fonts/meslo-lgsdz-nerd-font-mono-bold.woff2') format('woff2');
+}
 /* Icons-only per-glyph fallback for the terminal (Symbols Nerd Font Mono, MIT,
    fonts/LICENSE-nerd-fonts.txt). Sits BEHIND the text fonts in the xterm stack
    (constants.js: TERMINAL_FONT_DEFAULT_STACK), so it only ever supplies the

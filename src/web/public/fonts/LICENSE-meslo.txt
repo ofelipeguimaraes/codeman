@@ -1,0 +1,8 @@
+Meslo LG (MesloLGSDZ) — Copyright (c) 2009-2013 André Berg.
+Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Source: https://github.com/andreberg/Meslo-Font
+
+The files meslo-lgsdz-nerd-font-mono-*.woff2 are subsets (text, punctuation and box
+drawing) of the Nerd Fonts patched build "MesloLGSDZ Nerd Font Mono"
+(https://github.com/ryanoasis/nerd-fonts, MIT, see LICENSE-nerd-fonts.txt),
+converted to WOFF2 for this fork.

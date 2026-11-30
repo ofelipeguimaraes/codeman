@@ -1171,7 +1171,7 @@ Object.assign(CodemanApp.prototype, {
       // slot, so an untouched install renders exactly as it always has.
       ...window.CodemanTerminalFont.resolveWeights(fontSettings),
       // Use smaller font on mobile to fit more columns (prevents wrapping of Claude's status line)
-      fontSize: MobileDetection.getDeviceType() === 'mobile' ? 10 : 14,
+      fontSize: MobileDetection.getDeviceType() === 'mobile' ? 10 : 12,
       lineHeight: 1.2,
       cursorBlink: false,
       cursorStyle: 'block',
@@ -6717,7 +6717,7 @@ Object.assign(CodemanApp.prototype, {
       this.setTileFontSize(Math.min(this._tileGridFontSize() + 2, 24));
       return;
     }
-    const current = this.terminal.options.fontSize || 14;
+    const current = this.terminal.options.fontSize || 12;
     this.setFontSize(Math.min(current + 2, 24));
   },
 
@@ -6726,7 +6726,7 @@ Object.assign(CodemanApp.prototype, {
       this.setTileFontSize(Math.max(this._tileGridFontSize() - 2, 10));
       return;
     }
-    const current = this.terminal.options.fontSize || 14;
+    const current = this.terminal.options.fontSize || 12;
     this.setFontSize(Math.max(current - 2, 10));
   },
 
@@ -6864,7 +6864,7 @@ Object.assign(CodemanApp.prototype, {
   async _awaitTerminalFont() {
     try {
       if (typeof document === 'undefined' || !document.fonts?.load) return;
-      const size = this.terminal?.options?.fontSize || 14;
+      const size = this.terminal?.options?.fontSize || 12;
       const families = String(this.terminal?.options?.fontFamily || '')
         .split(',')
         .map((family) => family.trim().replace(/^["']|["']$/g, ''))

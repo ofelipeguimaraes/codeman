@@ -1200,7 +1200,7 @@ const TERMINAL_FONT_WAIT_MS = 2000;
 const TERMINAL_FONT_UNMEASURED = new Set(['monospace', 'serif', 'sans-serif', 'system-ui', 'symbols nerd font mono']);
 
 const TERMINAL_FONT_DEFAULT_STACK =
-  '"Fira Code", "Cascadia Code", "JetBrains Mono", "SF Mono", Monaco, "Symbols Nerd Font Mono", monospace';
+  '"MesloLGSDZ Nerd Font Mono", "Fira Code", "Cascadia Code", "JetBrains Mono", "SF Mono", Monaco, "Symbols Nerd Font Mono", monospace';
 
 /**
  * Resolve the xterm fontFamily from the per-device `terminalFontFamily`
