@@ -3878,7 +3878,10 @@ class CodemanApp {
     // The provider label only earns its space when there is more than one
     // provider to tell apart: a machine with Claude alone shows bare windows.
     const hasWindows = (usage) =>
-      pct(usage?.fiveHour) !== null || pct(usage?.sevenDay) !== null || pct(usage?.monthly) !== null;
+      pct(usage?.fiveHour) !== null ||
+      pct(usage?.sevenDay) !== null ||
+      pct(usage?.fableWeekly) !== null ||
+      pct(usage?.monthly) !== null;
     const labelled = [data, data.codex, data.copilot].filter(hasWindows).length > 1;
     const row = (provider, usage, idle) => {
       // hasWindows() gates the row, so a placeholder can only ever appear
@@ -3889,6 +3892,7 @@ class CodemanApp {
       const windows = [
         seg('5h', pct(usage?.fiveHour), idle),
         seg('7d', pct(usage?.sevenDay), idle),
+        seg('Fable', pct(usage?.fableWeekly), false),
         seg('mo', pct(usage?.monthly), false),
       ].filter(Boolean);
       if (!windows.length) return '';
@@ -3909,6 +3913,10 @@ class CodemanApp {
       if (five !== null) lines.push(`5-hour limit: ${shown(five)}% ${word} (resets ${resetStr(usage.fiveHour)})`);
       else if (idle && seven !== null) lines.push('5-hour limit: no active session window');
       if (seven !== null) lines.push(`Weekly limit: ${shown(seven)}% ${word} (resets ${resetStr(usage.sevenDay)})`);
+      const fable = pct(usage?.fableWeekly);
+      if (fable !== null) {
+        lines.push(`Fable weekly limit: ${shown(fable)}% ${word} (resets ${resetStr(usage.fableWeekly)})`);
+      }
       const month = pct(usage?.monthly);
       if (month !== null) {
         // Counts are coerced finite numbers, so interpolating them stays XSS-safe like the rest.

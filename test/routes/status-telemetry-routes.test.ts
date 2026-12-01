@@ -14,6 +14,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRouteTestHarness, type RouteTestHarness } from './_route-test-utils.js';
 import { registerStatusTelemetryRoutes } from '../../src/web/routes/status-telemetry-routes.js';
 import { SessionPromptCache, SessionStatusTelemetry } from '../../src/web/sse-events.js';
+import { getLatestPlanUsage, setLatestPlanUsage } from '../../src/web/plan-usage-latest.js';
 import { Session } from '../../src/session.js';
 
 const SID = 'test-session-1'; // default id created by createMockRouteContext
@@ -50,6 +51,21 @@ describe('POST /api/status-telemetry', () => {
       fiveHour: { usedPercentage: 15 },
       sevenDay: { usedPercentage: 34 },
     });
+  });
+
+  it('keeps the polled Fable window through a statusline report and clears it on a later poll', async () => {
+    const fableWeekly = { usedPercentage: 70, resetAt: 1781827200000 };
+    const sevenDay = { usedPercentage: 34, resetAt: 1781827200000 };
+    setLatestPlanUsage({ sevenDay, fableWeekly });
+
+    await post({ sessionId: SID, data: REAL });
+    expect(h.ctx.broadcast).toHaveBeenCalledWith(
+      SessionStatusTelemetry,
+      expect.objectContaining({ sessionId: SID, sevenDay, fableWeekly })
+    );
+    expect(getLatestPlanUsage()?.fableWeekly).toEqual(fableWeekly);
+
+    expect(setLatestPlanUsage({ sevenDay })).not.toHaveProperty('fableWeekly');
   });
 
   describe('context report (auto-compact and auto-clear)', () => {

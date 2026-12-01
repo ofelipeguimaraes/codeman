@@ -3435,7 +3435,7 @@ export class WebServer extends EventEmitter {
   }
 
   /**
-   * Claude plan limits (5-hour and weekly) for the header chip, read from Anthropic with the
+   * Claude plan limits (5-hour, weekly and Fable) for the header chip, read from Anthropic with the
    * login Claude Code keeps on this host. Keeps the chip right when no Claude session runs here;
    * a statusline report from a live session still updates it in between.
    */

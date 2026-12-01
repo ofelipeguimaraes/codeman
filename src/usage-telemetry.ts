@@ -52,6 +52,8 @@ export interface UsageWindow {
 export interface StatusTelemetry {
   fiveHour?: UsageWindow;
   sevenDay?: UsageWindow;
+  /** The model-scoped weekly Fable limit reported by the Claude account poll. */
+  fableWeekly?: UsageWindow;
   /** A calendar-month quota (GitHub Copilot's premium requests); not a rolling 5h/7d window. */
   monthly?: UsageWindow;
   /** Context-window percent used, 0–100 (bonus field from the same payload). */
@@ -342,8 +344,8 @@ export function formatSessionStatusText(s: SessionStatus | null, now: number = D
  * Stable signature for change-detection — the statusline fires on every
  * assistant message, so the route only rebroadcasts when this value changes.
  *
- * Keys on EXACTLY the values the header chip displays: the two windows' ROUNDED
- * percentages (the chip renders `Math.round`) + their reset times. Deliberately
+ * Keys on the values the header chip displays: the windows' rounded percentages
+ * (the chip renders `Math.round`), reset times and request counts. Deliberately
  * excludes contextUsedPercentage / costUsd / modelDisplayName — none are shown
  * in the chip, and contextUsedPercentage in particular drifts on every assistant
  * message, which would defeat the dedup and fan out a redundant SSE broadcast +
@@ -356,7 +358,9 @@ export function telemetrySignature(t: StatusTelemetry): string {
     t.sevenDay ? Math.round(t.sevenDay.usedPercentage) : null,
     t.sevenDay?.resetAt ?? null,
   ];
-  // Appended only when present, so the Claude and Codex signatures are byte-identical to before.
+  if (t.fableWeekly) {
+    parts.push(Math.round(t.fableWeekly.usedPercentage), t.fableWeekly.resetAt);
+  }
   // The limit is part of it: a plan change mid-month (300 to 1500 with 100 used) keeps `used` and the reset.
   if (t.monthly) {
     parts.push(

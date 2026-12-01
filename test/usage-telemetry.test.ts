@@ -256,6 +256,14 @@ describe('formatSessionStatusText', () => {
 });
 
 describe('telemetrySignature', () => {
+  it('changes when only the Fable percentage or reset changes', () => {
+    const fableWeekly = { usedPercentage: 43, resetAt: 3000 };
+    const signature = telemetrySignature({ fableWeekly });
+    expect(telemetrySignature({ fableWeekly: { ...fableWeekly, usedPercentage: 44 } })).not.toBe(signature);
+    expect(telemetrySignature({ fableWeekly: { ...fableWeekly, resetAt: 4000 } })).not.toBe(signature);
+    expect(telemetrySignature({})).not.toBe(signature);
+  });
+
   it('is stable for equal telemetry and changes when a percentage moves', () => {
     const a = parseStatusTelemetry(REAL)!;
     const b = parseStatusTelemetry(REAL)!;

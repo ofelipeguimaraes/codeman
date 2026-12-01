@@ -88,6 +88,32 @@ describe('header plan usage chip', () => {
     expect(chip.title).toContain('Codex plan usage');
   });
 
+  it('shows Fable alongside Claude limits with the same display mode and its own reset', () => {
+    const { CodemanApp, chip } = loadCodemanAppClass();
+    const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp & {
+      loadAppSettingsFromStorage: () => object;
+    };
+    app.loadAppSettingsFromStorage = () => ({ planUsageMode: 'remaining' });
+    const fableWeekly = { usedPercentage: 85, resetAt: Date.parse('2026-12-06T17:00:00Z') };
+    const general = {
+      fiveHour: { usedPercentage: 10, resetAt: 1000 },
+      sevenDay: { usedPercentage: 20, resetAt: 2000 },
+    };
+    const codex = { sevenDay: { usedPercentage: 40, resetAt: 3000 } };
+
+    app.updatePlanUsageChip({ ...general, fableWeekly, codex });
+
+    const claudeRow = chip.innerHTML.slice(0, chip.innerHTML.indexOf('Codex'));
+    expect(claudeRow).toContain('>Fable</span><span class="pu-val pu-red">15%</span>');
+    expect(chip.title).toContain(
+      `Fable weekly limit: 15% left (resets ${new Date(fableWeekly.resetAt).toLocaleString()})`
+    );
+
+    app.updatePlanUsageChip({ ...general, codex });
+    expect(chip.innerHTML).not.toContain('Fable');
+    expect(chip.title).not.toContain('Fable');
+  });
+
   it('omits unavailable Codex windows instead of inventing zero usage', () => {
     const { CodemanApp, chip } = loadCodemanAppClass();
     const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp;

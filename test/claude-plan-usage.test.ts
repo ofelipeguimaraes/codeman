@@ -32,6 +32,34 @@ describe('Claude plan usage', () => {
     expect(t?.sevenDay?.usedPercentage).toBe(9);
   });
 
+  it('prefers the scoped Fable window, even when it is not the active limit', () => {
+    const reset = '2026-12-06T17:00:00Z';
+    const scoped = { kind: 'weekly_scoped', percent: 0, resets_at: reset, is_active: false };
+    const t = parseClaudeUsage({
+      seven_day: { utilization: 32, resets_at: reset },
+      seven_day_fable: { utilization: 41, resets_at: reset },
+      limits: [
+        null,
+        { ...scoped, scope: { model: { display_name: 'Sonnet' } } },
+        { ...scoped, kind: 'weekly_all', scope: { model: { display_name: 'Fable' } } },
+        { ...scoped, resets_at: null, scope: { model: { display_name: 'Fable' } } },
+        { ...scoped, scope: { model: { display_name: 'Fable' } } },
+      ],
+    });
+
+    expect(t).toEqual({
+      sevenDay: { usedPercentage: 32, resetAt: Date.parse(reset) },
+      fableWeekly: { usedPercentage: 0, resetAt: Date.parse(reset) },
+    });
+  });
+
+  it.each(['seven_day_fable', 'seven_day_overage_included'])('reads a legacy Fable window at %s', (field) => {
+    const reset = '2026-12-06T17:00:00Z';
+    expect(parseClaudeUsage({ [field]: { utilization: 71, resets_at: reset } })).toEqual({
+      fableWeekly: { usedPercentage: 71, resetAt: Date.parse(reset) },
+    });
+  });
+
   it('returns null when there is no window', () => {
     expect(parseClaudeUsage({ five_hour: null, seven_day: { utilization: null } })).toBeNull();
     expect(parseClaudeUsage(null)).toBeNull();

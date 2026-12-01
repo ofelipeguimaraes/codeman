@@ -28,7 +28,7 @@ import {
   type RawStatuslinePayload,
 } from '../../usage-telemetry.js';
 import { SessionPromptCache, SessionStatusTelemetry } from '../sse-events.js';
-import { setLatestPlanUsage } from '../plan-usage-latest.js';
+import { setLatestStatusLinePlanUsage } from '../plan-usage-latest.js';
 import type { SessionPort, EventPort, KeepWarmPort } from '../ports/index.js';
 import { getCli } from '../../config/cli-registry/index.js';
 
@@ -105,7 +105,7 @@ export function registerStatusTelemetryRoutes(app: FastifyInstance, ctx: Session
           }
         }
         const update = { sessionId, ...telemetry };
-        const snapshot = setLatestPlanUsage(update); // replayed in the SSE init snapshot for fresh loads
+        const snapshot = setLatestStatusLinePlanUsage(update); // replayed in the SSE init snapshot for fresh loads
         ctx.broadcast(SessionStatusTelemetry, snapshot);
       }
     }

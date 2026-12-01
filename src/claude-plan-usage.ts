@@ -11,7 +11,7 @@
  *     same tool Claude Code uses, so no permission dialog appears)
  *
  * It never refreshes or rewrites the login: an expired token just skips the poll until Claude
- * Code renews it. Nothing here is logged or broadcast except the two percentages.
+ * Code renews it. Only normalized quota windows reach the plan-usage chip.
  */
 
 import { execFile } from 'node:child_process';
@@ -72,22 +72,54 @@ interface RawUsageWindow {
   resets_at?: string | null;
 }
 
-function toWindow(w: RawUsageWindow | null | undefined): UsageWindow | undefined {
-  if (!w || typeof w.utilization !== 'number' || !Number.isFinite(w.utilization)) return undefined;
-  const resetAt = typeof w.resets_at === 'string' ? Date.parse(w.resets_at) : NaN;
+function toWindow(utilization: unknown, resetsAt: unknown): UsageWindow | undefined {
+  if (typeof utilization !== 'number' || !Number.isFinite(utilization)) return undefined;
+  const resetAt = typeof resetsAt === 'string' ? Date.parse(resetsAt) : NaN;
   if (!Number.isFinite(resetAt) || resetAt <= 0) return undefined;
-  return { usedPercentage: Math.min(100, Math.max(0, w.utilization)), resetAt };
+  return { usedPercentage: Math.min(100, Math.max(0, utilization)), resetAt };
+}
+
+interface RawScopedLimit {
+  kind?: unknown;
+  percent?: unknown;
+  resets_at?: unknown;
+  scope?: { model?: { display_name?: unknown } };
+}
+
+function scopedFableWindow(limits: unknown): UsageWindow | undefined {
+  if (!Array.isArray(limits)) return undefined;
+  for (const limit of limits as Array<RawScopedLimit | null>) {
+    const model = limit?.scope?.model?.display_name;
+    if (limit?.kind !== 'weekly_scoped' || typeof model !== 'string' || model.trim().toLowerCase() !== 'fable') {
+      continue;
+    }
+    // The API reports the window even when it is not the currently binding limit.
+    const window = toWindow(limit.percent, limit.resets_at);
+    if (window) return window;
+  }
+  return undefined;
 }
 
 /** Normalize the endpoint's answer to the chip's telemetry (null when it has no window). */
 export function parseClaudeUsage(body: unknown): StatusTelemetry | null {
-  const data = body as { five_hour?: RawUsageWindow | null; seven_day?: RawUsageWindow | null } | null;
-  const fiveHour = toWindow(data?.five_hour);
-  const sevenDay = toWindow(data?.seven_day);
-  if (!fiveHour && !sevenDay) return null;
+  const data = body as {
+    five_hour?: RawUsageWindow | null;
+    seven_day?: RawUsageWindow | null;
+    seven_day_fable?: RawUsageWindow | null;
+    seven_day_overage_included?: RawUsageWindow | null;
+    limits?: unknown;
+  } | null;
+  const fiveHour = toWindow(data?.five_hour?.utilization, data?.five_hour?.resets_at);
+  const sevenDay = toWindow(data?.seven_day?.utilization, data?.seven_day?.resets_at);
+  const fableWeekly =
+    scopedFableWindow(data?.limits) ??
+    toWindow(data?.seven_day_fable?.utilization, data?.seven_day_fable?.resets_at) ??
+    toWindow(data?.seven_day_overage_included?.utilization, data?.seven_day_overage_included?.resets_at);
+  if (!fiveHour && !sevenDay && !fableWeekly) return null;
   const t: StatusTelemetry = {};
   if (fiveHour) t.fiveHour = fiveHour;
   if (sevenDay) t.sevenDay = sevenDay;
+  if (fableWeekly) t.fableWeekly = fableWeekly;
   return t;
 }
 
