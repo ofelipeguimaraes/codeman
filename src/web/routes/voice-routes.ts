@@ -31,6 +31,7 @@ import { readClaudeOAuthCredentials } from '../../claude-credentials.js';
 import { VoiceStreamRelay } from '../voice-stream.js';
 import { MAX_AUDIO_FRAME_BYTES, MAX_CONCURRENT_STREAMS } from '../../config/voice.js';
 import type { ConfigPort } from '../ports/index.js';
+import { registerGroqVoiceRoutes } from './groq-voice-routes.js';
 
 const require = createRequire(import.meta.url);
 const { version: APP_VERSION } = require('../../../package.json') as { version: string };
@@ -85,6 +86,7 @@ function parseKeyterms(raw: unknown): string[] {
 }
 
 export function registerVoiceRoutes(app: FastifyInstance, ctx: ConfigPort, getHostPolicy: () => HostPolicy): void {
+  registerGroqVoiceRoutes(app);
   app.get('/api/voice/status', async (_req, reply) => {
     try {
       return { success: true, data: await resolveVoiceStatus(await ctx.getClaudeVoiceEnabled()) };

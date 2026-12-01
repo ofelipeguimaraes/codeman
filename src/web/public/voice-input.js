@@ -1,8 +1,5 @@
 /**
- * @fileoverview Voice input with three providers: Claude (this server's Claude Code
- * login), Deepgram Nova-3, and the Web Speech API.
- *
- * Defines three singleton objects:
+ * @fileoverview Voice input with Claude, Deepgram Nova-3, Groq, and the Web Speech API.
  *
  * - ClaudeVoiceProvider — Dictation through Codeman's own `/ws/voice/stream`, which
  *   relays to the speech-to-text service Claude Code's `/voice` mode uses. No API key:
@@ -12,6 +9,9 @@
  * - DeepgramProvider — Direct browser-to-Deepgram WebSocket connection for speech-to-text.
  *   Captures audio via MediaRecorder, streams chunks every 250ms, handles KeepAlive pings,
  *   auto-detects MIME type (opus/webm/mp4), and supports custom key terms for dev vocabulary.
+ *
+ * - GroqVoiceProvider — Records one clip and uploads it to Codeman for transcription
+ *   with the server's Groq API key.
  *
  * - VoiceInput — High-level voice input controller. Toggle mode: tap mic to start, tap
  *   again to stop. Auto-stops after configurable silence. Shows floating preview overlay with recording
@@ -29,12 +29,13 @@
  * @loadorder 3 of 15 — loaded after mobile-handlers.js, before notification-manager.js
  */
 
-// Codeman — Voice input with Claude, Deepgram Nova-3 and Web Speech API
 // Loaded after mobile-handlers.js, before app.js
 
 /** Dev vocabulary sent to the recognizer as a hint. Shared by every provider and the settings form. */
 const DEFAULT_VOICE_KEYTERMS =
   'refactor, endpoint, middleware, callback, async, regex, TypeScript, npm, API, deploy, config, linter, env, webhook, schema, CLI, JSON, CSS, DOM, SSE, backend, frontend, localhost, dependencies, repository, merge, rebase, diff, commit, com';
+
+const VOICE_RECORDING_MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
 
 // ═══════════════════════════════════════════════════════════════
 // Voice Input (Deepgram Nova-3 + Web Speech API fallback)
@@ -86,9 +87,8 @@ const DeepgramProvider = {
     opts.onStream?.(this._stream);
 
     // 2. Detect best supported MIME type for MediaRecorder
-    const mimeTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
     this._selectedMime = null;
-    for (const mt of mimeTypes) {
+    for (const mt of VOICE_RECORDING_MIME_TYPES) {
       if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mt)) {
         this._selectedMime = mt;
         break;
@@ -256,6 +256,101 @@ const DeepgramProvider = {
     this._stream = null;
     this._selectedMime = null;
   }
+};
+
+const GroqVoiceProvider = {
+  _run: null,
+  // At the requested 64 kbps this leaves room under the server's 4 MiB upload limit.
+  MAX_RECORDING_MS: 5 * 60 * 1000,
+
+  async start(opts) {
+    const run = { recorder: null, stream: null, timer: null, abort: new AbortController() };
+    this._run = run;
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error('Microphone requires HTTPS or localhost.');
+      }
+      const mimeType = VOICE_RECORDING_MIME_TYPES.find(type => window.MediaRecorder?.isTypeSupported(type));
+      if (!mimeType) throw new Error('Groq dictation needs a browser that can record audio.');
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true },
+      });
+      if (this._run !== run) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+
+      run.stream = stream;
+      const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64_000 });
+      run.recorder = recorder;
+      const chunks = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onerror = () => opts.onError('Microphone recording failed.');
+      recorder.onstop = async () => {
+        clearTimeout(run.timer);
+        stream.getTracks().forEach(track => track.stop());
+        const audio = new Blob(chunks, { type: recorder.mimeType || mimeType });
+        try {
+          if (audio.size === 0) return;
+          opts.onTranscribing();
+          run.timer = setTimeout(() => run.abort.abort(new Error('Groq transcription timed out.')), 35_000);
+          const text = await this._transcribe(audio, opts, run.abort.signal);
+          if (this._run === run) opts.onResult(text);
+        } catch (err) {
+          if (this._run === run) opts.onError(err.message);
+        } finally {
+          if (this._run === run) opts.onEnd();
+        }
+      };
+      recorder.start();
+      run.timer = setTimeout(() => this.stop(), this.MAX_RECORDING_MS);
+      opts.onStream(stream);
+    } catch (err) {
+      if (this._run !== run) return;
+      opts.onError(err.name === 'NotAllowedError' ? 'Microphone access denied. Check browser settings.' : err.message);
+    }
+  },
+
+  async _transcribe(audio, opts, signal) {
+    const params = new URLSearchParams();
+    const language = opts.language.split('-')[0].toLowerCase();
+    if (/^[a-z]{2}$/.test(language)) params.set('language', language);
+    if (opts.keyterms) params.set('keyterms', opts.keyterms.slice(0, 500));
+    const response = await fetch('/api/voice/groq/transcribe?' + params, {
+      method: 'POST',
+      body: audio,
+      signal,
+    });
+    const json = await response.json().catch(() => null);
+    if (!response.ok || !json?.success || typeof json.data?.text !== 'string') {
+      throw new Error(json?.error || 'Groq transcription failed.');
+    }
+    return json.data.text;
+  },
+
+  stop() {
+    const recorder = this._run?.recorder;
+    if (!recorder) return false;
+    if (recorder.state === 'recording') recorder.stop();
+    return true;
+  },
+
+  _cleanup() {
+    const run = this._run;
+    if (!run) return;
+    this._run = null;
+    clearTimeout(run.timer);
+    run.abort.abort();
+    if (run.recorder) {
+      run.recorder.onstop = null;
+      run.recorder.ondataavailable = null;
+      run.recorder.onerror = null;
+      if (run.recorder.state === 'recording') run.recorder.stop();
+    }
+    run.stream?.getTracks().forEach(track => track.stop());
+  },
 };
 
 /**
@@ -566,7 +661,7 @@ const ClaudeVoiceProvider = {
 
 /**
  * VoiceInput - Speech-to-text with Claude (this server's Claude Code login),
- * Deepgram Nova-3, or the Web Speech API.
+ * Deepgram Nova-3, Groq, or the Web Speech API.
  * Toggle mode: tap mic to start, tap again to stop. Auto-stops after silence.
  * Shows interim transcription in a floating preview overlay.
  * Inserts final text into the active session (user presses Enter to submit).
@@ -588,7 +683,8 @@ const VoiceInput = {
   _webSpeechStopping: false,
   _webSpeechStopTimer: null,
   _webSpeechRestartTimer: null,
-  _activeProvider: null, // 'claude' | 'deepgram' | 'webspeech' | null
+  _activeProvider: null, // 'claude' | 'deepgram' | 'groq' | 'webspeech' | null
+  _groqSilenceTimer: null,
   _recordingStartedAt: 0, // timestamp when recording started
   _retryCount: 0, // consecutive Web Speech runs that ended empty right after starting
   _hasReceivedResult: false, // whether this native recognition run received speech
@@ -612,6 +708,7 @@ const VoiceInput = {
     // resolution reads the cached answer, so the first mic press does not wait
     // on a round trip; a miss just falls through to the next provider.
     this.refreshClaudeStatus();
+    this.refreshGroqStatus();
   },
 
   /** Last /api/voice/status answer, or null before the first probe resolves. */
@@ -631,6 +728,18 @@ const VoiceInput = {
       this._claudeStatus = { available: false, reason: 'disabled' };
     }
     return this._claudeStatus;
+  },
+
+  _groqAvailable: null,
+
+  async refreshGroqStatus() {
+    try {
+      const res = await fetch('/api/voice/groq/status');
+      const json = await res.json();
+      this._groqAvailable = json?.success === true && json.data?.available === true;
+    } catch (_e) {
+      this._groqAvailable = false;
+    }
   },
 
   // --- Deepgram config (localStorage only, never sent to server) ---
@@ -673,7 +782,7 @@ const VoiceInput = {
    */
   _resolveProvider() {
     const pinned = this._getDeepgramConfig().provider;
-    if (pinned === 'claude' || pinned === 'deepgram' || pinned === 'webspeech') return pinned;
+    if (pinned === 'claude' || pinned === 'deepgram' || pinned === 'groq' || pinned === 'webspeech') return pinned;
     if (this._claudeAvailable()) return 'claude';
     if (this._shouldUseDeepgram()) return 'deepgram';
     return 'webspeech';
@@ -686,6 +795,8 @@ const VoiceInput = {
         return this._claudeAvailable() ? 'Claude (this server’s login)' : 'Claude (unavailable)';
       case 'deepgram':
         return this._shouldUseDeepgram() ? 'Deepgram Nova-3' : 'Deepgram (no API key)';
+      case 'groq':
+        return this._groqAvailable ? 'Groq Whisper' : 'Groq (unavailable)';
       default:
         return this.supported ? 'Web Speech API' : 'None';
     }
@@ -744,6 +855,8 @@ const VoiceInput = {
       this._startClaude();
     } else if (provider === 'deepgram') {
       this._startDeepgram();
+    } else if (provider === 'groq') {
+      this._startGroq();
     } else {
       this._startWebSpeech();
     }
@@ -865,6 +978,70 @@ const VoiceInput = {
     if (navigator.vibrate) navigator.vibrate(50);
   },
 
+  _startGroq() {
+    if (this._groqAvailable === false) {
+      app.showToast('Groq is unavailable on this server. Check Settings > Voice.', 'warning');
+      this.refreshGroqStatus();
+      return;
+    }
+    const cfg = this._getDeepgramConfig();
+    this.isRecording = true;
+    this._activeProvider = 'groq';
+    this._accumulatedFinal = '';
+    this._pendingInterim = '';
+    this._recordingStartedAt = Date.now();
+    this._updateButtons('recording');
+    this._showPreview('Listening...', 'groq');
+    this._startDurationTimer();
+
+    GroqVoiceProvider.start({
+      language: cfg.language || 'pt-BR',
+      keyterms: cfg.keyterms || DEFAULT_VOICE_KEYTERMS,
+      onStream: (stream) => {
+        this._startLevelMeter(stream);
+        this._watchGroqSilence();
+      },
+      onTranscribing: () => {
+        clearInterval(this._groqSilenceTimer);
+        this._groqSilenceTimer = null;
+        this._stopLevelMeter();
+        this._stopDurationTimer();
+        this._updateButtons('transcribing');
+        this._showPreview('Transcribing...', 'groq');
+      },
+      onResult: (text) => {
+        this._accumulatedFinal = text;
+      },
+      onError: (message) => {
+        this.stop(true);
+        app.showToast(message, 'error');
+      },
+      onEnd: () => this.stop(true),
+    });
+    if (navigator.vibrate) navigator.vibrate(50);
+  },
+
+  _watchGroqSilence() {
+    const delay = this.getSilenceTimeoutMs(3000);
+    if (!delay || !this._analyser) return;
+    const analyser = this._analyser;
+    const samples = new Float32Array(analyser.fftSize);
+    let lastSpeech = performance.now();
+    let heardSpeech = false;
+    this._groqSilenceTimer = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
+      const now = performance.now();
+      if (rms >= 0.012) {
+        lastSpeech = now;
+        heardSpeech = true;
+      } else if (now - lastSpeech >= delay) {
+        // A completely quiet recording can produce a spurious Whisper transcript.
+        this.stop(!heardSpeech);
+      }
+    }, 100);
+  },
+
   _startWebSpeech() {
     // Lazy-init: retry if recognition was cleaned up or not available at page load
     if (!this.recognition) this._initRecognition();
@@ -923,6 +1100,7 @@ const VoiceInput = {
       ClaudeVoiceProvider.stop();
       return;
     }
+    if (this._activeProvider === 'groq' && !providerFinished && GroqVoiceProvider.stop()) return;
     if (this._activeProvider === 'webspeech' && !providerFinished) {
       if (this._webSpeechStopping) return;
       this._webSpeechStopping = true;
@@ -957,6 +1135,10 @@ const VoiceInput = {
       ClaudeVoiceProvider._cleanup();
     } else if (this._activeProvider === 'deepgram') {
       DeepgramProvider.stop();
+    } else if (this._activeProvider === 'groq') {
+      clearInterval(this._groqSilenceTimer);
+      this._groqSilenceTimer = null;
+      GroqVoiceProvider._cleanup();
     }
     this._activeProvider = null;
 
@@ -1291,7 +1473,7 @@ const VoiceInput = {
       this._audioContext = new (window.AudioContext || window.webkitAudioContext)();
       this._analyserSource = this._audioContext.createMediaStreamSource(stream);
       this._analyser = this._audioContext.createAnalyser();
-      this._analyser.fftSize = 256;
+      this._analyser.fftSize = this._activeProvider === 'groq' ? 2048 : 256;
       this._analyserSource.connect(this._analyser);
       this._drawLevelMeter();
     } catch (_e) {
@@ -1376,7 +1558,7 @@ const VoiceInput = {
       indicator.appendChild(timerEl);
       this.previewEl.appendChild(indicator);
       // Provider badge (Web Speech gets none — it is the fallback, not a choice)
-      const badgeText = provider === 'deepgram' ? 'DG' : provider === 'claude' ? 'CLAUDE' : '';
+      const badgeText = provider === 'deepgram' ? 'DG' : provider === 'claude' ? 'CLAUDE' : provider === 'groq' ? 'GROQ' : '';
       if (badgeText) {
         const badge = document.createElement('span');
         badge.className = 'voice-preview-badge';
@@ -1405,20 +1587,22 @@ const VoiceInput = {
 
   _updateButtons(state) {
     const isRecording = state === 'recording';
+    const isTranscribing = state === 'transcribing';
+    const label = isTranscribing ? 'Transcribing voice input' : isRecording ? 'Stop voice input' : 'Start voice input';
     // Desktop button
     const desktopBtn = document.getElementById('voiceInputBtn');
     if (desktopBtn) {
       desktopBtn.classList.toggle('recording', isRecording);
       desktopBtn.setAttribute('aria-pressed', String(isRecording));
-      desktopBtn.setAttribute('aria-label', isRecording ? 'Stop voice input' : 'Start voice input');
-      desktopBtn.title = isRecording ? 'Stop voice input (Ctrl+Shift+V)' : 'Voice input (Ctrl+Shift+V)';
+      desktopBtn.setAttribute('aria-label', label);
+      desktopBtn.title = isTranscribing ? label : isRecording ? 'Stop voice input (Ctrl+Shift+V)' : 'Voice input (Ctrl+Shift+V)';
     }
     // Mobile toolbar button (always visible on mobile)
     const mobileToolbarBtn = document.getElementById('voiceInputBtnMobile');
     if (mobileToolbarBtn) {
       mobileToolbarBtn.classList.toggle('recording', isRecording);
       mobileToolbarBtn.setAttribute('aria-pressed', String(isRecording));
-      mobileToolbarBtn.setAttribute('aria-label', isRecording ? 'Stop voice input' : 'Start voice input');
+      mobileToolbarBtn.setAttribute('aria-label', label);
     }
   },
 

@@ -25,7 +25,10 @@ function load(silenceTimeout?: unknown, overrides: Record<string, unknown> = {})
     localStorage: { getItem: () => JSON.stringify({ silenceTimeout }) },
     ...overrides,
   });
-  const providers = vm.runInContext(`${source}\n[DeepgramProvider, ClaudeVoiceProvider, VoiceInput]`, context);
+  const providers = vm.runInContext(
+    `${source}\n[DeepgramProvider, ClaudeVoiceProvider, VoiceInput, GroqVoiceProvider]`,
+    context
+  );
   return providers as Array<Record<string, any>>;
 }
 
@@ -165,6 +168,49 @@ describe('voice silence timeout', () => {
       });
     }
     expect(SettingsUpdateSchema.safeParse({ voiceSettings: { silenceTimeout: -1 } }).success).toBe(false);
+  });
+});
+
+describe('Groq dictation', () => {
+  it.each([0, 3])('inserts only the completed transcript with a silence setting of %s', (setting) => {
+    const [, , voice, groq] = load(setting, { performance: { now: () => Date.now() } });
+    for (const method of [
+      '_showPreview',
+      '_startDurationTimer',
+      '_stopDurationTimer',
+      '_stopLevelMeter',
+      '_updateButtons',
+      '_hidePreview',
+    ])
+      voice[method] = vi.fn();
+    voice._insertText = vi.fn();
+    let audioLevel = 0.05;
+    voice._analyser = {
+      fftSize: 4,
+      getFloatTimeDomainData: (samples: Float32Array) => samples.fill(audioLevel),
+    };
+    voice._startLevelMeter = vi.fn();
+    groq.start = vi.fn((opts) => opts.onStream());
+    groq.stop = vi.fn(() => true);
+
+    voice._startGroq();
+    vi.advanceTimersByTime(5_000);
+    expect(groq.stop).not.toHaveBeenCalled();
+    audioLevel = 0;
+    vi.advanceTimersByTime(3_000);
+    if (setting === 0) {
+      expect(groq.stop).not.toHaveBeenCalled();
+      voice.stop();
+    }
+    expect(groq.stop).toHaveBeenCalledOnce();
+    expect(voice._insertText).not.toHaveBeenCalled();
+    const [callbacks] = groq.start.mock.calls[0];
+    callbacks.onTranscribing();
+    callbacks.onResult('Dictation complete.');
+    callbacks.onEnd();
+    expect(voice._insertText).toHaveBeenCalledExactlyOnceWith('Dictation complete.');
+    expect(voice.isRecording).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

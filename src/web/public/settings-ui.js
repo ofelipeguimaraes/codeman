@@ -823,10 +823,10 @@ Object.assign(CodemanApp.prototype, {
     const keyInput = document.getElementById('voiceDeepgramKey');
     keyInput.type = 'password';
     document.getElementById('voiceKeyToggleBtn').textContent = 'Show';
-    // Update provider status. The Claude row needs a fresh server probe: the
-    // setting is synced, so another device may have flipped it since page load.
+    // Refresh server-backed providers when settings open.
     this._renderVoiceProviderStatus();
     VoiceInput.refreshClaudeStatus().then(() => this._renderVoiceProviderStatus());
+    VoiceInput.refreshGroqStatus().then(() => this._renderVoiceProviderStatus());
 
     // Updates section — show current version, reset transient result/progress UI.
     this._initUpdatesSection();
@@ -3052,17 +3052,21 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Paint both Voice status rows: which provider a mic press would use, and what
-   * the server reports about its Claude login. Called on open and again once the
-   * /api/voice/status probe resolves.
+   * Show which provider the mic would use and the latest server credentials status.
    */
   _renderVoiceProviderStatus() {
     const providerEl = document.getElementById('voiceProviderStatus');
     if (providerEl) {
       const providerName = VoiceInput.getActiveProviderName();
       providerEl.textContent = providerName;
-      const live = providerName.startsWith('Deepgram Nova') || providerName.startsWith('Claude (this');
+      const live = providerName.startsWith('Deepgram Nova') || providerName.startsWith('Claude (this') || providerName === 'Groq Whisper';
       providerEl.className = 'voice-provider-status' + (live ? ' active' : '');
+    }
+    const groqEl = document.getElementById('voiceGroqStatus');
+    if (groqEl) {
+      const available = VoiceInput._groqAvailable;
+      groqEl.textContent = available === null ? 'Checking...' : available ? 'Ready' : 'Unavailable on this server';
+      groqEl.className = 'voice-provider-status' + (available ? ' active' : '');
     }
     const claudeEl = document.getElementById('voiceClaudeStatus');
     if (!claudeEl) return;

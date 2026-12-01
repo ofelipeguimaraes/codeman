@@ -85,21 +85,22 @@ brings it back.
 
 ## Voice dictation
 
-`Ctrl+Shift+V`, or the microphone button. There are three providers and the default is
-`auto`, which prefers them in this order:
+`Ctrl+Shift+V`, or the microphone button. The default `auto` tries Claude, then
+Deepgram, then Web Speech. Select Groq explicitly in **App Settings → Voice**.
 
 | Provider           | Needs                                          | Notes                                                        |
 | ------------------ | ---------------------------------------------- | ------------------------------------------------------------ |
 | **Claude**         | Claude Code logged in on the server. Opt-in.    | Uses this machine's existing Claude login. No extra key.      |
 | **Deepgram**       | A Deepgram API key.                            | Nova-3, with automatic silence detection.                     |
+| **Groq**           | A Groq API key on the server.                  | Whisper Large V3 Turbo, with a transcript after recording.   |
 | **Web Speech**     | Nothing.                                       | Browser-provided, quality varies.                             |
 
 ### Thinking pauses
 
 In **App Settings → Voice → Stop after silence**, choose 3, 6, 15 or 30 seconds,
 or **Manual** to keep listening until you tap the mic again (`Ctrl+Shift+V`).
-**Provider default** uses 6 seconds for Claude and 3 seconds for Deepgram or Web
-Speech. Final transcript events no longer stop Deepgram or Web Speech immediately:
+**Provider default** uses 6 seconds for Claude and 3 seconds for Deepgram, Groq,
+or Web Speech. Final transcript events no longer stop Deepgram or Web Speech immediately:
 they wait for the configured silence deadline. The timeout counts from the latest
 transcript update. A browser can still end its native recognition run; extended
 and Manual dictation restart it while preserving the text and silence deadline.
@@ -113,6 +114,18 @@ them in the input. The browser microphone bars indicate speech activity; streami
 providers show audio levels. After Stop, dictation briefly waits for the final
 words before inserting text. Reconnecting preserves the available words and resets
 the mic so another recording can start.
+
+### Dictating with Groq
+
+In the Codeman service environment, set `CODEMAN_GROQ_API_KEY_FILE` to the absolute path
+of a private file containing the key. If no file path is set, the service also accepts
+`GROQ_API_KEY`. Restart the service and select **Groq** under
+**App Settings → Voice → Speech engine**. In multi-user mode, administrators can use
+the provider with the shared server key.
+
+Recording ends when you stop it, when the configured silence timeout expires, or after
+five minutes. The server then sends the recording to Groq, and Codeman inserts the
+final transcript into the session where you started dictating.
 
 ### Dictating through your Claude login
 

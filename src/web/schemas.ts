@@ -1847,7 +1847,7 @@ export const SettingsUpdateSchema = z
     // Voice settings (cross-device sync)
     voiceSettings: z
       .object({
-        /** 'auto' | 'claude' | 'deepgram' | 'webspeech'. Unknown values fall back to auto client-side. */
+        /** 'auto' | 'claude' | 'deepgram' | 'groq' | 'webspeech'. Unknown values fall back to auto client-side. */
         provider: z.string().max(20).optional(),
         apiKey: z.string().max(200).optional(),
         language: z.string().max(20).optional(),

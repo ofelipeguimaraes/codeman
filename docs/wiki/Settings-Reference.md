@@ -251,7 +251,7 @@ Discord group for the two-way bot (token, IDs, thread and ping options; see
 Active provider and the engine behind it, insert mode, language, domain keywords to bias
 recognition, **Stop after silence** (provider default, 3, 6, 15 or 30 seconds, or Manual),
 the Deepgram API key, and the opt-in switch for transcribing through this server's Claude
-login, with its live credential status. See
+login, with its live credential status. Groq uses the API key configured on the server. See
 [Input And Voice](Input-And-Voice).
 
 ### Shortcuts
@@ -300,6 +300,7 @@ Some things are configured before the server starts, not in the UI:
 | `CODEMAN_ALLOWED_HOSTS`             | Extra Host and Origin allowlist entries for a reverse proxy.            |
 | `CODEMAN_INSTANCE`                  | Scopes the data directory and tmux socket together. Required for a second instance. |
 | `CODEMAN_MULTIUSER`                 | Enables multi-user mode.                                                |
+| `CODEMAN_GROQ_API_KEY_FILE` / `GROQ_API_KEY` | Private file containing the Groq API key or the key in the service environment. |
 | `CODEMAN_GESTURE`                   | Makes gesture control available to be enabled.                          |
 | `CODEMAN_DOCKER_BRIDGE_HOOKS`       | Lets in-container hooks reach the host on a loopback bind.              |
 | `CODEMAN_FILE_PICKER_ROOTS`         | Extra roots for the path picker.                                        |

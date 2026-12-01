@@ -3451,7 +3451,7 @@
                     <div class="set-row-text"><span class="set-row-label">Active provider</span></div>
                     <span class="voice-provider-status" id="voiceProviderStatus">&mdash;</span>
                   </div>
-                  <div class="set-row has-field" data-search="voice provider claude deepgram web speech engine">
+                  <div class="set-row has-field" data-search="voice provider claude deepgram groq whisper web speech engine">
                     <div class="set-row-text">
                       <span class="set-row-label">Speech engine</span>
                       <span class="set-row-desc">Auto prefers Claude when this server can transcribe, then Deepgram, then the browser.</span>
@@ -3460,6 +3460,7 @@
                       <option value="auto">Auto</option>
                       <option value="claude">Claude</option>
                       <option value="deepgram">Deepgram</option>
+                      <option value="groq">Groq</option>
                       <option value="webspeech">Browser (Web Speech)</option>
                     </select>
                   </div>
@@ -3506,7 +3507,7 @@
                   <div class="set-row has-field" data-search="voice keyterms domain keywords">
                     <div class="set-row-text">
                       <span class="set-row-label">Domain keywords</span>
-                      <span class="set-row-desc">Comma-separated terms to boost recognition accuracy. Sent to Claude and Deepgram alike.</span>
+                      <span class="set-row-desc">Comma-separated terms to guide recognition in Claude, Deepgram, and Groq.</span>
                     </div>
                     <input type="text" id="voiceKeyterms" class="set-input" placeholder="codeman, tmux, respawn, subagent">
                   </div>
@@ -3542,6 +3543,19 @@
                       <input type="password" id="voiceDeepgramKey" class="set-input" placeholder="Enter Deepgram API key" autocomplete="off">
                       <button class="btn-toolbar btn-sm" onclick="app.toggleDeepgramKeyVisibility()" id="voiceKeyToggleBtn" type="button">Show</button>
                     </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="set-group">
+                <div class="set-group-head"><h4>Groq Whisper</h4><span class="set-scope">server</span></div>
+                <div class="set-group-body">
+                  <div class="set-row" data-search="groq whisper voice api key server status">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Server status</span>
+                      <span class="set-row-desc">Uses this server's Groq API key. The transcript appears after recording stops.</span>
+                    </div>
+                    <span class="voice-provider-status" id="voiceGroqStatus" data-i18n-skip>&mdash;</span>
                   </div>
                 </div>
               </div>
