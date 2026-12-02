@@ -1518,6 +1518,18 @@ const VoiceInput = {
       for (let i = 0; i < dataArray.length; i++) sum += dataArray[i] * dataArray[i];
       rms = Math.sqrt(sum / dataArray.length) / 255;
     }
+    // The conversation view's mic draws the level inside itself (reading-pane.js):
+    // five bars around the middle, the centre ones tallest, each with its own wobble.
+    const paneBars = typeof document === 'undefined' ? null : document.querySelector('#readingPaneMic.recording .rp-mic-bars');
+    if (paneBars) {
+      const shape = [0.55, 0.8, 1, 0.8, 0.55];
+      const now = Date.now();
+      for (let i = 0; i < paneBars.children.length; i++) {
+        const wobble = 0.75 + 0.25 * Math.sin(now / 90 + i * 1.7);
+        const h = Math.min(1, 0.18 + rms * 2.6 * shape[i] * wobble);
+        paneBars.children[i].style.setProperty('--h', h.toFixed(3));
+      }
+    }
     // Update the level bars in the preview
     const barsEl = this.previewEl?.querySelector('.voice-level-bars');
     if (barsEl) {
@@ -1579,6 +1591,10 @@ const VoiceInput = {
       }
     }
     this.previewEl.style.display = '';
+    // With the conversation view on screen the recording shows on its own mic button
+    // and the text lands in its composer, so the floating card stays out of the way.
+    // In the terminal the card is unchanged.
+    this.previewEl.classList?.toggle('voice-preview--in-pane', !!globalThis.app?._readingPaneVisible?.());
   },
 
   _hidePreview() {
@@ -1604,7 +1620,9 @@ const VoiceInput = {
     const paneBtn = document.getElementById('readingPaneMic');
     if (paneBtn) {
       paneBtn.classList.toggle('recording', isRecording);
+      paneBtn.classList.toggle('transcribing', isTranscribing);
       paneBtn.setAttribute('aria-pressed', String(isRecording));
+      paneBtn.title = label;
       paneBtn.setAttribute('aria-label', label);
     }
     // Mobile toolbar button (always visible on mobile)

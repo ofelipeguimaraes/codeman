@@ -24644,10 +24644,64 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   background: var(--control-bg-hover);
   color: var(--text);
 }
+/* Dictation in the conversation view: the mic itself becomes the recorder. It grows
+   into a pill, glows in a slow pulse and draws the microphone level as five bars,
+   instead of the floating card the terminal uses (voice-input.js). */
+#readingPaneMic {
+  transition: width 0.18s ease, border-radius 0.18s ease, background-color 0.18s ease;
+}
+.rp-mic-bars {
+  display: none;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+}
+.rp-mic-bars i {
+  display: block;
+  width: 3px;
+  height: calc(4px + var(--h, 0.2) * 16px);
+  border-radius: 2px;
+  background: currentColor;
+  transition: height 0.08s linear;
+}
 .rp-icon-btn.recording {
+  width: 58px;
+  border-radius: 17px;
   color: #fff;
   background: var(--red);
-  animation: rp-pulse 1.2s ease-in-out infinite;
+  animation: rp-mic-glow 1.4s ease-in-out infinite;
+}
+.rp-icon-btn.recording svg {
+  display: none;
+}
+.rp-icon-btn.recording .rp-mic-bars {
+  display: inline-flex;
+}
+.rp-icon-btn.recording:hover {
+  color: #fff;
+  background: var(--red);
+  filter: brightness(1.08);
+}
+.rp-icon-btn.transcribing {
+  color: var(--red);
+  animation: rp-pulse 1s ease-in-out infinite;
+}
+@keyframes rp-mic-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--red) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--red) 0%, transparent);
+  }
+}
+.voice-preview.voice-preview--in-pane {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-icon-btn.recording {
+    animation: none;
+  }
 }
 .rp-attachments {
   max-width: var(--rp-column);
