@@ -31,7 +31,7 @@ const RP_CHOICES_QUESTION_LINES = 5;
 /** Lines of description allowed between two options (a phone wraps them). */
 const RP_CHOICES_MAX_GAP = 8;
 /** A dialog's own key hint: what tells a numbered list in the agent's prose from a dialog. */
-const RP_CHOICES_DIALOG_HINT = /(esc to cancel|enter to (select|confirm)|enter submit|↑\/↓ to navigate)/i;
+const RP_CHOICES_DIALOG_HINT = /(esc to cancel|enter to (select|confirm|save)|enter submit|enter select|esc back|↑\/↓ to navigate)/i;
 /** Codex's note that a question waits behind Shift+Left. */
 const RP_CHOICES_CODEX_PENDING = /⇧←\s*to answer/;
 /** The free-text rows. */
@@ -215,9 +215,18 @@ Object.assign(CodemanApp.prototype, {
         n.textContent = String(option.n);
         const label = document.createElement('span');
         label.className = 'rp-choice-label';
-        // A free-text row reads as what it is, whatever was typed in it so far.
-        label.textContent = option.freeText ? 'Write my own answer…' : option.label;
+        // A free-text row reads as what it is, whatever was typed in it so far. A
+        // label with a column of description ("Opus 5.5   For complex work") shows
+        // the description muted under the name.
+        const [main, ...rest] = option.freeText ? ['Write my own answer…'] : option.label.split(/\s{2,}/);
+        label.textContent = main;
         button.append(n, label);
+        if (rest.length) {
+          const detail = document.createElement('span');
+          detail.className = 'rp-choice-detail';
+          detail.textContent = rest.join(' · ');
+          button.append(detail);
+        }
         button.title = option.freeText ? 'Write your own answer' : option.label;
         button.addEventListener('click', () =>
           option.freeText

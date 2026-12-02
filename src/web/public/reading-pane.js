@@ -666,6 +666,7 @@ Object.assign(CodemanApp.prototype, {
     }
 
     if (pinned && body.scrollHeight - body.scrollTop - body.clientHeight > 1) body.scrollTop = body.scrollHeight;
+    this._renderReadingPaneModel(session, composer ? footer : []);
     // No readable composer this frame: the status shown stays as it was.
     if (!composer) return;
     const key = footer.join('\n');
@@ -674,6 +675,53 @@ Object.assign(CodemanApp.prototype, {
     footerEl.replaceChildren(...footer.map((line) => this._buildReadingPaneStatusLine(line)));
     // A new status line can make the composer taller and the conversation shorter.
     if (pinned) body.scrollTop = body.scrollHeight;
+  },
+
+  /**
+   * The model chip inside the reply box (in place of the CLI's status lines, which
+   * the conversation no longer shows): the model the server knows the session runs
+   * (`displayModel`), else the first field of the CLI's status line when it names a
+   * model ("GPT-6.2-Sol high"). Hidden when neither says anything.
+   */
+  _renderReadingPaneModel(session, footer) {
+    const chip = document.getElementById('readingPaneModel');
+    if (!chip) return;
+    let model = window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model || '';
+    if (!model && session?.mode !== 'shell') {
+      const first = String(footer?.[0] || '')
+        .split(/\s+·\s+|\s{2,}/)[0]
+        .trim();
+      if (/^[A-Za-z][\w.:@+-]*(?: [\w.+-]+){0,2}$/.test(first) && first.length <= 40 && /\d/.test(first)) model = first;
+    }
+    chip.hidden = !model;
+    const name = chip.querySelector('.rp-model-name');
+    if (name.textContent !== model) name.textContent = model;
+  },
+
+  /**
+   * Open the CLI's own model picker (`/model`). Claude and Codex both draw it as a
+   * numbered dialog, which the answer buttons then show (reading-pane-choices.js),
+   * so the list is always the CLI's, never one kept here. Only on an idle composer:
+   * typed during a turn it would queue, or land in a dialog.
+   */
+  async openReadingPaneModelPicker() {
+    const sessionId = this.activeSessionId;
+    if (!sessionId) return;
+    const lines = this._terminalScreenLines();
+    const { composer, working } = this._readTerminalChrome(lines);
+    const session = this.sessions?.get(sessionId);
+    // Codex draws no rules around its composer: its `›` row near the bottom is it.
+    const tail = lines.filter((l) => String(l).trim()).slice(-6);
+    const ready = composer || tail.some((l) => /^›\s/.test(String(l)));
+    if (!ready || working || session?.status === 'busy' || this._readingPaneDialog?.(lines, composer)) {
+      this.showToast?.('Wait for the agent to finish, then change the model.', 'info');
+      return;
+    }
+    const ok = await this._apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/input`, {
+      method: 'POST',
+      body: { input: '/model\r', useMux: true },
+    });
+    if (!ok) this.showToast?.('Could not open the model list.', 'warning');
   },
 
   /**
@@ -805,6 +853,7 @@ Object.assign(CodemanApp.prototype, {
       });
       picker.click();
     });
+    document.getElementById('readingPaneModel')?.addEventListener('click', () => this.openReadingPaneModelPicker());
     document.getElementById('readingPaneMic')?.addEventListener('click', () => {
       if (typeof VoiceInput === 'undefined') return;
       VoiceInput._targetSessionId = this.activeSessionId;

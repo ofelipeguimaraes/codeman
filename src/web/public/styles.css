@@ -24980,6 +24980,16 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.rp-choice:has(.rp-choice-detail) {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.rp-choice-detail {
+  flex-basis: 100%;
+  padding-left: 22px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
 .rp-choice-text {
   display: flex;
   gap: 6px;
@@ -25039,17 +25049,43 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   }
 }
 
-/* The CLI's status lines, set in the conversation's face. */
+/* The CLI's status lines are no longer shown under the conversation: they crowded
+   the screen. The model they name sits in the reply box (.rp-model-btn); the element
+   stays, hidden, so nothing that reads it breaks. */
 .rp-footer {
-  max-width: var(--rp-column);
-  margin: 8px auto 0;
-  padding: 0 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font: 12.5px/1.5 var(--ui-font);
-  color: var(--text-muted);
-  text-align: center;
+  display: none !important;
+}
+/* The model chip in the reply box, beside the mic (ChatGPT's "6 Pro ⌄"). */
+.rp-model-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 45%;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: var(--text-dim);
+  font: 500 14px var(--ui-font);
+  cursor: pointer;
+}
+.rp-model-btn[hidden] {
+  display: none;
+}
+.rp-model-btn:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.rp-model-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-model-btn svg {
+  flex: none;
+  opacity: 0.7;
 }
 .rp-status {
   display: flex;
@@ -25288,7 +25324,11 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  padding: 2px 16px 10px;
+  /* A scroller clips on both axes: room above and below for a card's hover lift,
+     shadow and focus ring, which were cut off (the border looked sliced). The
+     negative margins keep the strip where it was. */
+  padding: 8px 16px 18px;
+  margin: -6px 0 -8px;
   animation: rp-agents-in 0.32s ease both;
 }
 .rp-agents::-webkit-scrollbar,
@@ -25571,6 +25611,27 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   .rp-agent-task {
     -webkit-line-clamp: 1;
     line-clamp: 1;
+  }
+}
+/* Phones: a slimmer card with two lines, the name and what it is doing; the task
+   line under them took a third of the screen's height for the strip. */
+@media (max-width: 640px) {
+  .rp-agent-card {
+    width: 188px;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 13px;
+    align-items: center;
+    font-size: 12.5px;
+    line-height: 1.3;
+  }
+  .rp-agent-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+  }
+  .rp-agent-task {
+    display: none;
   }
 }
 .rp-agents.rp-reel--more-after {
