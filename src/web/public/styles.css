@@ -16039,12 +16039,19 @@ html:not([data-skin="og"]) {
   color: var(--accent-ink);
 }
 .btn-toolbar.btn-run.mode-opencode:hover { box-shadow: 0 0 14px -2px rgba(var(--accent-rgb), 0.45); }
-.btn-toolbar.btn-run.mode-codex {
-  background: linear-gradient(135deg, var(--accent-grad-b), #5cc6e8);
-  border-color: var(--accent-grad-b);
-  color: #061c20;
+/* Codex is ONE flat colour, button and its menu half alike: the old fill ran from the
+   skin's accent into cyan, which on a warm skin read as two buttons glued together. */
+.btn-toolbar.btn-run.mode-codex,
+.btn-toolbar.btn-run-gear.mode-codex {
+  background: #10a37f;
+  border-color: #0d8a6b;
+  color: #ffffff;
 }
-.btn-toolbar.btn-run.mode-codex:hover { box-shadow: 0 0 14px -2px rgba(43, 203, 187, 0.45); }
+.btn-toolbar.btn-run.mode-codex:hover,
+.btn-toolbar.btn-run-gear.mode-codex:hover {
+  background: #0e906f;
+  box-shadow: 0 0 14px -2px rgba(16, 163, 127, 0.45);
+}
 /* Gemini, Antigravity, Pi, OMP, Grok and DeepSeek all keep their own identity
    on the non-og skins. Each rule has to live INSIDE this nested block: the
    generic `.btn-toolbar.btn-run` above resolves to (0,3,1) here and would
@@ -25007,4 +25014,90 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header-brand .
   text-shadow: none;
   filter: none;
   opacity: 0.8;
+}
+
+/* ===== History dock (product skins only) =====
+   The home screen's "Resume conversation" block starts as a small pill at the foot
+   of the screen; a click raises it as a sheet with the search and the list, the next
+   click lowers it. Every other skin keeps the block open in the flow, as before. */
+.history-dock-toggle {
+  display: none;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 96px);
+  margin: 0;
+  align-items: center;
+  z-index: 2;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  order: 2;
+  margin-top: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font: 500 13px/1 var(--ui-font);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-toggle:hover {
+  color: var(--text);
+  border-color: var(--border-light);
+  background: var(--bg-hover);
+}
+.history-dock-chevron {
+  transition: transform 0.2s ease;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-open .history-dock-chevron {
+  transform: rotate(180deg);
+}
+/* Folded: only the pill. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions:not(.history-dock-open) > :not(.history-dock-toggle) {
+  display: none !important;
+}
+/* Open: a sheet that rises above the pill. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open > :not(.history-dock-toggle) {
+  width: 100%;
+  box-sizing: border-box;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open {
+  padding: 16px 16px 0;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: var(--bg-card);
+  box-shadow: var(--elevated-shadow);
+  animation: history-dock-rise 0.22s ease-out;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open .history-dock-toggle {
+  margin: 8px 0 12px;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open .history-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+@keyframes history-dock-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open {
+    animation: none;
+  }
 }

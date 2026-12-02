@@ -31,7 +31,13 @@ function loadMixin(skin: string) {
   return proto as {
     _readingPaneSkin: () => string;
     _readingPaneEligible: (this: unknown) => boolean;
-    _readTerminalChrome: (lines: string[]) => { working: string; footer: string[]; screen: string[] };
+    _readTerminalChrome: (lines: string[]) => {
+      working: string;
+      footer: string[];
+      screen: string[];
+      screenRows?: number[];
+      composer?: boolean;
+    };
     _splitReadingPanePrompt: (raw: string) => { text: string; uploads: string[] };
   };
 }
@@ -79,6 +85,7 @@ describe('reading pane', () => {
       screen: undefined,
       screenRows: undefined,
       working: '✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)',
+      composer: true,
       footer: [
         '⏵⏵ bypass permissions on (shift+tab to cycle)        4% until auto-compact',
         'Opus 5.5 · in 12k · out 3k',
@@ -86,9 +93,22 @@ describe('reading pane', () => {
     });
     // Idle: no working line, the footer is still read.
     expect(read(['done.', '', rule, '❯ ', rule, '  ? for shortcuts']).working).toBe('');
-    // No composer band (a dialog): the last two lines stand in for the footer.
-    expect(read(['Do you want to proceed?', '❯ 1. Yes', '  2. No', '']).footer).toEqual(['❯ 1. Yes', '2. No']);
-    expect(read([])).toEqual({ working: '', footer: [], screen: [], screenRows: [] });
+    // No composer band (a dialog): no footer, and the caller keeps the last good one.
+    const dialog = read(['Do you want to proceed?', '❯ 1. Yes', '  2. No', '']);
+    expect(dialog.footer).toEqual([]);
+    expect(dialog.composer).toBe(false);
+    // A half-repainted phone screen: rules with no prompt between them, tool rows and a
+    // torn working line below. None of it may reach the status line.
+    const torn = read([
+      rule,
+      'SP=/private/tmp/x; CODEMAN_INSTANCE=favtest nohup npx tsx… (3s · 2 lines)',
+      rule,
+      '✶ Vibing…l+b c25s · ↓ 3.9k tokens) in background)',
+      '· 29s · 29s · 2 lines)',
+    ]);
+    expect(torn.footer).toEqual([]);
+    expect(torn.composer).toBe(false);
+    expect(read([])).toEqual({ working: '', footer: [], screen: [], screenRows: [], composer: false });
   });
 
   it('lies over the live terminal, hidden until a skin asks for it, loaded after app.js', () => {

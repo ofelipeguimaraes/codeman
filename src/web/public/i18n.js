@@ -895,6 +895,7 @@
     'Path copied': '路径已复制',
     'Copy failed': '复制失败',
     'Resume Conversation': '继续对话',
+    'Resume conversation': '继续对话',
     'Close Session': '关闭会话',
     'Choose how to close': '选择关闭方式',
     'Tmux session keeps running in background': 'Tmux 会话继续在后台运行',

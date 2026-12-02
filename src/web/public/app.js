@@ -11455,6 +11455,8 @@ class CodemanApp {
   // ═══════════════════════════════════════════════════════════════
 
   goHome() {
+    // The product skins' history dock starts folded on every visit (reading-pane.js).
+    this.toggleHistoryDock?.(false);
     // Going Home is choosing something else, so a `#session=<id>` link still
     // waiting for its session must not take the screen later.
     this._retireUrlSession();

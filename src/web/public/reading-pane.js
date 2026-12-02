@@ -79,6 +79,8 @@ const READING_PANE_UPLOAD_PATH =
 /** Wrapper tags a CLI writes around pasted text (Claude Code's `<pasted_content id=…>`). */
 const READING_PANE_PASTE_TAG = /<\/?pasted_content\b[^>]*>/g;
 /** A horizontal rule in a CLI's chrome: a long run of box-drawing dashes. */
+/** First row of a composer band: the CLI's prompt glyph (Claude ❯, others > or ›). */
+const READING_PANE_COMPOSER_GLYPH = /^\s{0,2}[❯>›]/;
 const READING_PANE_RULE = /[─━═]{12,}/;
 /** A working line: a spinner glyph, a verb and an ellipsis, or an interrupt hint. */
 const READING_PANE_WORKING = /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏•]\s*\S.*(…|\.\.\.)|(esc|ctrl\+c) to interrupt/i;
@@ -396,30 +398,31 @@ Object.assign(CodemanApp.prototype, {
   /**
    * Read the CLI's chrome off the bottom of the terminal's screen: the agent's
    * working line and every line under its composer. The composer is the band
-   * between the two lowest horizontal rules; with no such band (a dialog on screen,
-   * a CLI that draws none) the last two non-empty lines stand in for the footer.
+   * between the two lowest horizontal rules, and its first row starts with the
+   * prompt glyph. With no such band (a dialog on screen, a CLI that draws none, a
+   * screen still being repainted) there is NO footer and `composer` is false: the
+   * caller keeps the last good one. Guessing from the last lines put a phone's
+   * half-repainted working line and tool rows under the composer as "status".
    * Pure over the screen lines, so it is tested without a terminal.
    */
   _readTerminalChrome(lines) {
     const rows = (lines || []).map((l) => String(l ?? '').replace(/\s+$/, ''));
     let last = rows.length - 1;
     while (last >= 0 && !rows[last].trim()) last--;
-    if (last < 0) return { working: '', footer: [], screen: [], screenRows: [] };
+    if (last < 0) return { working: '', footer: [], screen: [], screenRows: [], composer: false };
     const rules = [];
     for (let y = last; y >= Math.max(0, last - 30) && rules.length < 2; y--) {
       if (READING_PANE_RULE.test(rows[y])) rules.push(y);
     }
-    let footer;
-    let aboveComposer;
-    if (rules.length === 2) {
-      footer = rows.slice(rules[0] + 1, last + 1).filter((l) => l.trim());
-      aboveComposer = rules[1] - 1;
-    } else {
+    const composer =
+      rules.length === 2 && rules[0] - rules[1] >= 2 && READING_PANE_COMPOSER_GLYPH.test(rows[rules[1] + 1] || '');
+    let footer = [];
+    let aboveComposer = -1;
+    if (composer) {
       footer = rows
-        .slice(0, last + 1)
-        .filter((l) => l.trim())
-        .slice(-2);
-      aboveComposer = -1;
+        .slice(rules[0] + 1, last + 1)
+        .filter((l) => l.trim() && !READING_PANE_RULE.test(l) && !READING_PANE_WORKING.test(l.trim()));
+      aboveComposer = rules[1] - 1;
     }
     let working = '';
     for (let y = aboveComposer, seen = 0; y >= 0 && y >= aboveComposer - 4 && seen < 3; y--) {
@@ -433,7 +436,7 @@ Object.assign(CodemanApp.prototype, {
     }
     // The live card: the screen above the composer (or all of it while a dialog
     // stands in for the composer), trailing blank rows dropped.
-    let end = rules.length === 2 ? rules[1] - 1 : last;
+    let end = composer ? rules[1] - 1 : last;
     while (end >= 0 && !rows[end].trim()) end--;
     const screen = [];
     const screenRows = [];
@@ -443,7 +446,7 @@ Object.assign(CodemanApp.prototype, {
       screen.unshift(rows[y]);
       screenRows.unshift(y);
     }
-    return { working, footer: footer.map((l) => l.trim()).slice(0, 4), screen, screenRows };
+    return { working, footer: footer.map((l) => l.trim()).slice(0, 4), screen, screenRows, composer };
   },
 
   _terminalScreenLines() {
@@ -573,7 +576,7 @@ Object.assign(CodemanApp.prototype, {
     if (!footerEl) return;
     const live = this._readingPaneLiveElement();
     const session = this.sessions?.get(this.activeSessionId);
-    const { working, footer, screen, screenRows } = this._readTerminalChrome(this._terminalScreenLines());
+    const { working, footer, screen, screenRows, composer } = this._readTerminalChrome(this._terminalScreenLines());
     const waiting = this._readingPaneWaiting();
     const busy = !!working || session?.status === 'busy';
     const row = live.querySelector('.rp-activity');
@@ -610,6 +613,8 @@ Object.assign(CodemanApp.prototype, {
       this._readingPaneLiveKey = '';
     }
 
+    // No readable composer this frame: the status shown stays as it was.
+    if (!composer) return;
     const key = footer.join('\n');
     if (key === this._readingPaneFooterKey) return;
     this._readingPaneFooterKey = key;
@@ -887,6 +892,22 @@ Object.assign(CodemanApp.prototype, {
     this._saveReadingPaneDraft(sessionId);
   },
 
+  /**
+   * The home screen's history block under the product skins: folded into one button
+   * at the foot of the screen, opened upward on a click and folded again on the next.
+   * Never remembered: every visit to the home screen starts folded. Other skins draw
+   * the block open, as before, and never show the button.
+   */
+  toggleHistoryDock(open) {
+    const block = document.getElementById('historySessions');
+    const button = document.getElementById('historyDockToggle');
+    if (!block || !button) return;
+    const next = typeof open === 'boolean' ? open : !block.classList.contains('history-dock-open');
+    block.classList.toggle('history-dock-open', next);
+    button.setAttribute('aria-expanded', String(next));
+    if (next) document.getElementById('searchInput')?.focus({ preventScroll: true });
+  },
+
   /** Per-session draft (text and attached paths) in localStorage, like the composer's own. */
   _saveReadingPaneDraft(sessionId) {
     if (!sessionId) return;
@@ -1018,6 +1039,16 @@ Object.assign(CodemanApp.prototype, {
     new MutationObserver(() => this.refreshReadingPane()).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-skin'],
+    });
+    // The history dock folds again on Esc or a click anywhere outside it.
+    document.addEventListener('pointerdown', (e) => {
+      const block = document.getElementById('historySessions');
+      if (block?.classList.contains('history-dock-open') && !block.contains(e.target)) this.toggleHistoryDock(false);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (document.getElementById('historySessions')?.classList.contains('history-dock-open'))
+        this.toggleHistoryDock(false);
     });
     // Coming back to the tab re-reads at once instead of waiting for the next tick.
     document.addEventListener('visibilitychange', () => {
