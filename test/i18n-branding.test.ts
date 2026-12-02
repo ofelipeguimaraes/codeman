@@ -248,7 +248,8 @@ describe('custom display name and browser localization', () => {
     writeFileSync(join(dataDir, 'settings.json'), JSON.stringify({ displayName: '小码<&助手' }));
     const server = new WebServer(0, false, true, '127.0.0.1', 'laptop');
     const html = await (server as unknown as { renderIndexHtml: () => Promise<string> }).renderIndexHtml();
-    expect(html).toContain('<title>小码&lt;&amp;助手:laptop</title>');
-    expect(html).not.toContain('<title>小码<&助手:laptop</title>');
+    expect(html).toContain('<title>小码&lt;&amp;助手</title>');
+    expect(html).not.toContain('<title>小码<&助手</title>');
+    expect(html).not.toContain(':laptop</title>');
   });
 });
