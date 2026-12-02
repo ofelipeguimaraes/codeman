@@ -585,6 +585,8 @@ Object.assign(CodemanApp.prototype, {
       settings.ultracodeFloatingWindows ?? defaults.ultracodeFloatingWindows ?? false;
     document.getElementById('appSettingsShowMultiMonitorButton').checked = settings.showMultiMonitorButton ?? defaults.showMultiMonitorButton ?? false;
     document.getElementById('appSettingsShowSplitButton').checked = settings.showSplitButton ?? defaults.showSplitButton ?? false;
+    // Absent means shown: the button was always there before the switch existed.
+    document.getElementById('appSettingsShowLocalModelButton').checked = settings.showLocalModelButton !== false;
     document.getElementById('appSettingsShowTileGridButton').checked = settings.showTileGridButton ?? defaults.showTileGridButton ?? true;
     document.getElementById('appSettingsShowPlanUsageLimits').checked = this.planUsageChipEnabled(settings);
     document.getElementById('appSettingsShowRedrawButton').checked = settings.showRedrawButton ?? defaults.showRedrawButton ?? false;
@@ -3165,6 +3167,7 @@ Object.assign(CodemanApp.prototype, {
       ultracodeFloatingWindows: document.getElementById('appSettingsUltracodeFloatingWindows').checked,
       showMultiMonitorButton: document.getElementById('appSettingsShowMultiMonitorButton').checked,
       showSplitButton: document.getElementById('appSettingsShowSplitButton').checked,
+      showLocalModelButton: document.getElementById('appSettingsShowLocalModelButton').checked,
       showTileGridButton: document.getElementById('appSettingsShowTileGridButton').checked,
       showPlanUsageLimits: document.getElementById('appSettingsShowPlanUsageLimits').checked,
       showRedrawButton: document.getElementById('appSettingsShowRedrawButton').checked,
@@ -3467,6 +3470,9 @@ Object.assign(CodemanApp.prototype, {
       // SettingsUpdateSchema (.strict()) — sending it 400s the whole PUT
       // (moving it into displayKeys alone is not the strip; this is).
       showSplitButton: _ssp,
+      // The home screen's "Run a local model" button: per-device display, absent
+      // from SettingsUpdateSchema (.strict()), so sending it would 400 the PUT.
+      showLocalModelButton: _slmb,
       // Same as Split: a per-device header button (and the Tiles chord), absent
       // from SettingsUpdateSchema (.strict()), so sending it 400s the whole PUT.
       showTileGridButton: _stg,
@@ -4932,6 +4938,8 @@ Object.assign(CodemanApp.prototype, {
     // pattern — the CSS in styles.css is the backstop, this is the check).
     const showSplitButton = settings.showSplitButton ?? defaults.showSplitButton ?? false;
     this._applySplitButtonVisibility?.(showSplitButton);
+    // The local model's home-screen button follows its switch (local-model-ui.js).
+    this._renderLocalModelButton?.();
 
     // Tiles button: same gate and backstop as Split (tile-grid.js).
     const showTileGridButton = settings.showTileGridButton ?? defaults.showTileGridButton ?? true;
@@ -5378,6 +5386,7 @@ Object.assign(CodemanApp.prototype, {
       'mobileOverviewEnabled',
       'sessionLineageLines',
       'showSplitButton',
+      'showLocalModelButton',
       'showTileGridButton',
       'tileDetachEnabled',
     ]);

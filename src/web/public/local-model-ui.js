@@ -1019,7 +1019,10 @@ Object.assign(CodemanApp.prototype, {
   _renderLocalModelButton() {
     const button = document.getElementById('welcomeLocalModelBtn');
     if (!button) return;
-    const shown = this._localModelOnMac();
+    // App Settings > Models > "Show on the home screen" (per-device, absent = shown)
+    // hides only this button; the Settings row and the window stay.
+    const wanted = this.loadAppSettingsFromStorage?.().showLocalModelButton !== false;
+    const shown = wanted && this._localModelOnMac();
     button.hidden = !shown;
     if (!shown) return;
     const installed = localModelInstall(this._localModelStatus).state === 'installed';

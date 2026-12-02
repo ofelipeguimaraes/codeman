@@ -607,8 +607,10 @@ describe('the markup the module fills', () => {
     expect(row.closest('.set-row')).not.toBeNull();
     expect(row.hasAttribute('data-i18n-skip')).toBe(true);
     const controls = [...group.querySelectorAll('input, select, button, textarea')];
-    expect(controls.map((el) => el.id)).toEqual(['localModelSettingsOpen']);
+    // The window's button, and the per-device switch that hides only the home-screen button.
+    expect(controls.map((el) => el.id)).toEqual(['localModelSettingsOpen', 'appSettingsShowLocalModelButton']);
     expect(controls[0].getAttribute('onclick')).toBe('app.openLocalModelWindow()');
+    expect((controls[1] as HTMLInputElement).defaultChecked).toBe(true);
     expect(group.querySelector('.set-group-hint')!.textContent).not.toMatch(/read-only/i);
     expect(INDEX.split('<script defer src="local-model-ui.js"></script>').length - 1).toBe(1);
   });
@@ -635,6 +637,21 @@ describe('the markup the module fills', () => {
 });
 
 describe('before there is an answer', () => {
+  it('hides only the home-screen button when the device switched it off', async () => {
+    const { newApp, button, group } = mount();
+    const app = newApp(async () => ok(IDLE)) as ReturnType<typeof newApp> & {
+      loadAppSettingsFromStorage?: () => Record<string, unknown>;
+    };
+    app.loadAppSettingsFromStorage = () => ({ showLocalModelButton: false });
+    await app.loadLocalModel();
+    expect(button.hidden).toBe(true);
+    // The Settings group stays, so the window can still be opened and the switch turned back on.
+    expect(group.style.display).toBe('');
+    app.loadAppSettingsFromStorage = () => ({});
+    app.renderLocalModel();
+    expect(button.hidden).toBe(false);
+  });
+
   it('keeps the button and the Settings group hidden while the first request is in flight', async () => {
     const { newApp, button, row, group } = mount();
     let answer!: (response: ApiResponse) => void;
