@@ -11,7 +11,8 @@ function loadFontHelper() {
     context.window as {
       CodemanTerminalFont: {
         DEFAULT_STACK: string;
-        resolve: (custom?: unknown) => string;
+        SKIN_FONTS: Record<string, string>;
+        resolve: (custom?: unknown, skin?: string) => string;
         WEIGHT_DEFAULTS: { fontWeight: string; fontWeightBold: string };
         resolveWeights: (settings?: unknown) => { fontWeight: string | number; fontWeightBold: string | number };
       };
@@ -56,6 +57,32 @@ describe('CodemanTerminalFont', () => {
   it('drops generic families so they cannot shadow the symbols fallback', () => {
     expect(font.resolve('monospace')).toBe(font.DEFAULT_STACK);
     expect(font.resolve('Hack, monospace')).toBe(`Hack, ${font.DEFAULT_STACK}`);
+  });
+});
+
+describe('CodemanTerminalFont skin faces', () => {
+  it('leaves every skin without a face on the default stack', () => {
+    for (const skin of ['daylight-blue', 'og', 'paper-gray', 'rose-pine-dawn', 'nope', '']) {
+      expect(font.resolve('', skin)).toBe(font.DEFAULT_STACK);
+    }
+  });
+
+  it('puts the skin face in front of the default stack', () => {
+    expect(font.resolve('', 'claude-like-dark')).toBe(`"JetBrains Mono", ${font.DEFAULT_STACK}`);
+    expect(font.resolve('', 'chatgpt-like-light')).toBe(`"SF Mono", SFMono-Regular, Menlo, ${font.DEFAULT_STACK}`);
+  });
+
+  it("keeps the user's own family in front of the skin face", () => {
+    expect(font.resolve('Iosevka', 'claude-like-light')).toBe(`Iosevka, "JetBrains Mono", ${font.DEFAULT_STACK}`);
+  });
+
+  it('names only the four product-inspired skins', () => {
+    expect(Object.keys(font.SKIN_FONTS).sort()).toEqual([
+      'chatgpt-like-dark',
+      'chatgpt-like-light',
+      'claude-like-dark',
+      'claude-like-light',
+    ]);
   });
 });
 

@@ -4569,6 +4569,12 @@ Object.assign(CodemanApp.prototype, {
       /* private mode */
     }
     if (typeof this.applyTerminalSkin === 'function') this.applyTerminalSkin(skin);
+    // A skin can carry its own terminal face (CodemanTerminalFont.SKIN_FONTS), and a
+    // font change is a geometry change (#464): applyTerminalFontFamily() refits and
+    // tells the PTY, and does nothing when the resolved stack did not move.
+    if (typeof this.applyTerminalFontFamily === 'function') {
+      this.applyTerminalFontFamily(this.loadAppSettingsFromStorage().terminalFontFamily);
+    }
   },
 
   // ── Browser-tab icon (App Settings → Appearance → Icon) ──────────────────

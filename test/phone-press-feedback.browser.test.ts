@@ -20,7 +20,14 @@ const mobileStyles = readFileSync(resolve(publicDir, 'mobile.css'), 'utf8');
 const accessorySource = readFileSync(resolve(publicDir, 'keyboard-accessory.js'), 'utf8');
 
 const DARK_SKINS = ['og', 'daylight-blue', 'daylight-green'] as const;
-const LIGHT_SKINS = ['paper-gray', 'solarized-light', 'catppuccin-latte', 'rose-pine-dawn'] as const;
+const LIGHT_SKINS = [
+  'paper-gray',
+  'solarized-light',
+  'catppuccin-latte',
+  'rose-pine-dawn',
+  'chatgpt-like-light',
+  'claude-like-light',
+] as const;
 
 /** Every phone bar control the rules cover, pressed where a finger would land. */
 const TARGETS = [

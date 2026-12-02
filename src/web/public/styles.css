@@ -328,12 +328,140 @@ html[data-skin="rose-pine-dawn"] {
   --ui-font: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
+/* ===== Skins: ChatGPT-like and Claude-like =====
+   Inspired by the public look of chatgpt.com and claude.ai (colours read off the
+   live sites' own CSS custom properties, December 2026). No proprietary asset
+   ships: ChatGPT renders in the system UI font and Claude falls back to it, so
+   these stacks name only system and bundled faces. Each skin also picks its
+   terminal font (`CODEMAN_SKIN_TERMINAL_FONTS`, constants.js) and its xterm
+   palette (terminal-ui.js). The other skins are untouched by these blocks. */
+html[data-skin="chatgpt-like-dark"] {
+  --bg-dark: #181818; --bg-card: #212121; --bg-input: #303030; --bg-hover: #2f2f2f;
+  --border: #383838; --border-light: #4a4a4a;
+  --text: #ececec; --text-dim: #b4b4b4; --text-muted: #8f8f8f;
+  --accent: #ececec; --accent-hover: #ffffff;
+  --term-bg: #212121;
+  --green: #40c977; --yellow: #ffd240; --red: #ff6764;
+  --glass-bg: rgba(33, 33, 33, 0.9); --glass-border: rgba(255, 255, 255, 0.1);
+  --control-bg: rgba(255, 255, 255, 0.05); --control-bg-hover: rgba(255, 255, 255, 0.1);
+  --control-border: rgba(255, 255, 255, 0.1); --control-border-hover: rgba(255, 255, 255, 0.18);
+  --floating-bg: rgba(48, 48, 48, 0.98);
+  --banner-bg-a: rgba(48, 48, 48, 0.95); --banner-bg-b: rgba(33, 33, 33, 0.95);
+  --modal-backdrop: rgba(0, 0, 0, 0.6);
+  --elevated-shadow: 0 16px 48px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --accent-d: #cdcdcd; --emerald: #ffffff; --teal: #d9d9d9;
+  --accent-soft: #40c977; --accent-ink: #0d0d0d;
+  --accent-rgb: 236, 236, 236;
+  --accent-grad-a: #ffffff; --accent-grad-b: #e3e3e3;
+  --run-hover-a: #ffffff; --run-hover-b: #f3f3f3; --gear-hover: #cdcdcd;
+  --ring-glow: 0 0 10px -2px rgba(255, 255, 255, 0.35);
+  --session-red: #ff6764; --session-orange: #fb6a22; --session-yellow: #ffd240;
+  --session-green: #40c977; --session-blue: #339cff; --session-purple: #be95fa; --session-pink: #f472b6;
+  --btn-radius: 10px;
+  --ui-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[data-skin="chatgpt-like-light"] {
+  color-scheme: light;
+  --bg-dark: #f9f9f9; --bg-card: #ffffff; --bg-input: #f3f3f3; --bg-hover: #ececec;
+  --border: #e5e5e5; --border-light: #d4d4d4;
+  --text: #0d0d0d; --text-dim: #5d5d5d; --text-muted: #6f6f6f;
+  --accent: #0d0d0d; --accent-hover: #333333;
+  --term-bg: #ffffff;
+  --green: #007a30; --yellow: #7a5d00; --red: #ba2623;
+  --glass-bg: rgba(255, 255, 255, 0.92); --glass-border: rgba(0, 0, 0, 0.1);
+  --control-bg: rgba(0, 0, 0, 0.04); --control-bg-hover: rgba(0, 0, 0, 0.07);
+  --control-border: rgba(0, 0, 0, 0.1); --control-border-hover: rgba(0, 0, 0, 0.18);
+  --floating-bg: rgba(255, 255, 255, 0.98);
+  --banner-bg-a: rgba(255, 255, 255, 0.96); --banner-bg-b: rgba(249, 249, 249, 0.96);
+  --modal-backdrop: rgba(0, 0, 0, 0.3);
+  --elevated-shadow: 0 16px 48px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --accent-d: #0d0d0d; --emerald: #333333; --teal: #0d0d0d;
+  --accent-soft: #007a30; --accent-ink: #ffffff;
+  --accent-rgb: 13, 13, 13;
+  --accent-grad-a: #2b2b2b; --accent-grad-b: #0d0d0d;
+  --run-hover-a: #3a3a3a; --run-hover-b: #1a1a1a; --gear-hover: #000000;
+  --ring-glow: 0 0 10px -2px rgba(0, 0, 0, 0.25);
+  --session-red: #ba2623; --session-orange: #b9480d; --session-yellow: #7a5d00;
+  --session-green: #007a30; --session-blue: #0067c7; --session-purple: #6b3ab4; --session-pink: #b02a75;
+  --btn-radius: 10px;
+  --ui-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[data-skin="claude-like-dark"] {
+  --bg-dark: #191919; --bg-card: #1f1f1f; --bg-input: #262626; --bg-hover: #2c2c2c;
+  --border: #2e2e2e; --border-light: #3d3d3d;
+  --text: #ededed; --text-dim: #a6a6a6; --text-muted: #8a8a8a;
+  --accent: #d97757; --accent-hover: #e08a6d;
+  --term-bg: #191919;
+  --green: #53c556; --yellow: #e49c06; --red: #eb6263;
+  --glass-bg: rgba(31, 31, 31, 0.9); --glass-border: rgba(255, 255, 255, 0.08);
+  --control-bg: rgba(255, 255, 255, 0.04); --control-bg-hover: rgba(255, 255, 255, 0.08);
+  --control-border: rgba(255, 255, 255, 0.1); --control-border-hover: rgba(255, 255, 255, 0.18);
+  --floating-bg: rgba(48, 48, 48, 0.98);
+  --banner-bg-a: rgba(48, 48, 48, 0.95); --banner-bg-b: rgba(31, 31, 31, 0.95);
+  --modal-backdrop: rgba(0, 0, 0, 0.6);
+  --elevated-shadow: 0 16px 48px rgba(0, 0, 0, 0.5), 0 4px 12px rgba(0, 0, 0, 0.3);
+  --accent-d: #ba5b3c; --emerald: #e08a6d; --teal: #ba5b3c;
+  --accent-soft: #53c556; --accent-ink: #ffffff;
+  --accent-rgb: 217, 119, 87;
+  --accent-grad-a: #d97757; --accent-grad-b: #ba5b3c;
+  --run-hover-a: #e08a6d; --run-hover-b: #c8664a; --gear-hover: #ba5b3c;
+  --ring-glow: 0 0 12px -2px rgba(217, 119, 87, 0.55);
+  --session-red: #eb6263; --session-orange: #d97757; --session-yellow: #e49c06;
+  --session-green: #53c556; --session-blue: #6aabf1; --session-purple: #9887ef; --session-pink: #e07db0;
+  --btn-radius: 8px;
+  --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --skin-serif: 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+html[data-skin="claude-like-light"] {
+  color-scheme: light;
+  --bg-dark: #fafafa; --bg-card: #ffffff; --bg-input: #f3f3f3; --bg-hover: #ececec;
+  --border: #e6e6e6; --border-light: #d1d1d1;
+  --text: #131313; --text-dim: #4a4a4a; --text-muted: #6b6b6b;
+  --accent: #ba5b3c; --accent-hover: #a14d31;
+  --term-bg: #ffffff;
+  --green: #006c10; --yellow: #895902; --red: #a42528;
+  --glass-bg: rgba(255, 255, 255, 0.92); --glass-border: rgba(0, 0, 0, 0.08);
+  --control-bg: rgba(0, 0, 0, 0.035); --control-bg-hover: rgba(0, 0, 0, 0.07);
+  --control-border: rgba(0, 0, 0, 0.1); --control-border-hover: rgba(0, 0, 0, 0.18);
+  --floating-bg: rgba(255, 255, 255, 0.98);
+  --banner-bg-a: rgba(255, 255, 255, 0.96); --banner-bg-b: rgba(250, 250, 250, 0.96);
+  --modal-backdrop: rgba(0, 0, 0, 0.3);
+  --elevated-shadow: 0 16px 48px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --accent-d: #a14d31; --emerald: #d97757; --teal: #ba5b3c;
+  --accent-soft: #006c10; --accent-ink: #ffffff;
+  --accent-rgb: 186, 91, 60;
+  --accent-grad-a: #d97757; --accent-grad-b: #ba5b3c;
+  --run-hover-a: #c8664a; --run-hover-b: #a14d31; --gear-hover: #8f4329;
+  --ring-glow: 0 0 10px -2px rgba(186, 91, 60, 0.35);
+  --session-red: #a42528; --session-orange: #ba5b3c; --session-yellow: #895902;
+  --session-green: #006c10; --session-blue: #1757ac; --session-purple: #5437b8; --session-pink: #a62f6e;
+  --btn-radius: 8px;
+  --ui-font: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --skin-serif: 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* Claude speaks in a serif: its greeting and its answers are set in one. */
+html:is([data-skin="claude-like-dark"], [data-skin="claude-like-light"]) :is(.welcome-title, .rv-text) {
+  font-family: var(--skin-serif);
+}
+html:is([data-skin="claude-like-dark"], [data-skin="claude-like-light"]) .welcome-title {
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
 /* Components that predate skin tokens used literal dark glass fills. Keep
    their structure, but make those elevated surfaces coherent in light mode. */
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) {
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) {
   scrollbar-color: var(--border-light) var(--bg-input);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
   .modal-content,
   .ralph-dropdown,
   .ralph-panel.detached,
@@ -346,7 +474,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   color: var(--text);
   box-shadow: var(--elevated-shadow);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
   .cron-job-row,
   #cronModal .form-row-switch.cron-switch-row,
   .cron-weekdays label
@@ -354,7 +482,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   background: var(--control-bg);
   border-color: var(--control-border);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
   .cron-job-row:hover,
   .cron-weekdays label:hover
 ) {
@@ -367,27 +495,27 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
    1.0–1.9:1 once the tint sits on a light surface — the search filter chips
    literally vanish. Re-point the ink at each skin's own dark tokens and keep
    the tint as the category signal. */
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
   .search-filter-chip.active,
   .search-badge-session,
   .history-view-all-btn
 ) {
   color: var(--accent-d);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
   .search-badge-file,
   .tunnel-panel-btn.btn-start,
   .voice-provider-status.active
 ) {
   color: var(--green);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
   .ralph-task-priority.priority-p1,
   .ralph-circuit-breaker.half-open
 ) {
   color: var(--yellow);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
   .search-badge-event,
   .respawn-state,
   .history-detail-path,
@@ -9654,7 +9782,7 @@ kbd {
   transform: none;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"]) .security-notice {
+html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) .security-notice {
   --notice-ink: color-mix(in srgb, var(--yellow) 85%, black);
 }
 
@@ -21175,7 +21303,9 @@ html[data-tile-anim="soft"] .tile-grid-ghosts.tile-grid-ghosts--release:not(.til
 html[data-skin='paper-gray'],
 html[data-skin='solarized-light'],
 html[data-skin='catppuccin-latte'],
-html[data-skin='rose-pine-dawn'] {
+html[data-skin='rose-pine-dawn'],
+html[data-skin='chatgpt-like-light'],
+html[data-skin='claude-like-light'] {
   --lm-brand: #2a3140;
   --lm-context: #1c6fb8;
   --lm-amber: #a86a00;

@@ -1211,9 +1211,36 @@ const TERMINAL_FONT_DEFAULT_STACK =
  * etc.) are quoted; embedded quotes are stripped rather than escaped, since
  * a font name cannot contain them anyway.
  */
-function resolveTerminalFontFamily(custom) {
+/**
+ * Terminal faces a skin brings with it, put in front of the default stack (and
+ * behind a user's own `terminalFontFamily`, which always wins). Only the skins
+ * that imitate a product's look carry one; every other skin keeps the default
+ * stack byte for byte. ChatGPT sets code in the system monospace (SF Mono, then
+ * Menlo); Claude-like uses the bundled JetBrains Mono, since Claude's own face
+ * is proprietary.
+ */
+const CODEMAN_SKIN_TERMINAL_FONTS = {
+  'chatgpt-like-light': '"SF Mono", SFMono-Regular, Menlo',
+  'chatgpt-like-dark': '"SF Mono", SFMono-Regular, Menlo',
+  'claude-like-light': '"JetBrains Mono"',
+  'claude-like-dark': '"JetBrains Mono"',
+};
+
+function currentSkinForTerminalFont() {
+  try {
+    return (typeof document !== 'undefined' && document.documentElement?.dataset?.skin) || '';
+  } catch {
+    return '';
+  }
+}
+
+function resolveTerminalFontFamily(custom, skin = currentSkinForTerminalFont()) {
   const raw = typeof custom === 'string' ? custom.trim() : '';
-  if (!raw) return TERMINAL_FONT_DEFAULT_STACK;
+  const skinStack = Object.prototype.hasOwnProperty.call(CODEMAN_SKIN_TERMINAL_FONTS, skin)
+    ? CODEMAN_SKIN_TERMINAL_FONTS[skin]
+    : '';
+  const base = skinStack ? `${skinStack}, ${TERMINAL_FONT_DEFAULT_STACK}` : TERMINAL_FONT_DEFAULT_STACK;
+  if (!raw) return base;
   const families = raw
     .split(',')
     .map((f) => f.trim().replace(/^["']|["']$/g, '').replace(/["']/g, '').trim())
@@ -1223,8 +1250,8 @@ function resolveTerminalFontFamily(custom) {
     // symbols fallback behind it.
     .filter((f) => !/^(monospace|serif|sans-serif|system-ui)$/i.test(f))
     .map((f) => (/^[A-Za-z][A-Za-z0-9-]*$/.test(f) ? f : `"${f}"`));
-  if (!families.length) return TERMINAL_FONT_DEFAULT_STACK;
-  return `${families.join(', ')}, ${TERMINAL_FONT_DEFAULT_STACK}`;
+  if (!families.length) return base;
+  return `${families.join(', ')}, ${base}`;
 }
 
 /**
@@ -1600,6 +1627,7 @@ if (typeof window !== 'undefined') {
   };
   window.CodemanTerminalFont = {
     DEFAULT_STACK: TERMINAL_FONT_DEFAULT_STACK,
+    SKIN_FONTS: CODEMAN_SKIN_TERMINAL_FONTS,
     resolve: resolveTerminalFontFamily,
     WEIGHT_DEFAULTS: TERMINAL_FONT_WEIGHT_DEFAULTS,
     resolveWeights: resolveTerminalFontWeights,
