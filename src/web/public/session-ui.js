@@ -315,6 +315,106 @@ Object.assign(CodemanApp.prototype, {
     const option = this.getCasePickerOptions().find(item => item.name === caseName);
     input.value = option?.label || caseName || '';
     input.title = option?.label || input.value;
+    this.fitCasePickerWidth();
+    this.refreshCaseGitChip();
+  },
+
+  /** True under the Claude and ChatGPT skins, the only ones with the wide case box and the git chip. */
+  _productSkin() {
+    return /^(chatgpt|claude)-like/.test(document.documentElement?.getAttribute?.('data-skin') || '');
+  },
+
+  /**
+   * Under the Claude and ChatGPT skins the case box grows with the name it shows: the text is
+   * measured in the box's own font and handed to the CSS as --case-label-w (clamped there).
+   */
+  fitCasePickerWidth() {
+    const picker = document.getElementById('quickStartCasePicker');
+    const input = document.getElementById('quickStartCaseSearch');
+    if (!picker?.style || !input) return;
+    if (!this._productSkin() || typeof getComputedStyle !== 'function') {
+      picker.style.removeProperty?.('--case-label-w');
+      return;
+    }
+    const canvas = this._caseMeasureCanvas || (this._caseMeasureCanvas = document.createElement('canvas'));
+    const ctx = canvas.getContext?.('2d');
+    if (!ctx) return;
+    const style = getComputedStyle(input);
+    ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const width = Math.ceil(ctx.measureText(input.value || '').width);
+    picker.style.setProperty('--case-label-w', `${width}px`);
+  },
+
+  /**
+   * The case's git chip (Claude and ChatGPT skins): branch, files not committed and worktrees,
+   * from GET /api/cases/:name/git-summary. Hidden for a folder that is no repository, for remote
+   * and Docker cases, on any failure, and under every other skin. Re-read every 30 s while the
+   * page is visible.
+   */
+  async refreshCaseGitChip() {
+    const chip = document.getElementById('caseGitChip');
+    if (!chip) return;
+    if (!this._caseGitTimer && typeof setInterval === 'function') {
+      this._caseGitTimer = setInterval(() => {
+        if (!document.hidden) void this.refreshCaseGitChip();
+      }, 30000);
+    }
+    const name = document.getElementById('quickStartCase')?.value || '';
+    const picked = (this.cases || []).find((c) => c.name === name);
+    const token = (this._caseGitToken = (this._caseGitToken || 0) + 1);
+    const hide = () => {
+      if (token !== this._caseGitToken) return;
+      chip.hidden = true;
+      chip.replaceChildren?.();
+    };
+    if (!this._productSkin() || !name || !picked || picked.location === 'remote' || picked.location === 'docker') {
+      return hide();
+    }
+    let data;
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(name)}/git-summary`);
+      if (!res.ok) return hide();
+      data = (await res.json())?.data;
+    } catch {
+      return hide();
+    }
+    if (token !== this._caseGitToken) return;
+    if (!data?.repo) return hide();
+    const part = (cls, text, title) => {
+      const el = document.createElement('span');
+      el.className = cls;
+      el.textContent = text;
+      if (title) el.title = title;
+      return el;
+    };
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('class', 'case-git-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML =
+      '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/>';
+    const branch = data.detached || !data.branch ? 'detached' : data.branch;
+    const changes = Number(data.changes) || 0;
+    const parts = [
+      icon,
+      part('case-git-branch', branch, data.detached ? 'HEAD is detached' : `Branch ${branch}`),
+      changes > 0
+        ? part('case-git-dirty', `● ${changes}`, `${changes} file${changes === 1 ? '' : 's'} not committed`)
+        : part('case-git-clean', '✓', 'No changes to commit'),
+    ];
+    if (data.isWorktree) parts.push(part('case-git-wt', 'worktree', 'This case folder is a git worktree'));
+    else if (data.worktrees > 0) {
+      parts.push(
+        part(
+          'case-git-wt',
+          `${data.worktrees} worktree${data.worktrees === 1 ? '' : 's'}`,
+          'Other worktrees of this repository'
+        )
+      );
+    }
+    chip.replaceChildren(...parts);
+    chip.title = `Git: ${branch}${changes ? `, ${changes} not committed` : ', clean'}`;
+    chip.hidden = false;
   },
 
   renderQuickStartCaseSelectOptions(select, options) {

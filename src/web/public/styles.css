@@ -25825,3 +25825,77 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-group 
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-group > .tab-count-group {
   margin: 0;
 }
+
+/* ===== Case box and git chip under the Claude and ChatGPT skins =====
+   The case box grows with the name it shows (--case-label-w, measured by
+   fitCasePickerWidth in session-ui.js), within bounds. Beside it, the case's git
+   state (refreshCaseGitChip): branch, files not committed, worktrees. Read only. */
+.case-git-chip {
+  display: none;
+}
+@media (min-width: 769px) {
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-combobox {
+    width: clamp(170px, calc(var(--case-label-w, 140px) + 2.5rem), min(44vw, 520px));
+  }
+}
+/* The case box wears the same surface as the icon buttons beside it. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-combobox-input {
+  background-color: var(--bg-card);
+  border-color: var(--border);
+  color: var(--text);
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-combobox-input:is(:hover, :focus) {
+  background-color: var(--control-bg-hover);
+  border-color: var(--border-light);
+  box-shadow: none;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 0 10px;
+  min-height: 28px;
+  max-width: 320px;
+  border: 1px solid var(--border);
+  border-radius: var(--btn-radius);
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  cursor: default;
+}
+.case-git-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.case-git-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.case-git-dirty {
+  color: #d97706;
+  font-variant-numeric: tabular-nums;
+}
+.case-git-clean {
+  color: #16a34a;
+}
+.case-git-wt {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent);
+  font-size: 0.68rem;
+}
+@media (max-width: 768px) {
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]) {
+    display: none;
+  }
+}

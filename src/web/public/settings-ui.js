@@ -4606,6 +4606,9 @@ Object.assign(CodemanApp.prototype, {
     const skin = resolveCodemanSkin(chosen);
     document.documentElement.setAttribute('data-skin', skin);
     window.__codemanSkin = skin;
+    // The case box's width and git chip exist only under the Claude and ChatGPT skins.
+    this.fitCasePickerWidth?.();
+    void this.refreshCaseGitChip?.();
     if (!this._skinSchemeWatch && typeof window.matchMedia === 'function') {
       this._skinSchemeWatch = window.matchMedia('(prefers-color-scheme: dark)');
       this._skinSchemeWatch.addEventListener?.('change', () => {

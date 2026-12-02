@@ -870,6 +870,9 @@
               >
               <div id="quickStartCaseList" class="case-combobox-list hidden" role="listbox"></div>
             </div>
+            <!-- The case's git state (Claude and ChatGPT skins only; hidden when the folder is no
+                 repository): branch, files not committed, worktrees. Read only (refreshCaseGitChip). -->
+            <span class="case-git-chip" id="caseGitChip" role="status" hidden></span>
             <select id="quickStartCase" class="toolbar-select case-native-select" title="Select case" aria-hidden="true" tabindex="-1">
             </select>
             <!-- "New or link a case…" and "Case settings…" are the last two rows of
@@ -2465,7 +2468,7 @@
                   <div class="set-row" id="appSettingsConversationAgentCardsItem" data-search="subagent cards conversation view helpers avatars beside chat">
                     <div class="set-row-text">
                       <span class="set-row-label">Subagent cards in the conversation <span class="set-scope">device</span></span>
-                      <span class="set-row-desc">Under the ChatGPT-like and Claude-like skins, show each subagent as a card beside the conversation (a strip on phones); click one to watch what it does, read only.</span>
+                      <span class="set-row-desc">Under the ChatGPT and Claude skins, show each subagent as a card beside the conversation (a strip on phones); click one to watch what it does, read only.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsConversationAgentCards"><span class="slider"></span></label>
                   </div>
@@ -2509,8 +2512,8 @@
                         <option value="og">OG Codeman</option>
                       </optgroup>
                       <optgroup label="Inspired by">
-                        <option value="chatgpt-like">ChatGPT-like</option>
-                        <option value="claude-like">Claude-like</option>
+                        <option value="chatgpt-like">ChatGPT</option>
+                        <option value="claude-like">Claude</option>
                       </optgroup>
                     </select>
                   </div>
