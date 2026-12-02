@@ -1,8 +1,8 @@
 /**
  * @fileoverview GET /api/sessions/:id/subagents/:agentId/conversation: one of the
  * session's Claude Code subagents as the conversation view draws it
- * (reading-pane-agents.js). Its transcript is all sidechain rows, which the
- * session's own reader skips, and only a subagent of THIS session is served.
+ * (reading-pane-agents.js): its messages and steps as a timeline, and only a
+ * subagent of THIS session is served.
  *
  * Uses app.inject() with a temporary file; no real ports or user transcripts.
  * Port: N/A
@@ -80,9 +80,9 @@ describe('GET /api/sessions/:id/subagents/:agentId/conversation', () => {
     const body = JSON.parse(res.body);
     expect(body.success).toBe(true);
     expect(body.data.description).toBe('Count the files');
-    expect(body.data.messages.map((m: { role: string; text: string }) => [m.role, m.text])).toEqual([
-      ['user', 'Count the files in /etc'],
-      ['assistant', 'There are 42 files.'],
+    expect(body.data.timeline).toEqual([
+      { kind: 'message', role: 'user', text: 'Count the files in /etc' },
+      { kind: 'message', role: 'assistant', text: 'There are 42 files.' },
     ]);
   });
 

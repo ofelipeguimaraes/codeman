@@ -231,6 +231,7 @@ import { readDeepSeekLastResponse } from '../../deepseek-transcript.js';
 import { appendClaudeCustomTitle } from '../../claude-session-title.js';
 import { UPLOADS_DIR } from '../paste-image-gc.js';
 import { subagentWatcher } from '../../subagent-watcher.js';
+import { parseSubagentTimeline } from '../../subagent-timeline.js';
 
 // Path to linked-cases registry (same file used by case-routes resolveCasePath)
 const LINKED_CASES_FILE = dataPath('linked-cases.json');
@@ -3006,9 +3007,7 @@ export function registerSessionRoutes(
    */
   function parseClaudeResponseTranscript(
     content: string,
-    full: boolean,
-    // A subagent's own transcript is ALL sidechain rows: reading one, they are the conversation.
-    { sidechain = false }: { sidechain?: boolean } = {}
+    full: boolean
   ): { text: string; timestamp: string; messages?: ClaudeResponseMessage[]; pending?: string[] } {
     let lastText = '';
     // Claude Code's own prompt queue (`queue-operation` rows): a prompt typed while
@@ -3047,7 +3046,7 @@ export function registerSessionRoutes(
       }
       // Sidechains belong to agents/forks, not the main conversation. Meta user
       // rows include repeated image dimensions and other UI-generated context.
-      if (entry.isSidechain && !sidechain) continue;
+      if (entry.isSidechain) continue;
 
       if ((entry as { type?: string }).type === 'queue-operation') {
         if (!full) continue;
@@ -3416,20 +3415,19 @@ export function registerSessionRoutes(
     }
     try {
       const content = await fs.readFile(info.filePath, 'utf8');
-      const parsed = parseClaudeResponseTranscript(content, true, { sidechain: true });
       return {
         success: true,
         data: {
           agentId,
           status: info.status,
           description: info.description ?? '',
-          messages: parsed.messages ?? [],
+          timeline: parseSubagentTimeline(content),
         },
       };
     } catch {
       return {
         success: true,
-        data: { agentId, status: info.status, description: info.description ?? '', messages: [] },
+        data: { agentId, status: info.status, description: info.description ?? '', timeline: [] },
       };
     }
   });
