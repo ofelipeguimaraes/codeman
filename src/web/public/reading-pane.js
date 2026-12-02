@@ -577,6 +577,11 @@ Object.assign(CodemanApp.prototype, {
     const live = this._readingPaneLiveElement();
     const session = this.sessions?.get(this.activeSessionId);
     const { working, footer, screen, screenRows, composer } = this._readTerminalChrome(this._terminalScreenLines());
+    // A reader at the end of the conversation stays there while the activity row
+    // appears, grows or opens its card: the row lives at the very end, so without this
+    // it slid half under the composer (seen on phones) until the next message arrived.
+    const body = document.getElementById('readingPaneBody');
+    const pinned = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 96;
     const waiting = this._readingPaneWaiting();
     const busy = !!working || session?.status === 'busy';
     const row = live.querySelector('.rp-activity');
@@ -613,12 +618,15 @@ Object.assign(CodemanApp.prototype, {
       this._readingPaneLiveKey = '';
     }
 
+    if (pinned && body.scrollHeight - body.scrollTop - body.clientHeight > 1) body.scrollTop = body.scrollHeight;
     // No readable composer this frame: the status shown stays as it was.
     if (!composer) return;
     const key = footer.join('\n');
     if (key === this._readingPaneFooterKey) return;
     this._readingPaneFooterKey = key;
     footerEl.replaceChildren(...footer.map((line) => this._buildReadingPaneStatusLine(line)));
+    // A new status line can make the composer taller and the conversation shorter.
+    if (pinned) body.scrollTop = body.scrollHeight;
   },
 
   /**

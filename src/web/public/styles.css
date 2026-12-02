@@ -24785,8 +24785,13 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 .rp-activity-text {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Two lines at most, so a phone shows the whole working line ("Generating… (6m 17s ·
+     ↓ 18.2k tokens)") instead of cutting it after a few words. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 .rp-activity[data-state='working'] .rp-activity-text {
   background: linear-gradient(90deg, var(--text-dim) 0%, var(--text) 50%, var(--text-dim) 100%);
