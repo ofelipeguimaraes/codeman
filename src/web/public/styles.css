@@ -24811,7 +24811,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   line-clamp: 2;
   overflow-wrap: anywhere;
 }
-.rp-activity[data-state='working'] .rp-activity-text {
+.rp-activity:is([data-state='working'], [data-state='background']) .rp-activity-text {
   background: linear-gradient(90deg, var(--text-dim) 0%, var(--text) 50%, var(--text-dim) 100%);
   background-size: 200% 100%;
   -webkit-background-clip: text;
@@ -24832,6 +24832,11 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 }
 .reading-pane[data-site='claude'] .rp-activity[data-state='working'] .rp-activity-dot {
   background: var(--accent);
+}
+.rp-activity[data-state='background'] .rp-activity-dot {
+  background: var(--accent);
+  opacity: 0.75;
+  animation: rp-pulse 2s ease-in-out infinite;
 }
 .rp-activity[data-state='waiting'] {
   color: var(--text);
@@ -25162,4 +25167,229 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell:hover {
   background: rgba(var(--accent-rgb), 0.16);
   border-color: rgba(var(--accent-rgb), 0.4);
+}
+
+/* ===== Conversation view: subagent cards (reading-pane-agents.js) =====
+   Only while the shown session has subagents. Wide pane: two rails in the empty
+   space left and right of the conversation column. Narrow pane (phone, small
+   window): one strip of compact cards under the header. Cards rise and fade in,
+   and fade out, never pop. */
+.reading-pane {
+  container: rp / inline-size;
+}
+.rp-agents {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 16px 8px;
+  animation: rp-agents-in 0.32s ease both;
+}
+.rp-agents::-webkit-scrollbar {
+  display: none;
+}
+.rp-agents[hidden] {
+  display: none;
+}
+.rp-agents-rail {
+  display: contents;
+}
+@keyframes rp-agents-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.rp-agent-card {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 200px;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text) 3%, var(--bg-card));
+  color: var(--text);
+  font: 13px/1.35 var(--ui-font);
+  text-align: start;
+  cursor: pointer;
+  transition: opacity 0.26s ease, transform 0.26s ease, border-color 0.2s ease, box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+.rp-agent-card:hover:not([aria-disabled='true']) {
+  transform: translateY(-1px);
+  border-color: var(--border-light);
+  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.35);
+}
+.rp-agent-card:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.6);
+  outline-offset: 2px;
+}
+.rp-agent-card[aria-disabled='true'] {
+  cursor: default;
+}
+.rp-agent-card--current {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: color-mix(in srgb, rgb(var(--accent-rgb)) 7%, var(--bg-card));
+}
+.rp-agent-card--entering {
+  animation: rp-agent-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.rp-agent-card--leaving {
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  pointer-events: none;
+}
+@keyframes rp-agent-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.rp-agent-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.rp-agent-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.rp-agent-card[data-state='working'] .rp-agent-dot {
+  background: rgb(var(--accent-rgb));
+  animation: rp-agent-pulse 1.6s ease-in-out infinite;
+}
+.rp-agent-card[data-state='idle'] .rp-agent-dot {
+  background: var(--yellow);
+}
+.rp-agent-card[data-state='done'] .rp-agent-dot {
+  background: var(--green);
+}
+@keyframes rp-agent-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.45); }
+  50% { box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0); }
+}
+.rp-agent-name {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow-wrap: anywhere;
+}
+.rp-agent-meta {
+  padding-left: 16px;
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-agent-action {
+  display: none;
+  padding-left: 16px;
+  color: var(--text-muted);
+  font: 11.5px/1.4 var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-agent-action:empty {
+  display: none !important;
+}
+/* Wide: the rails sit in the empty space beside the column, the conversation stays centred. */
+@container rp (min-width: 1180px) {
+  .rp-agents {
+    position: absolute;
+    top: 52px;
+    bottom: 24px;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    display: block;
+    padding: 0;
+    overflow: visible;
+    pointer-events: none;
+  }
+  .rp-agents-rail {
+    position: absolute;
+    top: 8px;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(250px, calc((100% - var(--rp-column)) / 2 - 48px));
+    overflow-y: auto;
+    scrollbar-width: none;
+    padding: 4px;
+    pointer-events: auto;
+  }
+  .rp-agents-rail::-webkit-scrollbar {
+    display: none;
+  }
+  .rp-agents-rail--left {
+    left: 20px;
+  }
+  .rp-agents-rail--right {
+    right: 20px;
+  }
+  .rp-agent-card {
+    width: auto;
+    padding: 11px 13px 12px;
+  }
+  .rp-agent-name {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+  .rp-agent-action {
+    display: block;
+  }
+}
+/* A subagent's conversation is read only: the composer says so and points back. */
+.rp-agent-banner {
+  max-width: var(--rp-column);
+  margin: 0 auto 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 12px;
+  background: rgba(var(--accent-rgb), 0.07);
+  color: var(--text-dim);
+  font: 13px/1.4 var(--ui-font);
+  animation: rp-agent-in 0.32s ease both;
+}
+.rp-agent-banner-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-agent-banner-back {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text);
+  font: 500 12.5px/1 var(--ui-font);
+  cursor: pointer;
+}
+.reading-pane--agent-view .reading-pane-composer-box {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-agents,
+  .rp-agent-card--entering,
+  .rp-agent-banner,
+  .rp-agent-card[data-state='working'] .rp-agent-dot {
+    animation: none;
+  }
 }

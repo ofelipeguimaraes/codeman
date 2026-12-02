@@ -39,10 +39,23 @@ function loadMixin(skin: string) {
       composer?: boolean;
     };
     _splitReadingPanePrompt: (raw: string) => { text: string; uploads: string[] };
+    _readingPaneBackgroundWork: (footer: string[], runningAgents?: number) => string;
   };
 }
 
 describe('reading pane', () => {
+  it('names the work that goes on after a turn, from the status lines and the running subagents', () => {
+    const m = loadMixin('claude-like-light');
+    expect(m._readingPaneBackgroundWork(['bypass permissions on · 2 shells, 1 monitor · ↓ to manage'])).toBe(
+      '2 shells, 1 monitor'
+    );
+    expect(m._readingPaneBackgroundWork(['general-purpose · waiting on 1 shell · since 2:07 PM'])).toBe('1 shell');
+    expect(m._readingPaneBackgroundWork(['1 background task'])).toBe('1 background task');
+    expect(m._readingPaneBackgroundWork(['Opus 5.5 · ctx:7%'], 2)).toBe('2 agents');
+    expect(m._readingPaneBackgroundWork(['Opus 5.5 · in:66,540 out:71 · ctx:7%'])).toBe('');
+    expect(m._readingPaneBackgroundWork(['0 shells'])).toBe('');
+  });
+
   it('answers to the four product-inspired skins and to no other', () => {
     expect(loadMixin('chatgpt-like-light')._readingPaneSkin()).toBe('chatgpt');
     expect(loadMixin('chatgpt-like-dark')._readingPaneSkin()).toBe('chatgpt');

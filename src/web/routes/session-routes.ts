@@ -230,6 +230,7 @@ import {
 import { readDeepSeekLastResponse } from '../../deepseek-transcript.js';
 import { appendClaudeCustomTitle } from '../../claude-session-title.js';
 import { UPLOADS_DIR } from '../paste-image-gc.js';
+import { subagentWatcher } from '../../subagent-watcher.js';
 
 // Path to linked-cases registry (same file used by case-routes resolveCasePath)
 const LINKED_CASES_FILE = dataPath('linked-cases.json');
@@ -3005,7 +3006,9 @@ export function registerSessionRoutes(
    */
   function parseClaudeResponseTranscript(
     content: string,
-    full: boolean
+    full: boolean,
+    // A subagent's own transcript is ALL sidechain rows: reading one, they are the conversation.
+    { sidechain = false }: { sidechain?: boolean } = {}
   ): { text: string; timestamp: string; messages?: ClaudeResponseMessage[]; pending?: string[] } {
     let lastText = '';
     // Claude Code's own prompt queue (`queue-operation` rows): a prompt typed while
@@ -3044,7 +3047,7 @@ export function registerSessionRoutes(
       }
       // Sidechains belong to agents/forks, not the main conversation. Meta user
       // rows include repeated image dimensions and other UI-generated context.
-      if (entry.isSidechain) continue;
+      if (entry.isSidechain && !sidechain) continue;
 
       if ((entry as { type?: string }).type === 'queue-operation') {
         if (!full) continue;
@@ -3390,6 +3393,45 @@ export function registerSessionRoutes(
     const { id } = req.params as { id: string };
     const session = findSessionOrFail(ctx, id, req);
     return lastResponseFor(session, (req.query as { context?: string }).context);
+  });
+
+  // One of THIS session's Claude Code subagents, as the conversation view draws a chat
+  // (reading-pane-agents.js): the same reader as the session's own transcript. The file is
+  // the one the subagent watcher found (never a path from the request), and only a
+  // subagent of this session's conversation or folder is served, so ownership is the
+  // session's (`findSessionOrFail` with `req`).
+  app.get('/api/sessions/:id/subagents/:agentId/conversation', async (req) => {
+    const { id, agentId } = req.params as { id: string; agentId: string };
+    const session = findSessionOrFail(ctx, id, req);
+    const info = subagentWatcher.getSubagent(agentId);
+    const mine =
+      !!info &&
+      !session.isAdopted &&
+      !session.remote &&
+      (info.sessionId === session.claudeSessionId ||
+        info.sessionId === session.id ||
+        subagentWatcher.getSubagentsForSession(session.workingDir).some((a) => a.agentId === agentId));
+    if (!info || !mine) {
+      return createErrorResponse(ApiErrorCode.NOT_FOUND, 'No such subagent in this session');
+    }
+    try {
+      const content = await fs.readFile(info.filePath, 'utf8');
+      const parsed = parseClaudeResponseTranscript(content, true, { sidechain: true });
+      return {
+        success: true,
+        data: {
+          agentId,
+          status: info.status,
+          description: info.description ?? '',
+          messages: parsed.messages ?? [],
+        },
+      };
+    } catch {
+      return {
+        success: true,
+        data: { agentId, status: info.status, description: info.description ?? '', messages: [] },
+      };
+    }
   });
 
   function isCodexInjectedContext(text: string): boolean {

@@ -131,6 +131,7 @@ Object.assign(CodemanApp.prototype, {
         this._scheduleReadingPaneLoad(0);
         this._scheduleReadingPaneChrome(0);
       }
+      this.renderReadingPaneAgents?.();
       return;
     }
     pane.hidden = !show;
@@ -144,6 +145,7 @@ Object.assign(CodemanApp.prototype, {
     } else {
       this._stopReadingPanePoll();
     }
+    this.renderReadingPaneAgents?.();
   },
 
   /** Conversation <-> full terminal for this device (header button, the view's "Terminal", the pill). */
@@ -234,6 +236,11 @@ Object.assign(CodemanApp.prototype, {
     this._readingPaneLoading = true;
     this._readingPaneLastRead = Date.now();
     try {
+      // A subagent's card was clicked: its conversation is shown instead (reading-pane-agents.js).
+      if (this._readingPaneAgentView) {
+        await this._loadReadingPaneAgent(sessionId, this._readingPaneAgentView);
+        return;
+      }
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/last-response?context=full`);
       const data = (await res.json())?.data ?? {};
       if (sessionId !== this.activeSessionId) return;
@@ -256,7 +263,7 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  _renderReadingPane(sessionId, messages, pending = []) {
+  _renderReadingPane(sessionId, messages, pending = [], { agentView = false } = {}) {
     const body = document.getElementById('readingPaneBody');
     if (!body) return;
     const signature = `${sessionId}\u0000${messages.length}\u0000${messages
@@ -273,7 +280,11 @@ Object.assign(CodemanApp.prototype, {
     if (!messages.length && !pending.length) {
       const empty = document.createElement('div');
       empty.className = 'reading-pane-empty';
-      empty.textContent = this._readingPaneSkin() === 'claude' ? 'How can I help you today?' : 'What can I help with?';
+      empty.textContent = agentView
+        ? 'Nothing written yet'
+        : this._readingPaneSkin() === 'claude'
+          ? 'How can I help you today?'
+          : 'What can I help with?';
       column.appendChild(empty);
     } else {
       const agentLabel = this._getResponseViewerAgentLabel?.() || 'Assistant';
@@ -294,7 +305,9 @@ Object.assign(CodemanApp.prototype, {
     // Prompts Claude Code holds in its queue until the turn ends, as the terminal
     // shows them above its composer.
     for (const text of pending) column.appendChild(this._buildReadingPaneUserMessage(text, { queued: true }));
-    body.replaceChildren(column, this._readingPaneLiveElement());
+    // A subagent's conversation has no activity row: that row reads the MAIN terminal.
+    if (agentView) body.replaceChildren(column);
+    else body.replaceChildren(column, this._readingPaneLiveElement());
     this._bindResponseViewerInteractions(column);
     if (!sameSession || nearBottom || this._readingPaneStickToBottom) body.scrollTop = body.scrollHeight;
     this._readingPaneStickToBottom = false;
@@ -584,6 +597,13 @@ Object.assign(CodemanApp.prototype, {
     const pinned = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 96;
     const waiting = this._readingPaneWaiting();
     const busy = !!working || session?.status === 'busy';
+    // Work that goes on after the turn ended (a background shell, a monitor, a
+    // subagent): the terminal and the conversation sit still, so the row says so.
+    if (composer) this._readingPaneLastFooter = footer;
+    const background =
+      busy || waiting
+        ? ''
+        : this._readingPaneBackgroundWork(this._readingPaneLastFooter || [], this._readingPaneRunningAgents?.() || 0);
     const row = live.querySelector('.rp-activity');
     const label = live.querySelector('.rp-activity-text');
     if (waiting) {
@@ -592,11 +612,14 @@ Object.assign(CodemanApp.prototype, {
     } else if (busy) {
       row.dataset.state = 'working';
       label.textContent = working || 'Thinking…';
+    } else if (background) {
+      row.dataset.state = 'background';
+      label.textContent = `Working in the background… (${background})`;
     } else {
       row.dataset.state = 'idle';
     }
     // The row shows only while there is something to watch; the card only while open.
-    live.hidden = !waiting && !busy;
+    live.hidden = !waiting && !busy && !background;
     if (live.hidden && !this._readingPaneLiveAuto) this._readingPaneLiveOpen = false;
     const open = !live.hidden && !!this._readingPaneLiveOpen;
     row.setAttribute('aria-expanded', String(open));
@@ -634,6 +657,30 @@ Object.assign(CodemanApp.prototype, {
    * split into its fields (runs of 2+ spaces, " · ", " | "), a parenthesised key
    * hint is kept but muted, and the permission mode is tinted. Nothing is dropped.
    */
+  /**
+   * What still runs after the turn ended, from the CLI's status lines ("2 shells,
+   * 1 monitor", "waiting on 1 shell", "1 background task") plus the running
+   * subagents Codeman tracks. '' when nothing does. Pure but for its inputs.
+   */
+  _readingPaneBackgroundWork(footer, runningAgents = 0) {
+    const text = (Array.isArray(footer) ? footer : []).join('  ');
+    const counts = new Map();
+    const pattern =
+      /\b(\d+)\s+(shells?|monitors?|background tasks?|background jobs?|bash(?:es)?|local agents?|agents?|workflows?)\b/gi;
+    for (const match of text.matchAll(pattern)) {
+      const n = Number(match[1]);
+      if (!n) continue;
+      let noun = match[2]
+        .toLowerCase()
+        .replace(/^bash(es)?$/, 'shell')
+        .replace(/^local agents?$/, 'agent');
+      noun = noun.replace(/(es|s)$/, '').replace(/^bash$/, 'shell');
+      counts.set(noun, Math.max(counts.get(noun) || 0, n));
+    }
+    if (runningAgents > (counts.get('agent') || 0)) counts.set('agent', runningAgents);
+    return [...counts].map(([noun, n]) => `${n} ${noun}${n === 1 ? '' : 's'}`).join(', ');
+  },
+
   _buildReadingPaneStatusLine(line) {
     const row = document.createElement('div');
     row.className = 'rp-status';
@@ -979,7 +1026,8 @@ Object.assign(CodemanApp.prototype, {
     const typed = (input?.value || '').replace(/\r\n?/g, '\n').trim();
     const attached = this._readingPaneAttachments || [];
     const text = [attached.join(' '), typed].filter(Boolean).join(' ');
-    if (!input || !sessionId || !text) return;
+    // A subagent's conversation is read only (reading-pane-agents.js).
+    if (!input || !sessionId || !text || this._readingPaneAgentView) return;
     this._readingPaneAttachments = [];
     this._renderReadingPaneAttachments();
     input.value = '';
@@ -1015,6 +1063,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** Active session changed (selectSession). */
   onReadingPaneActiveSession() {
+    this.showReadingPaneMain?.();
     this._readingPaneSignature = '';
     this._readingPaneFooterKey = null;
     this._readingPaneLiveOpen = false;
@@ -1059,6 +1108,7 @@ Object.assign(CodemanApp.prototype, {
       if (e.key !== 'Escape') return;
       if (document.getElementById('historySessions')?.classList.contains('history-dock-open'))
         this.toggleHistoryDock(false);
+      else if (this._readingPaneAgentView && this._readingPaneVisible()) this.showReadingPaneMain?.();
     });
     // Coming back to the tab re-reads at once instead of waiting for the next tick.
     document.addEventListener('visibilitychange', () => {

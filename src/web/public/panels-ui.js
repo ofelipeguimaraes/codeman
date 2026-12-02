@@ -1598,6 +1598,8 @@ Object.assign(CodemanApp.prototype, {
   },
 
   renderSubagentPanel() {
+    // The conversation view's subagent cards follow the same events (reading-pane-agents.js).
+    this.renderReadingPaneAgents?.();
     // Debounce renders at 150ms to prevent excessive DOM updates from rapid subagent events
     if (this._subagentPanelRenderTimeout) {
       clearTimeout(this._subagentPanelRenderTimeout);
