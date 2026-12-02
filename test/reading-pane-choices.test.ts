@@ -151,6 +151,26 @@ describe('reading the dialog off the screen', () => {
     ]);
   });
 
+  it("reads Claude's /model picker without the turn's rows or its ▔ rule (measured 2.1.334)", () => {
+    const screen = [
+      '✻ Sautéed for 2m 20s · done 4:59 PM',
+      '▔'.repeat(200),
+      '  Select model',
+      '  Your pick is the default for new sessions. For other models, use --model.',
+      '    1.  Default (recommended)  Opus 5.5 · Best for everyday, complex tasks',
+      '  ❯ 2.  Opus 5.5 ✔               For complex work and everyday tasks',
+      '    3.  Sonnet 5.5             Most efficient for simpler tasks',
+      '    ▸   More models',
+      '  s to use this session only · Enter to save · Esc to cancel',
+    ];
+    const dialog = readDialog(screen);
+    expect(dialog.question).toBe(
+      'Select model Your pick is the default for new sessions. For other models, use --model.'
+    );
+    expect(dialog.cursor).toBe(2);
+    expect(dialog.options.map((o) => o.n)).toEqual([1, 2, 3]);
+  });
+
   it('never takes a numbered list in the agent prose for a dialog', () => {
     const prose = ['Here is the plan:', '1. Read the file', '2. Fix the bug', '3. Run the tests', ''];
     expect(readDialog(prose)).toBeNull();

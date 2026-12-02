@@ -24980,6 +24980,15 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Nothing a CLI draws may widen the box (a long rule scrolled the whole view sideways). */
+.rp-choices {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.rp-choices-question {
+  overflow-wrap: anywhere;
+}
 .rp-choice:has(.rp-choice-detail) {
   flex-wrap: wrap;
   row-gap: 2px;

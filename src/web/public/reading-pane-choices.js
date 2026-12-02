@@ -31,9 +31,12 @@ const RP_CHOICES_QUESTION_LINES = 5;
 /** Lines of description allowed between two options (a phone wraps them). */
 const RP_CHOICES_MAX_GAP = 8;
 /** A dialog's own key hint: what tells a numbered list in the agent's prose from a dialog. */
-const RP_CHOICES_DIALOG_HINT = /(esc to cancel|enter to (select|confirm|save)|enter submit|enter select|esc back|↑\/↓ to navigate)/i;
+const RP_CHOICES_DIALOG_HINT =
+  /(esc to cancel|enter to (select|confirm|save)|enter submit|enter select|esc back|↑\/↓ to navigate)/i;
 /** Codex's note that a question waits behind Shift+Left. */
 const RP_CHOICES_CODEX_PENDING = /⇧←\s*to answer/;
+/** Rows above a dialog that are never its question. */
+const RP_CHOICES_NOT_QUESTION = /^(?:[☐☒✔✻✽✢⏺●]|[▔▁─━═]{3,})/;
 /** The free-text rows. */
 const RP_CHOICES_FREE_TEXT = /^(type something\.?|other)$/i;
 
@@ -125,7 +128,9 @@ Object.assign(CodemanApp.prototype, {
             if (question.length) break;
             continue;
           }
-          if (READING_PANE_RULE.test(text) || /^[☐☒✔]/.test(text)) break;
+          // A rule (Claude's pickers draw theirs in ▔), a tab header, or the turn's
+          // own rows above it ("✻ Sautéed for 2m · done", "⏺ …") end the question.
+          if (READING_PANE_RULE.test(text) || RP_CHOICES_NOT_QUESTION.test(text)) break;
           question.unshift(text);
         }
         const options = parsed.options.map(({ n, label }) => ({
@@ -139,7 +144,7 @@ Object.assign(CodemanApp.prototype, {
         if (options.length >= 3 && /^chat about this$/i.test(lastOption.label)) {
           options[options.length - 2].freeText = true;
         }
-        return { question: question.join(' '), options, cursor: parsed.cursor };
+        return { question: question.join(' ').slice(0, 300), options, cursor: parsed.cursor };
       }
     }
     return rpParseCodexPending(tail);
@@ -302,6 +307,7 @@ Object.assign(CodemanApp.prototype, {
    */
   async answerReadingPaneChoice(sessionId, option, text) {
     if (this._rpChoiceSending) return;
+    const question = document.querySelector('#readingPane .rp-choices-question')?.textContent || '';
     this._rpChoiceSending = true;
     const box = document.querySelector('#readingPane .rp-choices');
     box?.classList.add('rp-choices--sending');
@@ -341,6 +347,7 @@ Object.assign(CodemanApp.prototype, {
       }
       await this._readingPaneChoiceKeys(sessionId, '\r');
       this._rpApprovalCache = null;
+      this._noteReadingPaneModelPick?.(sessionId, question, option);
     } finally {
       this._rpChoiceSending = false;
       this._rpChoicesKey = '';

@@ -681,7 +681,7 @@ Object.assign(CodemanApp.prototype, {
    * The model chip inside the reply box (in place of the CLI's status lines, which
    * the conversation no longer shows): the model the server knows the session runs
    * (`displayModel`), else the first field of the CLI's status line when it names a
-   * model ("GPT-6.2-Sol high"). Hidden when neither says anything.
+   * model ("GPT-6.2-Sol high"), else "Model". Hidden only for a shell.
    */
   _renderReadingPaneModel(session, footer) {
     const chip = document.getElementById('readingPaneModel');
@@ -693,9 +693,45 @@ Object.assign(CodemanApp.prototype, {
         .trim();
       if (/^[A-Za-z][\w.:@+-]*(?: [\w.+-]+){0,2}$/.test(first) && first.length <= 40 && /\d/.test(first)) model = first;
     }
+    // A model just picked in the conversation shows at once: the CLI reports it a
+    // moment later (Codex only when the session next goes idle). Until the reported
+    // model changes, the pick wins; once it changes, the report does.
+    const pick = this._rpModelPick;
+    if (pick && pick.sessionId === session?.id) {
+      // A pick the CLI never confirmed (a "No, go back") stops counting after 30 s.
+      if ((model && model !== pick.before) || Date.now() - pick.at > 30000) this._rpModelPick = null;
+      else model = pick.label;
+    }
+    // Until the CLI names its model (Codex does once the session goes idle), the chip
+    // still opens the picker.
+    if (!model && session && session.mode !== 'shell') model = 'Model';
     chip.hidden = !model;
     const name = chip.querySelector('.rp-model-name');
     if (name.textContent !== model) name.textContent = model;
+  },
+
+  /**
+   * Remember a model chosen from the CLI's model picker (a question naming "model"),
+   * for the chip: "Default (recommended)" stands for the model its description names.
+   */
+  _noteReadingPaneModelPick(sessionId, question, option) {
+    if (!/\bmodel\b/i.test(question || '') || !option?.label) return;
+    // Claude asks to confirm a switch that drops the cache: "Yes" keeps the pick,
+    // "No, go back" drops it.
+    if (/^yes\b/i.test(option.label)) return;
+    if (/^no\b/i.test(option.label)) {
+      this._rpModelPick = null;
+      this._renderReadingPaneModel(this.sessions?.get(sessionId), []);
+      return;
+    }
+    const [main, ...rest] = option.label.split(/\s{2,}/);
+    let label = main.replace(/\s*\((?:current|recommended)\)\s*/gi, ' ').replace(/[✔✓]/g, '').trim();
+    if (/^default$/i.test(label) && rest.length) label = rest[0].split(' · ')[0].trim();
+    if (!label || label.length > 40) return;
+    const session = this.sessions?.get(sessionId);
+    const before = window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model || '';
+    this._rpModelPick = { sessionId, label, before, at: Date.now() };
+    this._renderReadingPaneModel(session, []);
   },
 
   /**
@@ -717,6 +753,9 @@ Object.assign(CodemanApp.prototype, {
       this.showToast?.('Wait for the agent to finish, then change the model.', 'info');
       return;
     }
+    // `/model` sits on the terminal's composer until its Enter lands: never take it
+    // back into the reply box as a draft meanwhile.
+    this._readingPaneTookAt = Date.now() + 7000;
     const ok = await this._apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/input`, {
       method: 'POST',
       body: { input: '/model\r', useMux: true },
