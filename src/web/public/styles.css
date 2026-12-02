@@ -25123,3 +25123,36 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessio
     animation: none;
   }
 }
+
+/* Product skins (ChatGPT-like, Claude-like): every Run button wears the skin's own
+   colour whatever the CLI is, so Run CC, Run CX and the rest look alike, and Run
+   Shell is a soft tint of that same colour instead of a foreign green. The extra
+   `body` keeps these above the per-CLI rules of the non-og block, which tie on
+   specificity otherwise. Other skins keep a colour per CLI. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run[class*='mode-'] {
+  background: linear-gradient(135deg, var(--accent-grad-a), var(--accent-grad-b));
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run-gear[class*='mode-'] {
+  background: var(--accent-d);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run[class*='mode-']:hover {
+  background: linear-gradient(135deg, var(--run-hover-a), var(--run-hover-b));
+  box-shadow: 0 0 14px -2px rgba(var(--accent-rgb), 0.45);
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run-gear[class*='mode-']:hover {
+  background: var(--gear-hover);
+  box-shadow: none;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell {
+  background: rgba(var(--accent-rgb), 0.1);
+  border-color: rgba(var(--accent-rgb), 0.28);
+  color: var(--accent);
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell:hover {
+  background: rgba(var(--accent-rgb), 0.16);
+  border-color: rgba(var(--accent-rgb), 0.4);
+}
