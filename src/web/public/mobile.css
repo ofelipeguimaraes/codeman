@@ -401,8 +401,7 @@ html.mobile-init .file-browser-panel {
     --header-height: 44px;
   }
 
-  /* Phone brand collapses to a single "C" home button: hide the wordmark,
-     keep the tap target */
+  /* Phone brand: the wordmark as a compact home button, keeping the tap target */
   .header-brand {
     padding-right: 0;
     margin-right: 0.1rem;
@@ -440,12 +439,19 @@ html.mobile-init .file-browser-panel {
     background: rgba(96, 165, 250, 0.16);
   }
 
+  /* The phone shows the same name as the desktop (the configured display name,
+     "Codeman" by default), cut with an ellipsis when long, never the bare "C". */
   .header-brand .logo .logo-text {
-    display: none;
+    display: inline-block;
+    max-width: 7.5rem;
+    padding: 0 0.35rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .header-brand .logo .logo-compact {
-    display: inline;
+    display: none;
   }
 
   /* Font controls - compact on phones, visibility controlled by JS */
