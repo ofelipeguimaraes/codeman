@@ -8248,11 +8248,14 @@ html[data-skin="og"] .welcome-primary:hover {
   margin-bottom: 0.5rem;
 }
 
-/* Close Session Options */
+/* Close Session Options. The block sits outside .modal-body, so it takes the same
+   1rem side inset itself; without it the buttons ran into the modal's edges while
+   the session name above them stayed inset. */
 .close-options {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.6rem;
+  padding: 0 1rem;
   margin-bottom: 1rem;
 }
 
@@ -8261,13 +8264,12 @@ html[data-skin="og"] .welcome-primary:hover {
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 0.75rem 1rem;
+  padding: 0.8rem 1rem;
   background: var(--bg-hover);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 10px;
   cursor: pointer;
   transition: all 0.15s;
-  text-align: left;
 }
 
 .close-option:hover {
@@ -8304,7 +8306,7 @@ html[data-skin="og"] .welcome-primary:hover {
 .modal-footer-cancel {
   display: flex;
   justify-content: center;
-  padding-top: 0.5rem;
+  padding: 0.75rem 1rem 0.9rem;
   border-top: 1px solid var(--border);
 }
 
