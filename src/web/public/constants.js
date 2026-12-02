@@ -1219,6 +1219,35 @@ const TERMINAL_FONT_DEFAULT_STACK =
  * Menlo); Claude-like uses the bundled JetBrains Mono, since Claude's own face
  * is proprietary.
  */
+/**
+ * The ChatGPT-like and Claude-like skins follow the system's light or dark mode:
+ * the picker offers one entry each ('chatgpt-like', 'claude-like') and this turns
+ * it into the variant the stylesheets, terminal palettes and fonts are keyed on
+ * ('<family>-light' / '<family>-dark'). The four explicit ids a device stored
+ * before follow the system too. Every other skin id comes back unchanged. The
+ * pre-paint script in index.html carries a copy of this rule; keep the two alike.
+ */
+const CODEMAN_AUTO_SKINS = ['chatgpt-like', 'claude-like'];
+
+function autoSkinFamily(skin) {
+  const id = typeof skin === 'string' ? skin : '';
+  return CODEMAN_AUTO_SKINS.find((f) => id === f || id === `${f}-light` || id === `${f}-dark`) || null;
+}
+
+function resolveCodemanSkin(skin, prefersDark) {
+  const family = autoSkinFamily(skin);
+  if (!family) return skin;
+  let dark = prefersDark;
+  if (typeof dark !== 'boolean') {
+    try {
+      dark = !!globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    } catch {
+      dark = false;
+    }
+  }
+  return `${family}-${dark ? 'dark' : 'light'}`;
+}
+
 const CODEMAN_SKIN_TERMINAL_FONTS = {
   'chatgpt-like-light': '"SF Mono", SFMono-Regular, Menlo',
   'chatgpt-like-dark': '"SF Mono", SFMono-Regular, Menlo',

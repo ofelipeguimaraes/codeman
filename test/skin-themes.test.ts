@@ -90,7 +90,10 @@ describe('Codeman light skins', () => {
 
   it('keeps the picker, pre-paint allowlist, CSS, and xterm palette in sync', () => {
     for (const skin of LIGHT_SKINS) {
-      expect(indexSource).toContain(`value="${skin}"`);
+      // ChatGPT-like and Claude-like are ONE picker entry each, resolved to the
+      // light or dark variant by the system's mode (resolveCodemanSkin, constants.js).
+      const pickerId = skin.replace(/^(chatgpt-like|claude-like)-light$/, '$1');
+      expect(indexSource).toContain(`value="${pickerId}"`);
       expect(indexSource).toContain(`'${skin}'`);
       expect(stylesSource).toContain(`html[data-skin="${skin}"]`);
       expect(stylesSource).toMatch(new RegExp(`html\\[data-skin="${skin}"\\] \\{[\\s\\S]*?color-scheme: light;`));
@@ -98,6 +101,30 @@ describe('Codeman light skins', () => {
       expect(terminal.isLight(skin)).toBe(true);
     }
     expect(terminal.isLight('daylight-blue')).toBe(false);
+  });
+
+  it('offers ChatGPT-like and Claude-like once each, following the system mode', () => {
+    for (const family of ['chatgpt-like', 'claude-like']) {
+      expect(indexSource).toContain(`<option value="${family}">`);
+      expect(indexSource).not.toContain(`<option value="${family}-light">`);
+      expect(indexSource).not.toContain(`<option value="${family}-dark">`);
+    }
+    const constantsSource = readFileSync(resolve('src/web/public/constants.js'), 'utf8');
+    const ctx: Record<string, unknown> = { globalThis: {} };
+    vm.runInNewContext(`${constantsSource}\nthis.r = resolveCodemanSkin; this.f = autoSkinFamily;`, ctx, {
+      filename: 'constants.js',
+    });
+    const r = ctx.r as (skin: string, dark?: boolean) => string;
+    expect(r('claude-like', true)).toBe('claude-like-dark');
+    expect(r('claude-like', false)).toBe('claude-like-light');
+    expect(r('chatgpt-like', true)).toBe('chatgpt-like-dark');
+    // A device that stored an explicit variant follows the system from now on.
+    expect(r('claude-like-light', true)).toBe('claude-like-dark');
+    expect(r('chatgpt-like-dark', false)).toBe('chatgpt-like-light');
+    expect(r('daylight-blue', true)).toBe('daylight-blue');
+    expect(r('paper-gray', false)).toBe('paper-gray');
+    // The pre-paint script resolves the same way before the first paint.
+    expect(indexSource).toMatch(/prefers-color-scheme: dark\)'\)\.matches\?'-dark':'-light'/);
   });
 
   it('provides readable dark-on-light terminal foregrounds', () => {

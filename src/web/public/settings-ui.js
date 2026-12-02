@@ -525,7 +525,10 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowResponseViewer').checked = settings.showResponseViewer ?? defaults.showResponseViewer ?? false;
     document.getElementById('appSettingsShowFileViewerButton').checked = settings.showFileViewerButton ?? defaults.showFileViewerButton ?? true;
     document.getElementById('appSettingsShowAttachmentsButton').checked = settings.showAttachmentsButton ?? defaults.showAttachmentsButton ?? false;
-    document.getElementById('appSettingsSkin').value = settings.skin ?? defaults.skin ?? 'daylight-blue';
+    // A device that stored an explicit light/dark variant of an auto skin shows the
+    // one entry the picker now has for it (resolveCodemanSkin, constants.js).
+    const storedSkin = settings.skin ?? defaults.skin ?? 'daylight-blue';
+    document.getElementById('appSettingsSkin').value = autoSkinFamily(storedSkin) || storedSkin;
     // Entrance animations. Deliberately NOT part of the settings payload: the
     // styles persist to their own localStorage keys via setAnimTheme(), which
     // keeps them per-device without touching the .strict() SettingsUpdateSchema.
@@ -4565,13 +4568,23 @@ Object.assign(CodemanApp.prototype, {
   applySkin() {
     const settings = this.loadAppSettingsFromStorage();
     const defaults = this.getDefaultSettings();
-    const skin = settings.skin ?? defaults.skin ?? 'daylight-blue';
+    const chosen = settings.skin ?? defaults.skin ?? 'daylight-blue';
+    // ChatGPT-like and Claude-like follow the system's light or dark mode: the page
+    // carries the resolved variant, and a change of the system mode re-applies it.
+    const skin = resolveCodemanSkin(chosen);
     document.documentElement.setAttribute('data-skin', skin);
     window.__codemanSkin = skin;
+    if (!this._skinSchemeWatch && typeof window.matchMedia === 'function') {
+      this._skinSchemeWatch = window.matchMedia('(prefers-color-scheme: dark)');
+      this._skinSchemeWatch.addEventListener?.('change', () => {
+        const current = this.loadAppSettingsFromStorage().skin;
+        if (autoSkinFamily(current)) this.applySkin();
+      });
+    }
     const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--bg-dark').trim();
     if (themeColor) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
     try {
-      localStorage.setItem('codeman:skin', skin);
+      localStorage.setItem('codeman:skin', chosen);
     } catch (_e) {
       /* private mode */
     }
