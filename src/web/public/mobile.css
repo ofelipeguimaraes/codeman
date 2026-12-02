@@ -4306,3 +4306,27 @@ html[data-session-list="sidebar"] .session-sidebar .session-tab .tab-close {
     font-size: 0.88rem;
   }
 }
+
+/* Product skins: past sessions fold behind one quiet button (mobile-overview.js). */
+.mobile-overview-past-toggle {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 18px auto 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--text-dim);
+  font: 500 14px/1 var(--ui-font);
+  -webkit-tap-highlight-color: transparent;
+}
+.mobile-overview-past-toggle:active {
+  background: var(--bg-hover);
+}
+.mobile-overview-past-chevron {
+  font-size: 12px;
+  line-height: 1;
+}

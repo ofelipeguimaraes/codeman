@@ -903,6 +903,8 @@ Object.assign(CodemanApp.prototype, {
     const button = document.getElementById('historyDockToggle');
     if (!block || !button) return;
     const next = typeof open === 'boolean' ? open : !block.classList.contains('history-dock-open');
+    // The phone overview's folded past sessions follow the same rule: folded on every visit.
+    if (!next) this._mobileOverviewPastOpen = false;
     block.classList.toggle('history-dock-open', next);
     button.setAttribute('aria-expanded', String(next));
     if (next) document.getElementById('searchInput')?.focus({ preventScroll: true });

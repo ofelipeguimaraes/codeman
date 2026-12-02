@@ -407,6 +407,12 @@ Object.assign(CodemanApp.prototype, {
       } else if (action === 'more-past') {
         this._mobileOverviewShowAllPast = !this._mobileOverviewShowAllPast;
         this.renderMobileOverview();
+      } else if (action === 'toggle-past') {
+        this._mobileOverviewPastOpen = !this._mobileOverviewPastOpen;
+        this.renderMobileOverview();
+        if (this._mobileOverviewPastOpen) {
+          document.getElementById('mobileOverviewPast')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        }
       } else if (action === 'run') {
         this._closeMobileOverviewRunMenu();
         void this.run();
@@ -535,14 +541,21 @@ Object.assign(CodemanApp.prototype, {
     el.appendChild(foreign);
     this.renderForeignSessions?.(foreign);
 
-    el.appendChild(
-      this._buildMobileOverviewSection(
+    // Under the product skins (reading-pane.js) past sessions fold behind one quiet
+    // "Resume conversation" button, the phone's twin of the desktop history dock;
+    // a tap unfolds the list, the next folds it. Every other skin lists them as before.
+    const folded = !!this._readingPaneSkin?.();
+    if (folded) el.appendChild(this._buildMobileOverviewPastToggle(model.past.length));
+    if (!folded || this._mobileOverviewPastOpen) {
+      const past = this._buildMobileOverviewSection(
         'Past sessions',
         model.past.length,
         this._buildMobileOverviewPast(model),
         this._mobileOverviewHistory ? 'No past conversations yet' : 'Loading…'
-      )
-    );
+      );
+      past.id = 'mobileOverviewPast';
+      el.appendChild(past);
+    }
 
     this._startMobileOverviewClock();
   },
@@ -574,6 +587,33 @@ Object.assign(CodemanApp.prototype, {
       children.push(toggle);
     }
     return children;
+  },
+
+  /** The folded past-sessions button (product skins only, see renderMobileOverview). */
+  _buildMobileOverviewPastToggle(count) {
+    const open = !!this._mobileOverviewPastOpen;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mobile-overview-past-toggle';
+    button.dataset.moAction = 'toggle-past';
+    button.setAttribute('aria-expanded', String(open));
+    button.setAttribute('aria-controls', 'mobileOverviewPast');
+    const label = document.createElement('span');
+    label.textContent = 'Resume conversation';
+    button.appendChild(label);
+    if (count) {
+      const badge = document.createElement('span');
+      badge.className = 'mobile-overview-heading-count';
+      badge.setAttribute('data-i18n-skip', '');
+      badge.textContent = String(count);
+      button.appendChild(badge);
+    }
+    const chevron = document.createElement('span');
+    chevron.className = 'mobile-overview-past-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    chevron.textContent = open ? '⌃' : '⌄';
+    button.appendChild(chevron);
+    return button;
   },
 
   _buildMobileOverviewTop() {
