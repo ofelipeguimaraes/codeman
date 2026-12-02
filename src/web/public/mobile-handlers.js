@@ -830,7 +830,10 @@ const SwipeHandler = {
    * there must not switch sessions. The phone overview and welcome screen are
    * deliberately NOT listed: swiping from home into a session is a feature.
    */
-  IGNORE_SELECTOR: '.tile-grid, .term-select-bar, #cjkInput, .history-trunc-bar',
+  // `.rp-agents`: the conversation view's subagent cards scroll sideways, so dragging
+  // them would otherwise switch to another session.
+  // `.rp-choices`: the answer buttons (a swipe over them is a missed tap, not a switch).
+  IGNORE_SELECTOR: '.tile-grid, .term-select-bar, #cjkInput, .history-trunc-bar, .rp-agents, .rp-choices',
 
   /** Initialize swipe handling */
   init() {
