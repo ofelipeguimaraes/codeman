@@ -25999,3 +25999,12 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
 .case-git-commit .case-git-row-side {
   font-family: 'SF Mono', Monaco, monospace;
 }
+@media (min-width: 769px) {
+  /* The mic sat alone in the middle of the bar: it follows the buttons on the left. */
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-center {
+    position: static;
+    transform: none;
+    margin-left: 8px;
+    margin-right: auto;
+  }
+}
