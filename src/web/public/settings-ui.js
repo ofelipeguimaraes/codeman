@@ -361,6 +361,21 @@ Object.assign(CodemanApp.prototype, {
    * reads back '' and the setting resets itself just for having been opened.
    * Empty means "use xterm's default for this slot".
    */
+  /** The subagent name packs (agent-name-packs.js) as the picker's options. */
+  _populateAgentNamePacks(select, value) {
+    if (!select) return;
+    const packs = typeof AGENT_NAME_PACKS !== 'undefined' ? AGENT_NAME_PACKS : [];
+    select.replaceChildren(
+      ...packs.map((pack) => {
+        const option = document.createElement('option');
+        option.value = pack.id;
+        option.textContent = `${pack.label} (${pack.names.slice(0, 3).join(', ')}…)`;
+        return option;
+      })
+    );
+    select.value = packs.some((pack) => pack.id === value) ? value : 'common';
+  },
+
   populateTerminalFontWeight(select, value) {
     if (!select) return;
     const stored = value === undefined || value === null ? '' : String(value).trim();
@@ -592,6 +607,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowLocalModelButton').checked = settings.showLocalModelButton !== false;
     // Subagent cards in the conversation view: per device, off unless switched on.
     document.getElementById('appSettingsConversationAgentCards').checked = settings.conversationAgentCards === true;
+    this._populateAgentNamePacks(document.getElementById('appSettingsConversationAgentNames'), settings.conversationAgentNames);
     document.getElementById('appSettingsShowTileGridButton').checked = settings.showTileGridButton ?? defaults.showTileGridButton ?? true;
     document.getElementById('appSettingsShowPlanUsageLimits').checked = this.planUsageChipEnabled(settings);
     document.getElementById('appSettingsShowRedrawButton').checked = settings.showRedrawButton ?? defaults.showRedrawButton ?? false;
@@ -3174,6 +3190,7 @@ Object.assign(CodemanApp.prototype, {
       showSplitButton: document.getElementById('appSettingsShowSplitButton').checked,
       showLocalModelButton: document.getElementById('appSettingsShowLocalModelButton').checked,
       conversationAgentCards: document.getElementById('appSettingsConversationAgentCards').checked,
+      conversationAgentNames: document.getElementById('appSettingsConversationAgentNames').value || 'common',
       showTileGridButton: document.getElementById('appSettingsShowTileGridButton').checked,
       showPlanUsageLimits: document.getElementById('appSettingsShowPlanUsageLimits').checked,
       showRedrawButton: document.getElementById('appSettingsShowRedrawButton').checked,
@@ -3480,6 +3497,7 @@ Object.assign(CodemanApp.prototype, {
       // from SettingsUpdateSchema (.strict()), so sending it would 400 the PUT.
       showLocalModelButton: _slmb,
       conversationAgentCards: _cac,
+      conversationAgentNames: _can,
       // Same as Split: a per-device header button (and the Tiles chord), absent
       // from SettingsUpdateSchema (.strict()), so sending it 400s the whole PUT.
       showTileGridButton: _stg,
@@ -5407,6 +5425,7 @@ Object.assign(CodemanApp.prototype, {
       'showSplitButton',
       'showLocalModelButton',
       'conversationAgentCards',
+      'conversationAgentNames',
       'showTileGridButton',
       'tileDetachEnabled',
     ]);

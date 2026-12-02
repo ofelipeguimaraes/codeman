@@ -48,59 +48,12 @@ const AGENT_STALE_MS = 10 * 60 * 1000;
 const AGENT_STORE_KEY = 'codeman:rpAgentCards';
 const AGENT_STORE_PER_SESSION = 200;
 const AGENT_STORE_SESSIONS = 30;
-/** First names handed to subagents (picked from the agent id, never repeated within a session). */
-const AGENT_NAMES = [
-  'Ada',
-  'Leo',
-  'Mia',
-  'Theo',
-  'Nora',
-  'Hugo',
-  'Iris',
-  'Otto',
-  'Luna',
-  'Max',
-  'Zoe',
-  'Felix',
-  'Ivy',
-  'Bruno',
-  'Clara',
-  'Rafa',
-  'Lia',
-  'Davi',
-  'Nina',
-  'Caio',
-  'Elsa',
-  'Omar',
-  'Ana',
-  'Tom',
-  'Maya',
-  'Noah',
-  'Lara',
-  'Ravi',
-  'Sofia',
-  'Enzo',
-  'Alma',
-  'Kai',
-  'Vera',
-  'Igor',
-  'Rosa',
-  'Yuri',
-  'Bea',
-  'Gael',
-  'Lina',
-  'Saul',
-  'Tara',
-  'Ugo',
-  'Olga',
-  'Pablo',
-  'Kira',
-  'Joel',
-  'Dora',
-  'Nico',
-  'Eva',
-  'Ciro',
-];
+/** The chosen name pack's names (agent-name-packs.js), the default pack when unknown. */
+function rpAgentNames(packId) {
+  const packs = typeof AGENT_NAME_PACKS !== 'undefined' ? AGENT_NAME_PACKS : [];
+  const pack = packs.find((p) => p.id === packId) || packs.find((p) => p.id === 'common') || packs[0];
+  return pack?.names?.length ? pack.names : ['Helper'];
+}
 
 function rpAgentHash(text) {
   let h = 2166136261;
@@ -234,11 +187,24 @@ Object.assign(CodemanApp.prototype, {
         changed = true;
       }
     }
+    // A new name pack renames the cards already shown, oldest first, as if they had
+    // started under it.
+    const pack = this._readingPaneAgentNamePack();
+    const stale = Object.entries(known)
+      .filter(([, card]) => card.pack !== pack)
+      .sort(([, a], [, b]) => (a.startedAt || 0) - (b.startedAt || 0));
+    for (const [id, card] of stale) {
+      card.name = undefined;
+      card.name = this._pickReadingPaneAgentName(id, known, pack);
+      card.pack = pack;
+      changed = true;
+    }
     for (const agent of mine) {
       let card = known[agent.agentId];
       if (!card) {
         card = known[agent.agentId] = {
-          name: this._pickReadingPaneAgentName(agent.agentId, known),
+          pack,
+          name: this._pickReadingPaneAgentName(agent.agentId, known, pack),
           palette: this._pickReadingPaneAgentPalette(known),
           startedAt: Date.parse(agent.startedAt) || Date.now(),
         };
@@ -303,14 +269,24 @@ Object.assign(CodemanApp.prototype, {
       .catch(() => {});
   },
 
-  _pickReadingPaneAgentName(agentId, known) {
+  /** The name pack chosen on this device (App Settings → Subagent windows). */
+  _readingPaneAgentNamePack() {
+    const id = this.loadAppSettingsFromStorage?.().conversationAgentNames;
+    return typeof id === 'string' && id ? id : 'common';
+  },
+
+  /** A first name from the pack, picked from the agent id, never repeated within a session. */
+  _pickReadingPaneAgentName(agentId, known, pack) {
+    const names = rpAgentNames(pack);
     const taken = new Set(Object.values(known).map((a) => a.name));
-    const start = rpAgentHash(agentId) % AGENT_NAMES.length;
-    for (let i = 0; i < AGENT_NAMES.length; i++) {
-      const name = AGENT_NAMES[(start + i) % AGENT_NAMES.length];
+    const start = rpAgentHash(agentId) % names.length;
+    for (let i = 0; i < names.length; i++) {
+      const name = names[(start + i) % names.length];
       if (!taken.has(name)) return name;
     }
-    return `${AGENT_NAMES[start]} ${Object.keys(known).length + 1}`;
+    let n = names.length + 1;
+    while (taken.has(`${names[start]} ${n}`)) n++;
+    return `${names[start]} ${n}`;
   },
 
   /** Palettes in catalogue order, the main agent's own left out; the next unused one wins. */

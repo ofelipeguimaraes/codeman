@@ -2441,6 +2441,13 @@
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsConversationAgentCards"><span class="slider"></span></label>
                   </div>
+                  <div class="set-row has-field" id="appSettingsConversationAgentNamesItem" data-search="subagent cards names pack heroes marvel disney dragon ball anime pokemon star wars characters">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Subagent names <span class="set-scope">device</span></span>
+                      <span class="set-row-desc">Where the cards' names come from. Claude Code gives a subagent no name, so each one gets a name from this pack; changing it renames the cards already shown.</span>
+                    </div>
+                    <select id="appSettingsConversationAgentNames" class="set-select"></select>
+                  </div>
                 </div>
               </div>
             </section>
@@ -4672,6 +4679,7 @@
   <script defer src="git-status-ui.js"></script>
   <script defer src="edit-history-ui.js"></script>
   <script defer src="reading-pane.js"></script>
+  <script defer src="agent-name-packs.js"></script>
   <script defer src="reading-pane-agents.js"></script>
   <script defer src="local-model-ui.js"></script>
   <script defer src="entrance-animations.js"></script>
