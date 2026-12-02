@@ -295,13 +295,18 @@ describe('GET /api/sessions/:id/last-response (claude)', () => {
       op('enqueue', '<task-notification>\n<summary>done</summary>\n</task-notification>'),
       op('enqueue', 'second follow-up'),
       op('enqueue', 'changed my mind'),
+      op('enqueue', '<pasted_content id="1">\ndictated text\n</pasted_content id="1">'),
       op('dequeue'),
       op('remove', 'changed my mind'),
       assistantEntry('Working on it.', '2026-07-21T00:00:03Z'),
     ]);
     const { body } = await getLastResponse(sessionId, true);
-    // `first follow-up` was taken (FIFO), the notification is not a prompt, the last was removed.
-    expect(body.data.pending).toEqual(['second follow-up']);
+    // `first follow-up` was taken (FIFO), the notification is not a prompt, one was removed,
+    // and a pasted prompt (it starts with a tag) is still a prompt.
+    expect(body.data.pending).toEqual([
+      'second follow-up',
+      '<pasted_content id="1">\ndictated text\n</pasted_content id="1">',
+    ]);
     // The brief answer is unchanged.
     expect((await getLastResponse(sessionId)).body.data.pending).toBeUndefined();
   });

@@ -3108,7 +3108,12 @@ export function registerSessionRoutes(
     }
 
     if (!full) return { text: lastText, timestamp: lastTimestamp };
-    const pending = queue.map((q) => q.trim()).filter((q) => q && !q.startsWith('<'));
+    // Only the CLI's own entries (a task notification, a hook's system reminder) are
+    // dropped: a human prompt can start with a tag too, e.g. the `<pasted_content>`
+    // wrapper Claude Code puts around pasted text.
+    const pending = queue
+      .map((q) => q.trim())
+      .filter((q) => q && !/^<(task-notification|system-reminder|local-command-|command-)/.test(q));
     // Absent when nothing waits, so the answer is byte-identical for every caller then.
     return pending.length
       ? { text: lastText, timestamp: lastTimestamp, messages, pending }
