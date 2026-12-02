@@ -24389,8 +24389,14 @@ html[data-skin='claude-like-dark'] .reading-pane {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 24px 24px;
+  /* A column, so the activity row (.rp-live) can sit at the very bottom, right
+     above the composer, even while the conversation is shorter than the pane. */
+  display: flex;
+  flex-direction: column;
 }
 .reading-pane-column {
+  flex: none;
+  width: 100%;
   max-width: var(--rp-column);
   margin: 0 auto;
 }
@@ -24759,9 +24765,18 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 /* The agent at work: a row at the end of the conversation, opening into a card
    that mirrors the live terminal (read-only). */
 .rp-live {
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
   max-width: var(--rp-column);
-  margin: 4px auto 24px;
-  padding: 0 24px;
+  margin: auto auto 0;
+  padding: 4px 24px 0;
+}
+/* The activity row is the conversation's last line: it sits right above the
+   composer (desktop and phone alike), so the body's own bottom padding is dropped
+   while it shows; with no row the last message keeps its 24px of air. */
+.reading-pane-body:has(> .rp-live:not([hidden])) {
+  padding-bottom: 2px;
 }
 .rp-live[hidden] {
   display: none;
