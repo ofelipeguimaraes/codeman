@@ -635,6 +635,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowGitStatus').checked = settings.showGitStatus ?? defaults.showGitStatus ?? false;
     document.getElementById('appSettingsShowInstanceCount').checked = settings.showInstanceCount !== false;
     document.getElementById('appSettingsShowVersion').checked = settings.showVersion !== false;
+    document.getElementById('appSettingsShowCaseGit').checked = settings.showCaseGit === true;
     document.getElementById('appSettingsCasePickerLabel').value = settings.casePickerLabel === 'path' ? 'path' : 'name';
     document.getElementById('appSettingsGitStatusTree').checked = settings.gitStatusTree ?? defaults.gitStatusTree ?? true;
     document.getElementById('appSettingsGitStatusMaxRepos').value = settings.gitStatusMaxRepos ?? defaults.gitStatusMaxRepos ?? 12;
@@ -3207,6 +3208,7 @@ Object.assign(CodemanApp.prototype, {
       showGitStatus: document.getElementById('appSettingsShowGitStatus').checked,
       showInstanceCount: document.getElementById('appSettingsShowInstanceCount').checked,
       showVersion: document.getElementById('appSettingsShowVersion').checked,
+      showCaseGit: document.getElementById('appSettingsShowCaseGit').checked,
       casePickerLabel: document.getElementById('appSettingsCasePickerLabel').value === 'path' ? 'path' : 'name',
       gitStatusTree: document.getElementById('appSettingsGitStatusTree').checked,
       // Clamped here and again on the server; an empty or odd value falls back to the default.
@@ -3506,6 +3508,7 @@ Object.assign(CodemanApp.prototype, {
       // The toolbar's instance-count stepper: per-device, absent from the .strict() schema.
       showInstanceCount: _sic,
       showVersion: _sver,
+      showCaseGit: _scg,
       casePickerLabel: _cpl,
       conversationAgentNames: _can,
       // Same as Split: a per-device header button (and the Tiles chord), absent
@@ -4912,6 +4915,11 @@ Object.assign(CodemanApp.prototype, {
     document.documentElement.classList.toggle('toolbar-hide-instance-count', settings.showInstanceCount === false);
     // The version in the bottom-right corner (default on).
     document.documentElement.classList.toggle('toolbar-hide-version', settings.showVersion === false);
+    // The case git chip (default off): refreshCaseGitChip reads the setting and hides it.
+    if (this._caseGitShown !== (settings.showCaseGit === true)) {
+      this._caseGitShown = settings.showCaseGit === true;
+      void this.refreshCaseGitChip?.();
+    }
     // The case box beside Run: name or folder path (App Settings → Bottom bar).
     const caseLabel = settings.casePickerLabel === 'path' ? 'path' : 'name';
     if (this._casePickerLabelMode !== caseLabel) {
@@ -5458,6 +5466,7 @@ Object.assign(CodemanApp.prototype, {
       'conversationAgentCards',
       'showInstanceCount',
       'showVersion',
+      'showCaseGit',
       'casePickerLabel',
       'conversationAgentNames',
       'showTileGridButton',

@@ -454,7 +454,7 @@ Object.assign(CodemanApp.prototype, {
   async refreshCaseGitChip() {
     const chip = document.getElementById('caseGitChip');
     if (!chip) return;
-    if (!this._caseGitTimer && typeof setInterval === 'function') {
+    if (!this._caseGitTimer && typeof setInterval === 'function' && this.loadAppSettingsFromStorage?.()?.showCaseGit === true) {
       this._caseGitTimer = setInterval(() => {
         if (!document.hidden) void this.refreshCaseGitChip();
       }, 30000);
@@ -467,7 +467,9 @@ Object.assign(CodemanApp.prototype, {
       chip.hidden = true;
       chip.replaceChildren?.();
     };
-    if (!this._productSkin() || !name || !picked || picked.location === 'remote' || picked.location === 'docker') {
+    // Off unless App Settings → Bottom bar → Case git info is on (per device).
+    const enabled = this.loadAppSettingsFromStorage?.()?.showCaseGit === true;
+    if (!enabled || !this._productSkin() || !name || !picked || picked.location === 'remote' || picked.location === 'docker') {
       return hide();
     }
     let data;
