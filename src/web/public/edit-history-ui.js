@@ -300,8 +300,14 @@ Object.assign(CodemanApp.prototype, {
   _editHistoryTime(ts) {
     const d = new Date(ts);
     if (Number.isNaN(d.getTime())) return '';
-    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString()} ${time}`;
+    const time = d.toLocaleTimeString(globalThis.CodemanI18n?.formatLocale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    return d.toDateString() === new Date().toDateString()
+      ? time
+      : `${d.toLocaleDateString(globalThis.CodemanI18n?.formatLocale)} ${time}`;
   },
 
   /** Open `path` in the shared file preview overlay (panels-ui.js). */

@@ -52,14 +52,31 @@
   <script>if(window.innerWidth<768||(('ontouchstart' in window||navigator.maxTouchPoints>0)&&window.innerWidth<1024))document.documentElement.classList.add('mobile-init');</script>
   <!-- Synchronous skin selection — runs before first paint to prevent theme flash -->
   <script>try{var s=localStorage.getItem('codeman:skin'),a=['og','daylight-green','daylight-blue','paper-gray','solarized-light','catppuccin-latte','rose-pine-dawn','chatgpt-like','claude-like','chatgpt-like-light','chatgpt-like-dark','claude-like-light','claude-like-dark'];if(a.indexOf(s)<0)s='daylight-blue';var f=s.replace(/-(light|dark)$/,'');if(f==='chatgpt-like'||f==='claude-like')s=f+(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'-dark':'-light');document.documentElement.dataset.skin=s;window.__codemanSkin=s;}catch(e){document.documentElement.dataset.skin='daylight-blue';window.__codemanSkin='daylight-blue';}</script>
-  <!-- Apply the saved per-device language before first paint. The full translation
-       layer loads below; setting lang/dir here prevents an English accessibility
-       tree from flashing while the deferred scripts start. -->
-  <script>try{var m=window.innerWidth<768||(('ontouchstart' in window||navigator.maxTouchPoints>0)&&window.innerWidth<1024);var k=m?'codeman-app-settings-mobile':'codeman-app-settings';var l=JSON.parse(localStorage.getItem(k)||'{}').language;l=l==='zh-CN'?'zh-CN':'en';document.documentElement.lang=l;window.__codemanLanguage=l;}catch(e){document.documentElement.lang='en';window.__codemanLanguage='en';}</script>
+  <!-- Set the saved document language before the deferred translator loads.
+       Keep the handheld test in sync with MobileDetection.isHandheldDevice. -->
+  <script>
+    (() => {
+      let lang = 'en';
+      try {
+        const ua = navigator.userAgent || '';
+        const touch = 'ontouchstart' in window || navigator.maxTouchPoints > 0 ||
+          window.matchMedia?.('(pointer: coarse)').matches;
+        const handheld = touch && !/iPad|Tablet|Silk|PlayBook|Kindle|Windows NT|CrOS|Macintosh/i.test(ua) &&
+          (!/Android/i.test(ua) || /Mobile/i.test(ua)) &&
+          (/Mobi|iPhone|iPod/i.test(ua) || navigator.userAgentData?.mobile === true);
+        const key = handheld ? 'codeman-app-settings-mobile' : 'codeman-app-settings';
+        const saved = JSON.parse(localStorage.getItem(key) || '{}').language;
+        if (saved === 'zh-CN' || saved === 'pt-BR') lang = saved;
+      } catch {
+        // Storage can be blocked or malformed.
+      }
+      document.documentElement.lang = lang;
+      window.__codemanLanguage = lang;
+    })();
+  </script>
   <!-- Apply the saved session-list layout (header strip vs. left sidebar) and the
        sidebar collapse state before first paint, so the loading skeleton and the
-       first frame already match. Same per-device settings key as the language
-       script above. Solo windows (/session/:id) never get a sidebar — mirrors
+       first frame already match. Solo windows (/session/:id) never get a sidebar — mirrors
        _detectSoloSessionId() in app.js. With no stored collapse choice the
        docked desktop sidebar starts open and the off-canvas overlay drawer
        starts closed — the overlay test is `innerWidth < 1024`, matching
@@ -1988,7 +2005,7 @@
           <nav class="set-rail" id="appSettingsRail" aria-label="Settings sections">
             <div class="set-search">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-              <input type="search" id="appSettingsSearch" placeholder="Search settings" autocomplete="off" aria-label="Search settings">
+              <input type="search" id="appSettingsSearch" placeholder="Search settings" autocomplete="off" aria-label="Search app settings">
             </div>
             <div class="set-rail-items" id="appSettingsRailItems">
               <button type="button" class="set-rail-item active" data-section="settings-updates">
@@ -2559,14 +2576,15 @@
                       <div class="favicon-colors" id="appSettingsFaviconColors" role="radiogroup" aria-label="Icon color"></div>
                     </div>
                   </div>
-                  <div class="set-row has-field" data-search="language interface chinese english">
+                  <div class="set-row has-field" data-search="language interface chinese english portuguese brazil idioma português brasil">
                     <div class="set-row-text">
                       <span class="set-row-label">Interface Language <span class="set-scope">device</span></span>
                       <span class="set-row-desc">Dialogs and status messages use the same language.</span>
                     </div>
-                    <select id="appSettingsLanguage" class="set-select">
-                      <option value="en">English</option>
-                      <option value="zh-CN">简体中文</option>
+                    <select id="appSettingsLanguage" class="set-select" aria-label="Interface Language">
+                      <option value="en" lang="en" data-i18n-skip>English</option>
+                      <option value="zh-CN" lang="zh-CN" data-i18n-skip>简体中文</option>
+                      <option value="pt-BR" lang="pt-BR" data-i18n-skip>Português (Brasil)</option>
                     </select>
                   </div>
                 </div>
@@ -4687,6 +4705,7 @@
   </div>
 
   <script defer src="constants.js"></script>
+  <script defer src="i18n-pt-br.js"></script>
   <script defer src="i18n.js"></script>
   <script defer src="mobile-handlers.js"></script>
   <script defer src="voice-input.js"></script>

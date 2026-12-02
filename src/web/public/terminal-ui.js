@@ -3178,9 +3178,9 @@ Object.assign(CodemanApp.prototype, {
     if (!Number.isNaN(tsMs)) {
       const date = new Date(tsMs);
       timeStr =
-        date.toLocaleDateString('en', { month: 'short', day: 'numeric' }) +
+        date.toLocaleDateString(globalThis.CodemanI18n?.formatLocale ?? 'en', { month: 'short', day: 'numeric' }) +
         ' ' +
-        date.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
+        date.toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en', { hour: '2-digit', minute: '2-digit', hour12: false });
     }
 
     const shortDir = this._shortenHomePath(s.workingDir);
@@ -7413,9 +7413,9 @@ Object.assign(CodemanApp.prototype, {
     if (!Number.isFinite(ts)) return '';
     const d = new Date(ts);
     return (
-      d.toLocaleDateString('en', { month: 'short', day: 'numeric' }) +
+      d.toLocaleDateString(globalThis.CodemanI18n?.formatLocale ?? 'en', { month: 'short', day: 'numeric' }) +
       ' ' +
-      d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false })
+      d.toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en', { hour: '2-digit', minute: '2-digit', hour12: false })
     );
   }
 

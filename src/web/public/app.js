@@ -1091,12 +1091,18 @@ class CodemanApp {
 
   // Format token count: 1000k -> 1m, 1450k -> 1.45m, 500 -> 500
   formatTokens(count) {
+    const format = (number, digits) => globalThis.CodemanI18n?.formatLocale
+      ? number.toLocaleString(globalThis.CodemanI18n.formatLocale, {
+          minimumFractionDigits: digits,
+          maximumFractionDigits: digits,
+        })
+      : number.toFixed(digits);
     if (count >= 1000000) {
       const m = count / 1000000;
-      return m >= 10 ? `${m.toFixed(1)}m` : `${m.toFixed(2)}m`;
+      return m >= 10 ? `${format(m, 1)}m` : `${format(m, 2)}m`;
     } else if (count >= 1000) {
       const k = count / 1000;
-      return k >= 100 ? `${k.toFixed(0)}k` : `${k.toFixed(1)}k`;
+      return k >= 100 ? `${format(k, 0)}k` : `${format(k, 1)}k`;
     }
     return String(count);
   }
@@ -3767,16 +3773,16 @@ class CodemanApp {
 
   _onSessionAutoClear(data) {
     if (data.sessionId === this.activeSessionId) {
-      this.showToast(`Auto-cleared at ${data.tokens.toLocaleString()} tokens`, 'info');
+      this.showToast(`Auto-cleared at ${data.tokens.toLocaleString(globalThis.CodemanI18n?.formatLocale)} tokens`, 'info');
       this.updateRespawnTokens(0);
     }
-    this._notifySession(data.sessionId, 'info', 'auto-clear', 'Auto-Cleared', `Context reset at ${(data.tokens || 0).toLocaleString()} tokens`);
+    this._notifySession(data.sessionId, 'info', 'auto-clear', 'Auto-Cleared', `Context reset at ${(data.tokens || 0).toLocaleString(globalThis.CodemanI18n?.formatLocale)} tokens`);
   }
 
   _onSessionLimitPauseScheduled(data) {
     const session = this.sessions.get(data.sessionId);
     if (session) session.autoResumeAt = data.resumeAt;
-    const at = new Date(data.resumeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const at = new Date(data.resumeAt).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale, { hour: '2-digit', minute: '2-digit' });
     if (data.sessionId === this.activeSessionId) {
       this.showToast(`Usage limit reached — auto-resume at ${at}`, 'warning');
     }
@@ -3918,7 +3924,7 @@ class CodemanApp {
       Boolean
     );
     chip.innerHTML = rows.length ? rows.join('') : '—';
-    const resetStr = (w) => (w && w.resetAt ? new Date(w.resetAt).toLocaleString() : '—');
+    const resetStr = (w) => (w && w.resetAt ? new Date(w.resetAt).toLocaleString(globalThis.CodemanI18n?.formatLocale) : '—');
     const details = (provider, usage, idle) => {
       const lines = [];
       const five = pct(usage?.fiveHour);
@@ -6506,7 +6512,7 @@ class CodemanApp {
     const stamp = (key, ts, fmt, cls) => {
       const text = this._sidebarRichStampText(ts, fmt);
       const title = ts
-        ? ` title="${escapeHtml(`${key === 'created' ? 'First created' : key}: ${new Date(ts).toLocaleString()}`)}"`
+        ? ` title="${escapeHtml(`${key === 'created' ? 'First created' : key}: ${new Date(ts).toLocaleString(globalThis.CodemanI18n?.formatLocale)}`)}"`
         : '';
       return `<span class="tab-meta-item ${cls}"${title}><span class="tab-meta-key">${escapeHtml(key)}</span><span data-tab-ts="${ts || 0}" data-tab-fmt="${fmt}">${escapeHtml(text)}</span></span>`;
     };
@@ -6538,8 +6544,8 @@ class CodemanApp {
     // hover targets that remain; an item's own title still wins over this one
     // where the item is visible.
     const lineTitle = [
-      row.createdAt ? `First created: ${new Date(row.createdAt).toLocaleString()}` : '',
-      row.since && row.since.at ? `${row.since.key}: ${new Date(row.since.at).toLocaleString()}` : '',
+      row.createdAt ? `First created: ${new Date(row.createdAt).toLocaleString(globalThis.CodemanI18n?.formatLocale)}` : '',
+      row.since && row.since.at ? `${row.since.key}: ${new Date(row.since.at).toLocaleString(globalThis.CodemanI18n?.formatLocale)}` : '',
     ]
       .filter(Boolean)
       .join('  \u00B7  ');

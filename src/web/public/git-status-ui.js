@@ -328,7 +328,7 @@ Object.assign(CodemanApp.prototype, {
       el(
         'div',
         'git-status-fetch-summary',
-        `Fetched ${new Date(report.fetchedAt).toLocaleTimeString()}: ${count - failed.length} of ${count} ${count === 1 ? 'repository' : 'repositories'}.`
+        `Fetched ${new Date(report.fetchedAt).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale)}: ${count - failed.length} of ${count} ${count === 1 ? 'repository' : 'repositories'}.`
       )
     );
     for (const r of failed) {
@@ -464,7 +464,7 @@ Object.assign(CodemanApp.prototype, {
     if (foot) {
       // Runtime text (the panel footer carries data-i18n-skip), so naming the interval here does not fight the
       // translator. It says what actually runs: this click, or the interval the user turned on.
-      foot.textContent = `Checked ${new Date(overview.checkedAt).toLocaleTimeString()}. Read-only apart from Fetch: Codeman fetches on your click, or on the interval you turned on in Settings, and never commits or changes the repository, so “behind” is as of the last fetch.`;
+      foot.textContent = `Checked ${new Date(overview.checkedAt).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale)}. Read-only apart from Fetch: Codeman fetches on your click, or on the interval you turned on in Settings, and never commits or changes the repository, so “behind” is as of the last fetch.`;
     }
     if (focusKey) {
       const again = [...body.querySelectorAll('[data-git-key]')].find((n) => n.dataset.gitKey === focusKey);

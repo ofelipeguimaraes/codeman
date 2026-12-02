@@ -335,6 +335,10 @@ Object.assign(CodemanApp.prototype, {
       if (text !== undefined && text !== null) node.textContent = String(text);
       return node;
     };
+    const userText = (node) => {
+      node.setAttribute('data-i18n-skip', '');
+      return node;
+    };
     const when = (secs) => {
       if (!secs) return '';
       const mins = Math.max(0, Math.round((Date.now() / 1000 - secs) / 60));
@@ -343,7 +347,7 @@ Object.assign(CodemanApp.prototype, {
       return `${Math.round(mins / 1440)} d ago`;
     };
     body.replaceChildren(el('div', 'case-git-loading', 'Reading the repository…'));
-    document.getElementById('caseGitModalTitle').textContent = name;
+    document.getElementById('caseGitModalTitle').replaceChildren(userText(el('span', '', name)));
     modal.classList.add('active');
     if (!this._caseGitEsc) {
       this._caseGitEsc = (e) => {
@@ -374,30 +378,52 @@ Object.assign(CodemanApp.prototype, {
       }
       return box;
     };
-    const row = (main, side, current, stack = false) => {
+    const row = (main, side, current, stack = false, sideIsUserText = false) => {
       const li = el('li', [current ? 'current' : '', stack ? 'stack' : ''].filter(Boolean).join(' '));
-      li.append(el('span', 'case-git-row-main', main), el('span', 'case-git-row-side', side));
+      const meta = el('span', 'case-git-row-side');
+      if (Array.isArray(side)) {
+        for (const [index, item] of side.entries()) {
+          if (index) meta.append(' · ');
+          meta.append(item);
+        }
+      } else {
+        meta.textContent = side;
+        if (sideIsUserText) userText(meta);
+      }
+      li.append(userText(el('span', 'case-git-row-main', main)), meta);
       return li;
     };
     const facts = el('dl', 'case-git-facts');
-    const fact = (k, v) => facts.append(el('dt', '', k), el('dd', '', v));
-    fact('Folder', data.repoRoot || '');
-    fact('Branch', data.detached ? 'detached HEAD' : data.branch || '');
-    fact('Upstream', data.upstream || 'none');
+    const fact = (k, v, isUserText = false) => {
+      const value = el('dd', '', v);
+      facts.append(el('dt', '', k), isUserText ? userText(value) : value);
+    };
+    fact('Folder', data.repoRoot || '', true);
+    fact('Branch', data.detached ? 'detached HEAD' : data.branch || '', !data.detached);
+    fact('Upstream', data.upstream || 'none', Boolean(data.upstream));
     if (data.upstream) fact('Ahead / behind', `${data.ahead || 0} / ${data.behind || 0} (as of the last fetch)`);
     fact('Not committed', data.changes ? `${data.changes} file${data.changes === 1 ? '' : 's'}` : 'nothing, clean');
     if (data.stashes) fact('Stashes', data.stashes);
     if (data.isWorktree) fact('This folder', 'a linked worktree');
-    const branches = (data.branches || []).map((b) =>
-      row(b.name, [b.upstream ? `→ ${b.upstream}` : '', when(b.time)].filter(Boolean).join(' · '), b.current)
-    );
+    const branches = (data.branches || []).map((b) => {
+      const meta = [];
+      if (b.upstream) meta.push(userText(el('span', '', `→ ${b.upstream}`)));
+      if (b.time) meta.push(el('span', '', when(b.time)));
+      return row(b.name, meta, b.current);
+    });
     if (data.branchesTruncated) branches.push(row('…', 'more branches not listed', false));
-    const worktrees = (data.worktreeList || []).map((w) =>
-      row(w.path, `${w.detached ? 'detached' : w.branch || ''}${w.main ? ' · main' : ''}`, w.current, true)
-    );
-    const remotes = (data.remotes || []).map((r) => row(r.name, r.url, false, true));
+    const worktrees = (data.worktreeList || []).map((w) => {
+      const meta = [];
+      if (w.detached) meta.push(el('span', '', 'detached'));
+      else if (w.branch) meta.push(userText(el('span', '', w.branch)));
+      if (w.main) meta.push(el('span', '', 'main'));
+      return row(w.path, meta, w.current, true);
+    });
+    const remotes = (data.remotes || []).map((r) => row(r.name, r.url, false, true, true));
     const commits = (data.commits || []).map((c) => {
-      const li = row(c.subject, `${c.hash} · ${c.author} · ${when(c.time)}`, false, true);
+      const meta = [userText(el('span', '', c.hash)), userText(el('span', '', c.author))];
+      if (c.time) meta.push(el('span', '', when(c.time)));
+      const li = row(c.subject, meta, false, true);
       li.classList.add('case-git-commit');
       return li;
     });
@@ -1507,16 +1533,16 @@ Object.assign(CodemanApp.prototype, {
       // pool and the server answers HTTP 500 "Context size has been exceeded".
       if (known && slots > 1 && contextLength >= minSafeContextTokens) {
         messageEl.textContent =
-          `${modelId}'s ${contextLength.toLocaleString()} tokens of context are split across ${slots} parallel ` +
-          `server slots, about ${Math.floor(contextLength / slots).toLocaleString()} each. This CLI ` +
-          `needs roughly ${minSafeContextTokens.toLocaleString()}+ tokens just for its own system prompt and tools on ` +
+          `${modelId}'s ${contextLength.toLocaleString(globalThis.CodemanI18n?.formatLocale)} tokens of context are split across ${slots} parallel ` +
+          `server slots, about ${Math.floor(contextLength / slots).toLocaleString(globalThis.CodemanI18n?.formatLocale)} each. This CLI ` +
+          `needs roughly ${minSafeContextTokens.toLocaleString(globalThis.CodemanI18n?.formatLocale)}+ tokens just for its own system prompt and tools on ` +
           `every request, and it sends several requests at once (the main session plus each parallel subagent). ` +
           `Concurrent requests can use up the shared context, and the server then fails them with ` +
           `"Context size has been exceeded".\n\n` +
           `To fix this, start the model with a single slot: add "--parallel 1" to its llama-swap cmd. The active ` +
           `conversation then gets the whole context, other requests queue instead of failing, and the CLI's ` +
           `repeated prompt prefix stays cached. Alternatively give the model a larger context (raise --fit-ctx or ` +
-          `--ctx-size) so every slot has at least ${minSafeContextTokens.toLocaleString()} tokens.`;
+          `--ctx-size) so every slot has at least ${minSafeContextTokens.toLocaleString(globalThis.CodemanI18n?.formatLocale)} tokens.`;
         modal?.classList.add('active');
         return new Promise((resolve) => {
           this._resolveContextWarningConfirmPromise = resolve;
@@ -1524,8 +1550,8 @@ Object.assign(CodemanApp.prototype, {
       }
       messageEl.textContent =
         `${modelId} is configured with ` +
-        (known ? `only ${contextLength.toLocaleString()} tokens of` : 'an unknown (too small)') +
-        ` context, but this CLI needs roughly ${minSafeContextTokens.toLocaleString()}+ tokens just for its own ` +
+        (known ? `only ${contextLength.toLocaleString(globalThis.CodemanI18n?.formatLocale)} tokens of` : 'an unknown (too small)') +
+        ` context, but this CLI needs roughly ${minSafeContextTokens.toLocaleString(globalThis.CodemanI18n?.formatLocale)}+ tokens just for its own ` +
         `system prompt and tools — before any conversation history. Its very first message will fail outright, ` +
         `no matter what context size Codeman tells it to expect.\n\n` +
         `To fix this, reconfigure llama-swap to give this model (or a smaller one) an explicit larger context ` +
@@ -2206,8 +2232,8 @@ Object.assign(CodemanApp.prototype, {
       container.replaceChildren();
       for (const s of display) {
         const date = new Date(s.lastModified);
-        const timeStr = date.toLocaleDateString('en', { month: 'short', day: 'numeric' })
-          + ' ' + date.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
+        const timeStr = date.toLocaleDateString(globalThis.CodemanI18n?.formatLocale ?? 'en', { month: 'short', day: 'numeric' })
+          + ' ' + date.toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en', { hour: '2-digit', minute: '2-digit', hour12: false });
         // Shared helper, not a local regex: the copy that used to live here
         // matched `/home/<user>/` only, so on macOS (`/Users/<user>/`) nothing was
         // stripped and every row spent its first ~19 characters on an identical
@@ -3310,7 +3336,7 @@ Object.assign(CodemanApp.prototype, {
     if (!el || this.editingSessionId !== sessionId) return;
     const session = this.sessions.get(sessionId);
     if (session?.autoResumeAt && session.autoResumeAt > Date.now()) {
-      const at = new Date(session.autoResumeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const at = new Date(session.autoResumeAt).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale, { hour: '2-digit', minute: '2-digit' });
       el.textContent = `Usage limit pause active — resumes at ${at}`;
       el.classList.add('active');
     } else {
@@ -5613,7 +5639,7 @@ Object.assign(CodemanApp.prototype, {
       const pathDisplay = c.path ? this._shortenHomePath(c.path) : '';
       const agentTitle = c.agentCreated
         ? `Created by an agent worker${c.agentCreated.parentSessionName ? ` from ${c.agentCreated.parentSessionName}` : ''}` +
-          ` (${c.agentCreated.createdBy})${c.agentCreated.createdAt ? ` on ${new Date(c.agentCreated.createdAt).toLocaleString()}` : ''}`
+          ` (${c.agentCreated.createdBy})${c.agentCreated.createdAt ? ` on ${new Date(c.agentCreated.createdAt).toLocaleString(globalThis.CodemanI18n?.formatLocale)}` : ''}`
         : '';
       html += `
         <div class="case-manage-item" data-case="${escapeHtml(c.name)}">

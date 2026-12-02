@@ -538,7 +538,7 @@ Object.assign(CodemanApp.prototype, {
     let html = '';
     // Show fewer entries for compact view
     for (const action of actions.slice(0, 5)) {
-      const time = new Date(action.timestamp).toLocaleTimeString('en-US', {
+      const time = new Date(action.timestamp).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en-US', {
         hour12: false,
         hour: '2-digit',
         minute: '2-digit',
@@ -983,8 +983,8 @@ Object.assign(CodemanApp.prototype, {
       const duration = lastUpdatedAt - startedAt;
       let md = `# Run Summary: ${sessionName || 'Session'}\n\n`;
       md += `**Duration**: ${this.formatDuration(duration)}\n`;
-      md += `**Started**: ${new Date(startedAt).toLocaleString()}\n`;
-      md += `**Last Update**: ${new Date(lastUpdatedAt).toLocaleString()}\n\n`;
+      md += `**Started**: ${new Date(startedAt).toLocaleString(globalThis.CodemanI18n?.formatLocale)}\n`;
+      md += `**Last Update**: ${new Date(lastUpdatedAt).toLocaleString(globalThis.CodemanI18n?.formatLocale)}\n\n`;
 
       md += `## Statistics\n\n`;
       md += `| Metric | Value |\n`;
@@ -1005,7 +1005,7 @@ Object.assign(CodemanApp.prototype, {
         md += `| Time | Type | Severity | Title | Details |\n`;
         md += `|------|------|----------|-------|----------|\n`;
         for (const event of events) {
-          const time = new Date(event.timestamp).toLocaleTimeString('en-US', { hour12: false });
+          const time = new Date(event.timestamp).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en-US', { hour12: false });
           const details = event.details ? event.details.replace(/\|/g, '\\|') : '-';
           md += `| ${time} | ${event.type} | ${event.severity} | ${event.title} | ${details} |\n`;
         }
@@ -1102,7 +1102,7 @@ Object.assign(CodemanApp.prototype, {
     const reversedEvents = [...events].reverse();
 
     const html = reversedEvents.map(event => {
-      const time = new Date(event.timestamp).toLocaleTimeString('en-US', { hour12: false });
+      const time = new Date(event.timestamp).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en-US', { hour12: false });
       const severityClass = `event-${event.severity}`;
       const icon = this.getEventIcon(event.type, event.severity);
 

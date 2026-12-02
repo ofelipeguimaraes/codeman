@@ -1217,7 +1217,7 @@ Object.assign(CodemanApp.prototype, {
 
   formatAwayDigestTimestamp(timestamp) {
     if (!Number.isFinite(timestamp)) return '';
-    return new Date(timestamp).toLocaleString([], {
+    return new Date(timestamp).toLocaleString(globalThis.CodemanI18n?.formatLocale, {
       month: 'short',
       day: 'numeric',
       hour: 'numeric',
@@ -1309,7 +1309,7 @@ Object.assign(CodemanApp.prototype, {
       const dayData = daily.find(d => d.date === dateStr);
       chartData.push({
         date: dateStr,
-        dayName: date.toLocaleDateString('en-US', { weekday: 'short' }),
+        dayName: date.toLocaleDateString(globalThis.CodemanI18n?.formatLocale ?? 'en-US', { weekday: 'short' }),
         tokens: dayData ? dayData.inputTokens + dayData.outputTokens : 0,
         cost: dayData ? dayData.estimatedCost : 0,
       });
@@ -1342,7 +1342,7 @@ Object.assign(CodemanApp.prototype, {
         </div>
         ${tableData.map(d => {
           const dateObj = new Date(d.date + 'T00:00:00');
-          const dateStr = dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          const dateStr = dateObj.toLocaleDateString(globalThis.CodemanI18n?.formatLocale ?? 'en-US', { month: 'short', day: 'numeric' });
           return `
             <div class="stats-table-row">
               <span class="cell cell-date">${dateStr}</span>
@@ -1705,7 +1705,7 @@ Object.assign(CodemanApp.prototype, {
     }
 
     const activityHtml = activity.slice(-30).map(a => {
-      const time = new Date(a.timestamp).toLocaleTimeString('en-US', { hour12: false });
+      const time = new Date(a.timestamp).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en-US', { hour12: false });
       if (a.type === 'tool') {
         const toolDetail = this.getToolDetailExpanded(a.tool, a.input, a.fullInput, a.toolUseId);
         return `<div class="subagent-activity tool" data-tool-use-id="${escapeHtml(a.toolUseId || '')}">
@@ -2274,7 +2274,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   _renderActivityItem(a) {
-    const time = new Date(a.timestamp).toLocaleTimeString('en-US', { hour12: false });
+    const time = new Date(a.timestamp).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale ?? 'en-US', { hour12: false });
     if (a.type === 'tool') {
       return `<div class="activity-line">
         <span class="time">${time}</span>

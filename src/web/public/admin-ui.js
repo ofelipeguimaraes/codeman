@@ -262,7 +262,7 @@
   const apOpenDrawers = new Set(); // usernames with an expanded case-folder drawer
 
   function fmtDate(ts) {
-    return ts ? new Date(ts).toLocaleString() : 'never';
+    return ts ? new Date(ts).toLocaleString(globalThis.CodemanI18n?.formatLocale) : 'never';
   }
   function cssEsc(s) {
     return window.CSS && window.CSS.escape ? window.CSS.escape(s) : String(s).replace(/"/g, '\\"');

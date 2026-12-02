@@ -952,7 +952,7 @@ Object.assign(CodemanApp.prototype, {
     value.textContent = this._mobileOverviewStampText(timestamp, format);
     wrap.appendChild(value);
 
-    if (timestamp) wrap.title = `${key}: ${new Date(timestamp).toLocaleString()}`;
+    if (timestamp) wrap.title = `${key}: ${new Date(timestamp).toLocaleString(globalThis.CodemanI18n?.formatLocale)}`;
     return wrap;
   },
 

@@ -6,7 +6,7 @@
  * It deliberately skips terminal/file/response/user-name surfaces so user content
  * is never mistaken for application copy. Missing entries fall back to English.
  *
- * @dependency none (loads after constants.js, before all UI modules)
+ * @dependency i18n-pt-br.js (Portuguese catalog; loads before all UI modules)
  * @loadorder 1.5 of 16
  */
 
@@ -14,7 +14,7 @@
   'use strict';
 
   const DEFAULT_NAME = 'Codeman';
-  const SUPPORTED_LANGUAGES = new Set(['en', 'zh-CN']);
+  const SUPPORTED_LANGUAGES = new Set(['en', 'zh-CN', 'pt-BR']);
   const TRANSLATABLE_ATTRIBUTES = ['title', 'aria-label', 'placeholder'];
   const SKIP_SELECTOR = [
     '[data-i18n-skip]',
@@ -373,6 +373,7 @@
     Clear: '清除',
     'Clear all': '全部清除',
     'Clear All': '全部清除',
+    'Search app settings': '搜索应用设置',
     Search: '搜索',
     Filter: '筛选',
     Enable: '启用',
@@ -1681,7 +1682,18 @@
       '编程智能体会用到 git 和 Python。此 Mac 尚未安装开发者工具，因此在智能体首次需要时，macOS 会提示安装。',
   });
 
-  const ZH_CN_LOWER = new Map(Object.entries(ZH_CN).map(([key, value]) => [key.toLocaleLowerCase('en'), value]));
+  const catalogs = new Map(
+    [
+      ['zh-CN', ZH_CN],
+      ['pt-BR', global.CodemanPtBr || {}],
+    ].map(([locale, entries]) => [
+      locale,
+      {
+        exact: entries,
+        lower: new Map(Object.entries(entries).map(([key, value]) => [key.toLowerCase(), value])),
+      },
+    ])
+  );
 
   const textState = new WeakMap();
   const attributeState = new WeakMap();
@@ -1692,6 +1704,11 @@
 
   function normalizeLanguage(value) {
     return SUPPORTED_LANGUAGES.has(value) ? value : 'en';
+  }
+
+  function lookup(catalog, source) {
+    if (!catalog) return undefined;
+    return Object.hasOwn(catalog.exact, source) ? catalog.exact[source] : catalog.lower.get(source.toLowerCase());
   }
 
   function normalizeDisplayName(value) {
@@ -1718,166 +1735,361 @@
     exited: '已退出',
   };
 
+  const TILE_STATE_PT = {
+    'needs you': 'aguardando sua ação',
+    error: 'erro',
+    waiting: 'em espera',
+    working: 'em execução',
+    idle: 'inativo',
+    done: 'concluído',
+    exited: 'encerrado',
+  };
+
+  const ptNumber = new Intl.NumberFormat('pt-BR');
+  const ptCurrency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
+  const ptRelative = new Intl.RelativeTimeFormat('pt-BR');
+
+  function ptCount(n, singular, plural) {
+    return `${ptNumber.format(n)} ${Number(n) === 1 ? singular : plural}`;
+  }
+
+  function ptAgo(n, unit) {
+    return ptRelative.format(-Number(n), unit.replace(/s$/, ''));
+  }
+
+  function ptText(source) {
+    return lookup(catalogs.get('pt-BR'), source) || source;
+  }
+
+  // The expressions recognize the English source. Each renderer translates the
+  // surrounding UI while keeping captured names, paths and other data intact.
+  const dynamicPatterns = [
+    [
+      /^(\d+) match(?:es)? in loaded folders · Enter to search workspace$/,
+      (_m, n) => `已加载的文件夹中有 ${n} 个匹配项 · 按 Enter 搜索工作区`,
+      (_m, n) =>
+        `${ptCount(n, 'resultado', 'resultados')} nas pastas carregadas · Pressione Enter para buscar no espaço de trabalho`,
+    ],
+    [
+      /^(\d+) files, (\d+) dirs · loaded folders( · hidden shown)?$/,
+      (_m, files, dirs, hidden) => `${files} 个文件，${dirs} 个文件夹 · 已加载${hidden ? ' · 已显示隐藏项' : ''}`,
+      (_m, files, dirs, hidden) =>
+        `${ptCount(files, 'arquivo', 'arquivos')}, ${ptCount(dirs, 'pasta', 'pastas')} · pastas carregadas${hidden ? ' · itens ocultos visíveis' : ''}`,
+    ],
+    [/^(\d+) tokens?$/, (_m, count) => `${count} 个 Token`, (_m, n) => ptCount(n, 'token', 'tokens')],
+    [/^(\d+) sessions?$/, (_m, count) => `${count} 个会话`, (_m, n) => ptCount(n, 'sessão', 'sessões')],
+    [/^(\d+) tasks?$/, (_m, count) => `${count} 个任务`, (_m, n) => ptCount(n, 'tarefa', 'tarefas')],
+    [/^(\d+) running$/, (_m, count) => `${count} 个运行中`, (_m, n) => `${ptNumber.format(n)} em execução`],
+    [/^(\d+) active$/, (_m, count) => `${count} 个活动`, (_m, n) => ptCount(n, 'ativa', 'ativas')],
+    [/^Show (\d+) more$/, (_m, count) => `再显示 ${count} 项`, (_m, n) => `Mostrar mais ${ptNumber.format(n)}`],
+    [
+      /^Show (\d+) more \((\d+) remaining\)$/,
+      (_m, count, remaining) => `再显示 ${count} 项（剩余 ${remaining} 项）`,
+      (_m, n, remaining) => `Mostrar mais ${ptNumber.format(n)} (${ptCount(remaining, 'restante', 'restantes')})`,
+    ],
+    [
+      /^Lifetime: (\d+) sessions created$/,
+      (_m, count) => `累计已创建 ${count} 个会话`,
+      (_m, n) => `Total de sessões criadas: ${ptNumber.format(n)}`,
+    ],
+    [/^Tunnel active: (.+)$/, (_m, url) => `隧道已启用：${url}`, (_m, url) => `Túnel ativo: ${url}`],
+    [/^Tunnel error: (.+)$/, (_m, error) => `隧道错误：${error}`, (_m, error) => `Erro no túnel: ${error}`],
+    [
+      /^Tunnel not stopped: ([\s\S]+)$/,
+      (_m, why) => `隧道未停止：${why}`,
+      (_m, why) => `O túnel não foi encerrado: ${why}`,
+    ],
+    [/^Update to v(.+)$/, (_m, version) => `更新到 v${version}`, (_m, version) => `Atualizar para a versão ${version}`],
+    [
+      /^You're up to date \(v(.+)\)\.$/,
+      (_m, version) => `已是最新版本（v${version}）。`,
+      (_m, version) => `Você está na versão mais recente (v${version}).`,
+    ],
+    [
+      /^Update available: v(.+)$/,
+      (_m, version) => `有可用更新：v${version}`,
+      (_m, version) => `Atualização disponível: v${version}`,
+    ],
+    [
+      /^Codeman updated to v([^:\s]+): (.+?)(?: \(\+(\d+) more\))?$/,
+      (_m, version, shown, more) => `Codeman 已更新到 v${version}：${shown}${more ? `（另有 ${more} 项）` : ''}`,
+      (_m, version, shown, more) => `${displayName} atualizado para v${version}: ${shown}${more ? ` (+${more})` : ''}`,
+    ],
+    [/^Selected: (.+)$/, (_m, value) => `已选择：${value}`, (_m, value) => `Seleção: ${value}`],
+    [
+      /^Case renamed to "(.+)"$/,
+      (_m, name) => `案例已重命名为“${name}”`,
+      (_m, name) => `Caso renomeado para “${name}”`,
+    ],
+    [/^New name for "(.+)"$/, (_m, name) => `“${name}”的新名称`, (_m, name) => `Novo nome para “${name}”`],
+    [
+      /^These sessions have the folder open: (.+)\. They will be closed \(their tabs go away and nothing is restarted\) before the folder is renamed\.$/,
+      (_m, list) => `这些会话正在使用该文件夹：${list}。重命名前将关闭它们（其标签页会消失，不会重新启动）。`,
+      (_m, list) =>
+        `Estas sessões estão usando a pasta: ${list}. As sessões e suas abas serão fechadas antes de renomear a pasta. Nenhuma sessão será reiniciada.`,
+    ],
+    [/^Failed to (.+)$/, (_m, action) => `操作失败：${action}`, (_m, action) => `A operação falhou: ${ptText(action)}`],
+    [/^Will create: (.+)$/, (_m, path) => `将创建：${path}`, (_m, path) => `Será criado: ${path}`],
+    // The spreadsheet preview: an HTTP status, and the notice bar's counts.
+    [
+      /^Spreadsheet preview failed \((\d+)\)$/,
+      (_m, status) => `电子表格预览失败（${status}）`,
+      (_m, status) => `Falha na prévia da planilha (${status})`,
+    ],
+    [
+      /^Terminal restored to (\d+)x(\d+)$/,
+      (_m, cols, rows) => `终端已恢复为 ${cols}x${rows}`,
+      (_m, cols, rows) => `Terminal restaurado para ${cols} × ${rows}`,
+    ],
+    [
+      /^View truncated to the first (\d+) cells$/,
+      (_m, n) => `视图仅显示前 ${n} 个单元格`,
+      (_m, n) => `Prévia limitada às primeiras ${ptNumber.format(n)} células`,
+    ],
+    [
+      /^(\d+) unsupported number formats$/,
+      (_m, n) => `${n} 种不支持的数字格式`,
+      (_m, n) => ptCount(n, 'formato numérico incompatível', 'formatos numéricos incompatíveis'),
+    ],
+    // Git worktree toasts (session-ui.js): worktree and branch names and git's own
+    // words pass through untranslated.
+    [
+      /^Worktree (\S+) created on branch (\S+)$/,
+      (_m, wt, branch) => `已创建工作树 ${wt}，分支 ${branch}`,
+      (_m, wt, branch) => `Worktree ${wt} criado no branch ${branch}`,
+    ],
+    [
+      /^Worktree (\S+) removed\. Branch (\S+) kept: ([\s\S]+)$/,
+      (_m, wt, branch, why) => `已移除工作树 ${wt}。保留了分支 ${branch}：${why}`,
+      (_m, wt, branch, why) => `Worktree ${wt} removido. Branch ${branch} mantido: ${why}`,
+    ],
+    [
+      /^Worktree (\S+) and branch (\S+) removed$/,
+      (_m, wt, branch) => `已移除工作树 ${wt} 和分支 ${branch}`,
+      (_m, wt, branch) => `Worktree ${wt} e branch ${branch} removidos`,
+    ],
+    [/^Worktree (\S+) removed$/, (_m, wt) => `已移除工作树 ${wt}`, (_m, wt) => `Worktree ${wt} removido`],
+    [
+      /^Worktree (\S+) was kept: ([\s\S]+)$/,
+      (_m, wt, why) => `工作树 ${wt} 已保留：${why}`,
+      (_m, wt, why) => `Worktree ${wt} mantido: ${why}`,
+    ],
+    // A pick, drop or paste that mixed admitted files with refused ones (image-input.js).
+    [
+      /^(\d+) files? skipped: unsupported type$/,
+      (_m, n) => `已跳过 ${n} 个不支持类型的文件`,
+      (_m, n) => `${ptCount(n, 'arquivo ignorado', 'arquivos ignorados')}: tipo incompatível`,
+    ],
+    // The Codeman desktop app's download toasts (packages/desktop/src/assets.rs).
+    // The file name is user text: it passes through untranslated.
+    [
+      /^Downloaded (.+) to Downloads$/,
+      (_m, name) => `已将 ${name} 下载到“下载”文件夹`,
+      (_m, name) => `${name} foi salvo na pasta Downloads`,
+    ],
+    [/^Download of (.+) failed$/, (_m, name) => `下载 ${name} 失败`, (_m, name) => `Falha ao baixar ${name}`],
+    // The Files panel's delete button (panels-ui.js): the path is user text, and the server's
+    // reason passes through untranslated.
+    [
+      /^Delete the file ([\s\S]+)\? This cannot be undone\.$/,
+      (_m, path) => `删除文件 ${path}？此操作无法撤销。`,
+      (_m, path) => `Excluir o arquivo ${path}? Essa ação é irreversível.`,
+    ],
+    [/^File deleted: ([\s\S]+)$/, (_m, path) => `已删除文件：${path}`, (_m, path) => `Arquivo excluído: ${path}`],
+    [/^Delete failed: ([\s\S]+)$/, (_m, why) => `删除失败：${why}`, (_m, why) => `Falha ao excluir: ${ptText(why)}`],
+    // Group names are user text: they pass through untranslated.
+    [/^Move to "(.+)"$/, (_m, group) => `移到“${group}”`, (_m, group) => `Mover para “${group}”`],
+    // Session names are user text too.
+    [/^Follows (.+)$/, (_m, parent) => `跟随 ${parent}`, (_m, parent) => `Segue ${parent}`],
+    [
+      /^Placed by hand \(parent: (.+)\)$/,
+      (_m, parent) => `已手动放置（父会话：${parent}）`,
+      (_m, parent) => `Posicionado manualmente (sessão principal: ${parent})`,
+    ],
+    [
+      /^Delete group "(.+)"\? Its tabs move to Ungrouped\.$/,
+      (_m, group) => `删除分组“${group}”？其中的标签将移到未分组。`,
+      (_m, group) => `Excluir o grupo “${group}”? Suas abas passarão para “Sem grupo”.`,
+    ],
+    // Tile grid: counts, exit codes and durations pass through.
+    [/^(\d+) tiles$/, (_m, n) => `${n} 个窗格`, (_m, n) => ptCount(n, 'painel', 'painéis')],
+    [/^Tiles \u00B7 (\d+)$/, (_m, n) => `平铺 · ${n}`, (_m, n) => `Painéis · ${ptNumber.format(n)}`],
+    [
+      /^This window fits (\d+) tiles?: a click opens (\d+)$/,
+      (_m, n, m) => `此窗口可容纳 ${n} 个窗格：单击将打开 ${m} 个`,
+      (_m, n, m) => `Esta janela comporta ${ptCount(n, 'painel', 'painéis')}. Clique para abrir ${ptNumber.format(m)}.`,
+    ],
+    [
+      /^This window fits (\d+) tiles?$/,
+      (_m, n) => `此窗口可容纳 ${n} 个窗格`,
+      (_m, n) => `Esta janela comporta ${ptCount(n, 'painel', 'painéis')}`,
+    ],
+    [
+      /^The grid holds at most (\d+) tiles$/,
+      (_m, n) => `平铺网格最多容纳 ${n} 个窗格`,
+      (_m, n) => `A grade comporta até ${ptCount(n, 'painel', 'painéis')}`,
+    ],
+    [
+      /^The grid already holds what this window fits \((\d+)\)$/,
+      (_m, n) => `平铺网格已达到此窗口可容纳的数量（${n}）`,
+      (_m, n) => `A grade atingiu o limite desta janela (${ptCount(n, 'painel', 'painéis')})`,
+    ],
+    [
+      /^The grid holds at most (\d+) tiles: the new session opens on its own$/,
+      (_m, n) => `平铺网格最多容纳 ${n} 个窗格：新会话将单独打开`,
+      (_m, n) => `A grade comporta até ${ptCount(n, 'painel', 'painéis')}. A nova sessão abrirá em uma janela própria.`,
+    ],
+    [
+      /^The grid already holds what this window fits \((\d+)\): the new session opens on its own$/,
+      (_m, n) => `平铺网格已达到此窗口可容纳的数量（${n}）：新会话将单独打开`,
+      (_m, n) =>
+        `A janela já tem ${ptCount(n, 'painel', 'painéis')}, o limite da grade. A nova sessão abrirá em uma janela própria.`,
+    ],
+    [
+      /^The window is too small for (\d+) tiles: showing the focused one$/,
+      (_m, n) => `窗口太小，容纳不下 ${n} 个窗格：只显示聚焦的窗格`,
+      (_m, n) => `A janela é pequena demais para ${ptCount(n, 'painel', 'painéis')}. Exibindo o painel em foco.`,
+    ],
+    [
+      /^The agent exited \((-?\d+)\)$/,
+      (_m, code) => `智能体已退出（${code}）`,
+      (_m, code) => `O agente encerrou (código ${code})`,
+    ],
+    // A settings write the server did not store (settings-ui.js). The server's reason passes
+    // through untranslated; the one the page supplies itself has its own entry.
+    [
+      /^Saved on this device, not on the server: ([\s\S]+)$/,
+      (_m, why) => `已保存到本设备，但未保存到服务器：${ZH_CN[why] || why}`,
+      (_m, why) => `Salvo neste dispositivo. Falha ao salvar no servidor: ${ptText(why)}`,
+    ],
+    [
+      /^(Run mode|Respawn presets) saved on this device, not on the server: ([\s\S]+)$/,
+      (_m, what, why) =>
+        `${what === 'Run mode' ? '运行模式' : '重生预设'}已保存到本设备，但未保存到服务器：${ZH_CN[why] || why}`,
+      (_m, what, why) =>
+        `${ptText(what)}: alterações salvas neste dispositivo. Falha ao salvar no servidor: ${ptText(why)}`,
+    ],
+    // The case-options save (session-ui.js _pushCaseSettings): the case name passes through.
+    [
+      /^Options for "([^"]+)" \(until the next sync\) saved on this device, not on the server: ([\s\S]+)$/,
+      (_m, name, why) => `案例“${name}”的选项已保存到本设备（同步前有效），但未保存到服务器：${ZH_CN[why] || why}`,
+      (_m, name, why) =>
+        `Opções de “${name}” salvas neste dispositivo até a próxima sincronização. Falha ao salvar no servidor: ${ptText(why)}`,
+    ],
+    // A dialog read off a hook-less CLI's screen (src/web/screen-blocked.ts), as the
+    // notification drawer shows it. The CLI's label passes through.
+    [
+      /^(.+) is waiting for your answer in the terminal$/,
+      (_m, cli) => `${cli} 正在终端中等待你的回答`,
+      (_m, cli) => `${cli} aguarda sua resposta no terminal`,
+    ],
+    [
+      /^The agent exited \(signal (\d+)\)$/,
+      (_m, signal) => `智能体已退出（信号 ${signal}）`,
+      (_m, signal) => `O agente encerrou (sinal ${signal})`,
+    ],
+    // A session header's harness logo (tile grid, split pane): "<harness> · <model>",
+    // and where the model came from when the CLI did not report it. The harness
+    // and model names pass through untranslated.
+    [
+      /^(.+) \(set at launch\)$/,
+      (_m, names) => `${names}（启动时设定）`,
+      (_m, names) => `${names} (definido na abertura)`,
+    ],
+    [
+      /^(.+) \(custom endpoint\)$/,
+      (_m, names) => `${names}（自定义端点）`,
+      (_m, names) => `${names} (endpoint personalizado)`,
+    ],
+    [/^(.+) \(from config\)$/, (_m, names) => `${names}（来自配置）`, (_m, names) => `${names} (da configuração)`],
+    // The Run button's mode codes ("Run CC", "Run SH", "Run OC" ...; a registry
+    // CLI's shortBadge too). Exact entries win first ("Run Shell", "Run OMP").
+    [/^Run ([A-Z][A-Z0-9]{1,5})$/, (_m, code) => `运行 ${code}`, (_m, code) => `Executar ${code}`],
+    // The tab's exited-agent badge, and the tab's accessible name carrying it.
+    // The session name is user text: it passes through untranslated.
+    [/^exited \((-?\d+)\)$/, (_m, code) => `已退出（${code}）`, (_m, code) => `encerrado (código ${code})`],
+    [
+      /^exited \(signal (\d+)\)$/,
+      (_m, signal) => `已退出（信号 ${signal}）`,
+      (_m, signal) => `encerrado (sinal ${signal})`,
+    ],
+    [
+      /^(.+) session, agent exited \(signal (\d+)\)$/,
+      (_m, name, signal) => `${name} 会话，智能体已退出（信号 ${signal}）`,
+      (_m, name, signal) => `Sessão ${name}, agente encerrado (sinal ${signal})`,
+    ],
+    [
+      /^(.+) session, agent exited \((-?\d+)\)$/,
+      (_m, name, code) => `${name} 会话，智能体已退出（${code}）`,
+      (_m, name, code) => `Sessão ${name}, agente encerrado (código ${code})`,
+    ],
+    [
+      /^(.+) session, agent exited$/,
+      (_m, name) => `${name} 会话，智能体已退出`,
+      (_m, name) => `Sessão ${name}, agente encerrado`,
+    ],
+    // A session name is user text: it passes through untranslated.
+    [
+      /^(.+) was stopped after crashing repeatedly\. Restart it\?$/,
+      (_m, name) => `${name} 因反复崩溃已被停止。要重启吗？`,
+      (_m, name) => `${name} foi interrompido após falhas repetidas. Reiniciar?`,
+    ],
+    // A tile header's tooltip: a state and how long ("idle 3m"). The duration
+    // is required: bare state words stay out of the table, they collide with
+    // state strings on other surfaces (see mobile-overview.js).
+    [
+      /^(needs you|error|waiting|working|idle|done|exited) (<1m|\d+[dhm](?: \d+[hm])?)$/,
+      (_m, state, duration) => `${TILE_STATE_ZH[state]} ${duration}`,
+      (_m, state, duration) => `${TILE_STATE_PT[state]} há ${duration}`,
+    ],
+    // The same while tiles can move, with the drag hint on a second line.
+    // Anchored on the hint, so a bare state word is safe here.
+    [
+      /^(needs you|error|waiting|working|idle|done|exited)(?: (<1m|\d+[dhm](?: \d+[hm])?))?\n(Drag to move the tile|Drag to move the tile, or out of the window to open it on its own|Drag out of the window to open the tile on its own)$/,
+      (_m, state, duration, hint) => `${TILE_STATE_ZH[state]}${duration ? ` ${duration}` : ''}\n${ZH_CN[hint]}`,
+      (_m, state, duration, hint) => `${TILE_STATE_PT[state]}${duration ? ` há ${duration}` : ''}\n${ptText(hint)}`,
+    ],
+    [/^(\d+) files?$/, null, (_m, n) => ptCount(n, 'arquivo', 'arquivos')],
+    [/^(\d+) repositories$/, null, (_m, n) => ptCount(n, 'repositório', 'repositórios')],
+    [/^Uncommitted changes \((\d+)\)$/, null, (_m, n) => `Alterações sem commit (${ptNumber.format(n)})`],
+    [/^Branches \((\d+)\)$/, null, (_m, n) => `Branches (${ptNumber.format(n)})`],
+    [/^Worktrees \((\d+)\)$/, null, (_m, n) => `Worktrees (${ptNumber.format(n)})`],
+    [/^(\d+) \/ (\d+) \(as of the last fetch\)$/, null, (_m, a, b) => `${a} / ${b} (na última busca)`],
+    [
+      /^Fetched (.+?): (\d+) of (\d+) repositor(?:y|ies)\.$/,
+      null,
+      (_m, time, checked, total) =>
+        `Busca às ${time}: ${ptNumber.format(checked)} de ${ptCount(total, 'repositório', 'repositórios')}.`,
+    ],
+    [
+      /^Checked (.+?)\. Read-only apart from Fetch: Codeman fetches on your click, or on the interval you turned on in Settings, and never commits or changes the repository, so “behind” is as of the last fetch\.$/,
+      null,
+      (_m, time) =>
+        `Verificado às ${time}. A única operação de escrita é a busca, executada ao clicar em Buscar ou no intervalo definido nas Configurações. O ${displayName} não cria commits nem altera arquivos. A contagem de commits em atraso reflete a última busca.`,
+    ],
+    [
+      /^(\d+) tasks? \| \$([\d.]+)$/,
+      null,
+      (_m, count, cost) => `${ptCount(count, 'tarefa', 'tarefas')} | ${ptCurrency.format(cost)}`,
+    ],
+    [/^([\d.,]+[km]?) tokens · \$([\d.]+)$/, null, (_m, count, cost) => `${count} tokens · ${ptCurrency.format(cost)}`],
+    [/^([\d.,]+[km]?) tokens$/, null, (_m, count) => `${count} tokens`],
+    [/^(\d+)\s*(min|m|h|d) ago$/, null, (_m, n, unit) => `há ${n} ${unit === 'm' ? 'min' : unit}`],
+    [/^(\d+)\s*(seconds?|minutes?|hours?|days?) ago$/, null, (_m, n, unit) => ptAgo(n, unit)],
+    [/^First created: (.+)$/, null, (_m, time) => `Criado inicialmente em ${time}`],
+    [/^Auto-cleared at ([\d.,]+) tokens$/, null, (_m, n) => `Contexto limpo automaticamente ao atingir ${n} tokens`],
+    [/^Context reset at ([\d.,]+) tokens$/, null, (_m, n) => `Contexto reiniciado ao atingir ${n} tokens`],
+    [/^Kill Tmux & (.+)$/, null, (_m, cli) => `Encerrar tmux e ${cli}`],
+    [/^(.+) \(cannot be reached\)$/, null, (_m, host) => `${host} (indisponível)`],
+  ];
+
   function translateDynamic(source) {
-    const patterns = [
-      [
-        /^(\d+) match(?:es)? in loaded folders · Enter to search workspace$/,
-        (_m, n) => `已加载的文件夹中有 ${n} 个匹配项 · 按 Enter 搜索工作区`,
-      ],
-      [
-        /^(\d+) files, (\d+) dirs · loaded folders( · hidden shown)?$/,
-        (_m, files, dirs, hidden) => `${files} 个文件，${dirs} 个文件夹 · 已加载${hidden ? ' · 已显示隐藏项' : ''}`,
-      ],
-      [/^(\d+) tokens?$/, (_m, count) => `${count} 个 Token`],
-      [/^(\d+) sessions?$/, (_m, count) => `${count} 个会话`],
-      [/^(\d+) tasks?$/, (_m, count) => `${count} 个任务`],
-      [/^(\d+) running$/, (_m, count) => `${count} 个运行中`],
-      [/^(\d+) active$/, (_m, count) => `${count} 个活动`],
-      [/^Show (\d+) more$/, (_m, count) => `再显示 ${count} 项`],
-      [/^Show (\d+) more \((\d+) remaining\)$/, (_m, count, remaining) => `再显示 ${count} 项（剩余 ${remaining} 项）`],
-      [/^Lifetime: (\d+) sessions created$/, (_m, count) => `累计已创建 ${count} 个会话`],
-      [/^Tunnel active: (.+)$/, (_m, url) => `隧道已启用：${url}`],
-      [/^Tunnel error: (.+)$/, (_m, error) => `隧道错误：${error}`],
-      [/^Tunnel not stopped: ([\s\S]+)$/, (_m, why) => `隧道未停止：${why}`],
-      [/^Update to v(.+)$/, (_m, version) => `更新到 v${version}`],
-      [/^You're up to date \(v(.+)\)\.$/, (_m, version) => `已是最新版本（v${version}）。`],
-      [/^Update available: v(.+)$/, (_m, version) => `有可用更新：v${version}`],
-      [
-        /^Codeman updated to v([^:\s]+): (.+?)(?: \(\+(\d+) more\))?$/,
-        (_m, version, shown, more) => `Codeman 已更新到 v${version}：${shown}${more ? `（另有 ${more} 项）` : ''}`,
-      ],
-      [/^Selected: (.+)$/, (_m, value) => `已选择：${value}`],
-      [/^Case renamed to "(.+)"$/, (_m, name) => `案例已重命名为“${name}”`],
-      [/^New name for "(.+)"$/, (_m, name) => `“${name}”的新名称`],
-      [
-        /^These sessions have the folder open: (.+)\. They will be closed \(their tabs go away and nothing is restarted\) before the folder is renamed\.$/,
-        (_m, list) => `这些会话正在使用该文件夹：${list}。重命名前将关闭它们（其标签页会消失，不会重新启动）。`,
-      ],
-      [/^Failed to (.+)$/, (_m, action) => `操作失败：${action}`],
-      [/^Will create: (.+)$/, (_m, path) => `将创建：${path}`],
-      // The spreadsheet preview: an HTTP status, and the notice bar's counts.
-      [/^Spreadsheet preview failed \((\d+)\)$/, (_m, status) => `电子表格预览失败（${status}）`],
-      [/^Terminal restored to (\d+)x(\d+)$/, (_m, cols, rows) => `终端已恢复为 ${cols}x${rows}`],
-      [/^View truncated to the first (\d+) cells$/, (_m, n) => `视图仅显示前 ${n} 个单元格`],
-      [/^(\d+) unsupported number formats$/, (_m, n) => `${n} 种不支持的数字格式`],
-      // Git worktree toasts (session-ui.js): worktree and branch names and git's own
-      // words pass through untranslated.
-      [/^Worktree (\S+) created on branch (\S+)$/, (_m, wt, branch) => `已创建工作树 ${wt}，分支 ${branch}`],
-      [
-        /^Worktree (\S+) removed\. Branch (\S+) kept: ([\s\S]+)$/,
-        (_m, wt, branch, why) => `已移除工作树 ${wt}。保留了分支 ${branch}：${why}`,
-      ],
-      [/^Worktree (\S+) and branch (\S+) removed$/, (_m, wt, branch) => `已移除工作树 ${wt} 和分支 ${branch}`],
-      [/^Worktree (\S+) removed$/, (_m, wt) => `已移除工作树 ${wt}`],
-      [/^Worktree (\S+) was kept: ([\s\S]+)$/, (_m, wt, why) => `工作树 ${wt} 已保留：${why}`],
-      // A pick, drop or paste that mixed admitted files with refused ones (image-input.js).
-      [/^(\d+) files? skipped: unsupported type$/, (_m, n) => `已跳过 ${n} 个不支持类型的文件`],
-      // The Codeman desktop app's download toasts (packages/desktop/src/assets.rs).
-      // The file name is user text: it passes through untranslated.
-      [/^Downloaded (.+) to Downloads$/, (_m, name) => `已将 ${name} 下载到“下载”文件夹`],
-      [/^Download of (.+) failed$/, (_m, name) => `下载 ${name} 失败`],
-      // The Files panel's delete button (panels-ui.js): the path is user text, and the server's
-      // reason passes through untranslated.
-      [/^Delete the file ([\s\S]+)\? This cannot be undone\.$/, (_m, path) => `删除文件 ${path}？此操作无法撤销。`],
-      [/^File deleted: ([\s\S]+)$/, (_m, path) => `已删除文件：${path}`],
-      [/^Delete failed: ([\s\S]+)$/, (_m, why) => `删除失败：${why}`],
-      // Group names are user text: they pass through untranslated.
-      [/^Move to "(.+)"$/, (_m, group) => `移到“${group}”`],
-      // Session names are user text too.
-      [/^Follows (.+)$/, (_m, parent) => `跟随 ${parent}`],
-      [/^Placed by hand \(parent: (.+)\)$/, (_m, parent) => `已手动放置（父会话：${parent}）`],
-      [
-        /^Delete group "(.+)"\? Its tabs move to Ungrouped\.$/,
-        (_m, group) => `删除分组“${group}”？其中的标签将移到未分组。`,
-      ],
-      // Tile grid: counts, exit codes and durations pass through.
-      [/^(\d+) tiles$/, (_m, n) => `${n} 个窗格`],
-      [/^Tiles \u00B7 (\d+)$/, (_m, n) => `平铺 · ${n}`],
-      [
-        /^This window fits (\d+) tiles?: a click opens (\d+)$/,
-        (_m, n, m) => `此窗口可容纳 ${n} 个窗格：单击将打开 ${m} 个`,
-      ],
-      [/^This window fits (\d+) tiles?$/, (_m, n) => `此窗口可容纳 ${n} 个窗格`],
-      [/^The grid holds at most (\d+) tiles$/, (_m, n) => `平铺网格最多容纳 ${n} 个窗格`],
-      [
-        /^The grid already holds what this window fits \((\d+)\)$/,
-        (_m, n) => `平铺网格已达到此窗口可容纳的数量（${n}）`,
-      ],
-      [
-        /^The grid holds at most (\d+) tiles: the new session opens on its own$/,
-        (_m, n) => `平铺网格最多容纳 ${n} 个窗格：新会话将单独打开`,
-      ],
-      [
-        /^The grid already holds what this window fits \((\d+)\): the new session opens on its own$/,
-        (_m, n) => `平铺网格已达到此窗口可容纳的数量（${n}）：新会话将单独打开`,
-      ],
-      [
-        /^The window is too small for (\d+) tiles: showing the focused one$/,
-        (_m, n) => `窗口太小，容纳不下 ${n} 个窗格：只显示聚焦的窗格`,
-      ],
-      [/^The agent exited \((-?\d+)\)$/, (_m, code) => `智能体已退出（${code}）`],
-      // A settings write the server did not store (settings-ui.js). The server's reason passes
-      // through untranslated; the one the page supplies itself has its own entry.
-      [
-        /^Saved on this device, not on the server: ([\s\S]+)$/,
-        (_m, why) => `已保存到本设备，但未保存到服务器：${ZH_CN[why] || why}`,
-      ],
-      [
-        /^(Run mode|Respawn presets) saved on this device, not on the server: ([\s\S]+)$/,
-        (_m, what, why) =>
-          `${what === 'Run mode' ? '运行模式' : '重生预设'}已保存到本设备，但未保存到服务器：${ZH_CN[why] || why}`,
-      ],
-      // The case-options save (session-ui.js _pushCaseSettings): the case name passes through.
-      [
-        /^Options for "([^"]+)" \(until the next sync\) saved on this device, not on the server: ([\s\S]+)$/,
-        (_m, name, why) => `案例“${name}”的选项已保存到本设备（同步前有效），但未保存到服务器：${ZH_CN[why] || why}`,
-      ],
-      // A dialog read off a hook-less CLI's screen (src/web/screen-blocked.ts), as the
-      // notification drawer shows it. The CLI's label passes through.
-      [/^(.+) is waiting for your answer in the terminal$/, (_m, cli) => `${cli} 正在终端中等待你的回答`],
-      [/^The agent exited \(signal (\d+)\)$/, (_m, signal) => `智能体已退出（信号 ${signal}）`],
-      // A session header's harness logo (tile grid, split pane): "<harness> · <model>",
-      // and where the model came from when the CLI did not report it. The harness
-      // and model names pass through untranslated.
-      [/^(.+) \(set at launch\)$/, (_m, names) => `${names}（启动时设定）`],
-      [/^(.+) \(custom endpoint\)$/, (_m, names) => `${names}（自定义端点）`],
-      [/^(.+) \(from config\)$/, (_m, names) => `${names}（来自配置）`],
-      // The Run button's mode codes ("Run CC", "Run SH", "Run OC" ...; a registry
-      // CLI's shortBadge too). Exact entries win first ("Run Shell", "Run OMP").
-      [/^Run ([A-Z][A-Z0-9]{1,5})$/, (_m, code) => `运行 ${code}`],
-      // The tab's exited-agent badge, and the tab's accessible name carrying it.
-      // The session name is user text: it passes through untranslated.
-      [/^exited \((-?\d+)\)$/, (_m, code) => `已退出（${code}）`],
-      [/^exited \(signal (\d+)\)$/, (_m, signal) => `已退出（信号 ${signal}）`],
-      [
-        /^(.+) session, agent exited \(signal (\d+)\)$/,
-        (_m, name, signal) => `${name} 会话，智能体已退出（信号 ${signal}）`,
-      ],
-      [/^(.+) session, agent exited \((-?\d+)\)$/, (_m, name, code) => `${name} 会话，智能体已退出（${code}）`],
-      [/^(.+) session, agent exited$/, (_m, name) => `${name} 会话，智能体已退出`],
-      // A session name is user text: it passes through untranslated.
-      [
-        /^(.+) was stopped after crashing repeatedly\. Restart it\?$/,
-        (_m, name) => `${name} 因反复崩溃已被停止。要重启吗？`,
-      ],
-      // A tile header's tooltip: a state and how long ("idle 3m"). The duration
-      // is required: bare state words stay out of the table, they collide with
-      // state strings on other surfaces (see mobile-overview.js).
-      [
-        /^(needs you|error|waiting|working|idle|done|exited) (<1m|\d+[dhm](?: \d+[hm])?)$/,
-        (_m, state, duration) => `${TILE_STATE_ZH[state]} ${duration}`,
-      ],
-      // The same while tiles can move, with the drag hint on a second line.
-      // Anchored on the hint, so a bare state word is safe here.
-      [
-        /^(needs you|error|waiting|working|idle|done|exited)(?: (<1m|\d+[dhm](?: \d+[hm])?))?\n(Drag to move the tile|Drag to move the tile, or out of the window to open it on its own|Drag out of the window to open the tile on its own)$/,
-        (_m, state, duration, hint) => `${TILE_STATE_ZH[state]}${duration ? ` ${duration}` : ''}\n${ZH_CN[hint]}`,
-      ],
-    ];
-    for (const [pattern, replacement] of patterns) {
-      const match = source.match(pattern);
-      if (match) return replacement(...match);
+    for (const [pattern, zh, pt] of dynamicPatterns) {
+      const render = language === 'pt-BR' ? pt : zh;
+      const match = render && source.match(pattern);
+      if (match) return render(...match);
     }
+    if (language !== 'zh-CN') return null;
     const actionMatch = source.match(
       /^(Open|Close|Show|Hide|Enable|Disable|Start|Stop|Refresh|Save|Cancel|Clear|Select|View|Export|Import|Remove|Kill|Toggle|Increase|Decrease) (.+)$/i
     );
@@ -1905,7 +2117,7 @@
         increase: '增大',
         decrease: '减小',
       }[actionMatch[1].toLowerCase()];
-      const object = ZH_CN[actionMatch[2]] || ZH_CN_LOWER.get(actionMatch[2].toLocaleLowerCase('en'));
+      const object = lookup(catalogs.get('zh-CN'), actionMatch[2]);
       if (action && object) return `${action}${object}`;
     }
     return null;
@@ -1919,11 +2131,13 @@
   function t(source, variables = {}) {
     if (typeof source !== 'string' || !source) return source;
     const vars = { name: displayName, ...variables };
-    if (language === 'zh-CN') {
-      const translated = ZH_CN[source] || ZH_CN_LOWER.get(source.toLocaleLowerCase('en')) || translateDynamic(source);
-      if (translated) return brand(interpolate(translated, vars));
+    const translated = lookup(catalogs.get(language), source);
+    if (translated) return interpolate(brand(translated), vars);
+    if (language !== 'en') {
+      const dynamic = translateDynamic(source);
+      if (dynamic !== null) return language === 'zh-CN' ? brand(interpolate(dynamic, vars)) : dynamic;
     }
-    return brand(interpolate(source, vars));
+    return interpolate(brand(source), vars);
   }
 
   function shouldSkip(node) {
@@ -2071,6 +2285,9 @@
     translateNode,
     normalizeDisplayName,
     normalizeLanguage,
+    get formatLocale() {
+      return language === 'pt-BR' ? language : undefined;
+    },
     get language() {
       return language;
     },

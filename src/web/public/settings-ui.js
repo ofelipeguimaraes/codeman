@@ -369,7 +369,7 @@ Object.assign(CodemanApp.prototype, {
       ...packs.map((pack) => {
         const option = document.createElement('option');
         option.value = pack.id;
-        option.textContent = `${pack.label} (${pack.names.slice(0, 3).join(', ')}…)`;
+        option.append(pack.label, ` (${pack.names.slice(0, 3).join(', ')}…)`);
         return option;
       })
     );
@@ -521,7 +521,7 @@ Object.assign(CodemanApp.prototype, {
     // Load current settings
     const settings = this.loadAppSettingsFromStorage();
     document.getElementById('appSettingsDisplayName').value = settings.displayName || 'Codeman';
-    document.getElementById('appSettingsLanguage').value = settings.language === 'zh-CN' ? 'zh-CN' : 'en';
+    document.getElementById('appSettingsLanguage').value = window.CodemanI18n?.normalizeLanguage?.(settings.language) || 'en';
     this._renderFaviconPicker(settings);
     document.getElementById('appSettingsClaudeMdPath').value = settings.defaultClaudeMdPath || '';
     document.getElementById('appSettingsDefaultDir').value = settings.defaultWorkingDir || '';
@@ -1490,7 +1490,7 @@ Object.assign(CodemanApp.prototype, {
     const kb = (n) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
     this._configBackups = data.backups;
     const rows = data.backups.map((b, i) => {
-      const when = new Date(b.createdAt).toLocaleString();
+      const when = new Date(b.createdAt).toLocaleString(globalThis.CodemanI18n?.formatLocale);
       const names = b.files.map((f) => escapeHtml(f.name)).join(', ');
       const id = escapeHtml(b.id);
       // The list is newest first, so the next row is the backup this one followed.
@@ -1503,7 +1503,7 @@ Object.assign(CodemanApp.prototype, {
         <div class="set-row-desc">${names}</div></li>`;
     });
     const options = (sel) => [`<option value="current"${sel === 'current' ? ' selected' : ''}>Current config</option>`]
-      .concat(data.backups.map((b) => `<option value="${escapeHtml(b.id)}"${sel === b.id ? ' selected' : ''}>${escapeHtml(new Date(b.createdAt).toLocaleString())} (${escapeHtml(b.reason)})</option>`))
+      .concat(data.backups.map((b) => `<option value="${escapeHtml(b.id)}"${sel === b.id ? ' selected' : ''}>${escapeHtml(new Date(b.createdAt).toLocaleString(globalThis.CodemanI18n?.formatLocale))} (${escapeHtml(b.reason)})</option>`))
       .join('');
     const picker = data.backups.length
       ? `<div class="set-row-desc">Compare <select id="configDiffFrom">${options(data.backups[0].id)}</select> with <select id="configDiffTo">${options('current')}</select>
@@ -1527,7 +1527,7 @@ Object.assign(CodemanApp.prototype, {
     const label = (id) => {
       if (id === 'current') return 'the current config';
       const b = (this._configBackups || []).find((x) => x.id === id);
-      return b ? new Date(b.createdAt).toLocaleString() : id;
+      return b ? new Date(b.createdAt).toLocaleString(globalThis.CodemanI18n?.formatLocale) : id;
     };
     const d = body.data;
     const verb = { added: 'added', removed: 'removed', changed: 'changed' };
@@ -1700,7 +1700,7 @@ Object.assign(CodemanApp.prototype, {
       scope: document.getElementById('webhookScope').value,
     };
     if (d.lastResult) {
-      const when = new Date(d.lastResult.at).toLocaleString();
+      const when = new Date(d.lastResult.at).toLocaleString(globalThis.CodemanI18n?.formatLocale);
       this._webhookSay(
         d.lastResult.ok ? `Last delivery succeeded (${when}).` : `Last delivery failed (${when}): ${d.lastResult.error}`,
         !d.lastResult.ok
@@ -1821,7 +1821,7 @@ Object.assign(CodemanApp.prototype, {
     const gw = { off: 'Not connected (disabled).', connecting: 'Connecting to Discord…', connected: 'Connected: replies are being read.', error: `Not connected: ${d.gatewayError || 'error'}` };
     let line = gw[d.gateway] || '';
     if (d.lastResult) {
-      const when = new Date(d.lastResult.at).toLocaleString();
+      const when = new Date(d.lastResult.at).toLocaleString(globalThis.CodemanI18n?.formatLocale);
       line += d.lastResult.ok ? ` Last post succeeded (${when}).` : ` Last post failed (${when}): ${d.lastResult.error}`;
     }
     this._discordSay(line.trim(), d.gateway === 'error' || (d.lastResult && !d.lastResult.ok));
@@ -3061,7 +3061,7 @@ Object.assign(CodemanApp.prototype, {
       };
 
       tbody.innerHTML = data.entries.map(e => {
-        const time = new Date(e.ts).toLocaleString();
+        const time = new Date(e.ts).toLocaleString(globalThis.CodemanI18n?.formatLocale);
         const color = eventColors[e.event] || '#888';
         const name = e.name || (e.sessionId === '*' ? '—' : this.getShortId(e.sessionId));
         const extra = [];

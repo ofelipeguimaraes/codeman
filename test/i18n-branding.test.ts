@@ -13,6 +13,7 @@ import { SettingsUpdateSchema } from '../src/web/schemas.js';
 import { WebServer } from '../src/web/server.js';
 
 const i18nSource = readFileSync(new URL('../src/web/public/i18n.js', import.meta.url), 'utf8');
+const ptSource = readFileSync(new URL('../src/web/public/i18n-pt-br.js', import.meta.url), 'utf8');
 const indexSource = readFileSync(new URL('../src/web/public/index.html', import.meta.url), 'utf8');
 const settingsSource = readFileSync(new URL('../src/web/public/settings-ui.js', import.meta.url), 'utf8');
 
@@ -24,6 +25,7 @@ function makeDom(body = '<span class="logo">Codeman</span><button title="App Set
       url: 'http://localhost/',
     }
   );
+  vm.runInContext(ptSource, dom.getInternalVMContext(), { filename: 'i18n-pt-br.js' });
   vm.runInContext(i18nSource, dom.getInternalVMContext(), { filename: 'i18n.js' });
   return dom;
 }
@@ -236,10 +238,84 @@ describe('custom display name and browser localization', () => {
   it('wires the two settings with language kept per-device and display name synced', () => {
     expect(indexSource).toContain('id="appSettingsDisplayName"');
     expect(indexSource).toContain('id="appSettingsLanguage"');
-    expect(indexSource).toContain('<option value="zh-CN">简体中文</option>');
+    expect(indexSource).toContain('<option value="zh-CN" lang="zh-CN" data-i18n-skip>简体中文</option>');
+    expect(indexSource).toContain('<option value="pt-BR" lang="pt-BR" data-i18n-skip>Português (Brasil)</option>');
+    expect(indexSource.indexOf('src="i18n-pt-br.js"')).toBeLessThan(indexSource.indexOf('src="i18n.js"'));
     expect(settingsSource).toMatch(/language:\s*_language/);
     expect(settingsSource).toContain("'language',");
     expect(settingsSource).not.toMatch(/displayName:\s*_displayName/);
+  });
+
+  it('switches Brazilian Portuguese on and off for both existing and newly rendered controls', async () => {
+    const dom = makeDom(`
+      <button id="settings" aria-label="App Settings">App Settings</button>
+      <span class="session-tab-name">New session</span>
+      <div class="xterm">Close</div>
+      <code>Copy</code>
+      <div id="dynamic"></div>
+    `);
+    const { window } = dom;
+    const api = window.CodemanI18n;
+    api.start();
+    api.configure({ language: 'pt-BR' });
+    expect(window.document.documentElement.lang).toBe('pt-BR');
+    expect(api.formatLocale).toBe('pt-BR');
+    const settings = window.document.getElementById('settings')!;
+    expect(settings.textContent).toBe('Configurações do aplicativo');
+    expect(settings.getAttribute('aria-label')).toBe('Configurações do aplicativo');
+    expect(window.document.querySelector('.session-tab-name')?.textContent).toBe('New session');
+    expect(window.document.querySelector('.xterm')?.textContent).toBe('Close');
+    expect(window.document.querySelector('code')?.textContent).toBe('Copy');
+    expect(api.t('1 session')).toBe('1 sessão');
+    expect(api.t('1200 sessions')).toBe('1.200 sessões');
+    expect(api.t('File deleted: /tmp/Codeman/{name}')).toBe('Arquivo excluído: /tmp/Codeman/{name}');
+    expect(api.t('A string missing from the catalog')).toBe('A string missing from the catalog');
+
+    const dialog = window.document.getElementById('dynamic')!;
+    dialog.innerHTML = '<button title="Close repository window">Close</button>';
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+    expect(dialog.querySelector('button')?.textContent).toBe('Fechar');
+    expect(dialog.querySelector('button')?.title).toBe('Fechar a janela do repositório');
+    api.configure({ language: 'zh-CN' });
+    expect(settings.textContent).toBe('应用设置');
+    api.configure({ language: 'en' });
+    expect(settings.textContent).toBe('App Settings');
+    expect(dialog.querySelector('button')?.title).toBe('Close repository window');
+    dom.window.close();
+  });
+
+  it('keeps the original interpolation variables in the Portuguese catalog', () => {
+    const dom = makeDom();
+    const catalog = dom.window.CodemanPtBr as Record<string, string>;
+    const variables = (text: string) => (text.match(/\{[a-zA-Z]\w*\}/g) || []).sort();
+    for (const [source, translated] of Object.entries(catalog)) {
+      expect(translated, source).not.toBe('');
+      expect(variables(translated), source).toEqual(variables(source));
+    }
+    dom.window.close();
+  });
+
+  it.each([
+    [600, false, 'codeman-app-settings'],
+    [390, true, 'codeman-app-settings-mobile'],
+    [1100, true, 'codeman-app-settings-mobile'],
+  ])('restores the saved language at %ipx (handheld=%s) before the UI starts', (width, handheld, key) => {
+    const dom = makeDom();
+    const { window } = dom;
+    Object.defineProperty(window, 'innerWidth', { value: width });
+    Object.defineProperty(window.navigator, 'userAgent', { value: handheld ? 'iPhone Mobile Safari' : 'X11 Linux' });
+    Object.defineProperty(window.navigator, 'maxTouchPoints', { value: handheld ? 5 : 0 });
+    window.localStorage.setItem(key, JSON.stringify({ language: 'pt-BR' }));
+    const scripts = new JSDOM(indexSource).window;
+    const bootstrap = [...scripts.document.scripts].find((script) => script.textContent?.includes('__codemanLanguage'));
+    expect(bootstrap?.textContent).toBeTruthy();
+    scripts.close();
+    vm.runInContext(bootstrap!.textContent!, dom.getInternalVMContext());
+    expect(window.document.documentElement.lang).toBe('pt-BR');
+    window.localStorage.setItem(key, JSON.stringify({ language: 'fr' }));
+    vm.runInContext(bootstrap!.textContent!, dom.getInternalVMContext());
+    expect(window.document.documentElement.lang).toBe('en');
+    dom.window.close();
   });
 
   it('uses the escaped custom name in the server-rendered window title', async () => {

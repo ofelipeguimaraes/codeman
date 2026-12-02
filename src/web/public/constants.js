@@ -741,7 +741,7 @@ function formatPromptCacheStatus(cache, now, statusLine) {
   if (!cache || typeof cache.warm !== 'boolean') {
     return 'Not reported yet. Claude Code 2.1.251 or newer reports it after the first response.';
   }
-  const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clock = (ms) => new Date(ms).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale, { hour: '2-digit', minute: '2-digit' });
   const kTokens = (n) => (n >= 1000 ? `${Math.round(n / 1000)}k` : `${n}`);
   const stake = cache.recacheTokensIfCold;
   const tokens = Number.isFinite(stake) && stake > 0 ? kTokens(stake) : null;
@@ -770,7 +770,7 @@ function formatPromptCacheStatus(cache, now, statusLine) {
 function formatKeepWarmStatus(status, now, statusLine) {
   if (PROMPT_CACHE_NOT_COLLECTED[statusLine]) return '';
   if (!status || typeof status.state !== 'string') return '';
-  const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const clock = (ms) => new Date(ms).toLocaleTimeString(globalThis.CodemanI18n?.formatLocale, { hour: '2-digit', minute: '2-digit' });
   const keepWarmWindow = Number.isFinite(status.budgetEndsAt)
     ? status.budgetEndsAt > now
       ? `stops ${clock(status.budgetEndsAt)}`
@@ -2112,7 +2112,7 @@ function computeHistoryTruncationNotice(state = {}) {
     dropped > 0 && !state.historyLinesCut ? `${formatHistoryBytes(dropped)} more` : 'Earlier output';
   const more =
     historyLines !== null
-      ? `${historyLines.toLocaleString('en-US')} ${historyLines === 1 ? 'line of scrollback is' : 'lines of scrollback are'} retained.`
+      ? `${historyLines.toLocaleString(globalThis.CodemanI18n?.formatLocale ?? 'en-US')} ${historyLines === 1 ? 'line of scrollback is' : 'lines of scrollback are'} retained.`
       : `${remainder} may still be retained.`;
   return {
     visible: true,
@@ -4286,8 +4286,7 @@ function securityNoticeText(value) {
  *   unknown and false all mean "not installed" here, unlike isCliAvailable() in
  *   settings-ui.js (which offers a launch on a doubt): a warning about software you
  *   do not have is noise. A notice with no `cli` is for everyone.
- * - `lang` 'zh-CN' takes the entry's `i18n['zh-CN']` title, message and label where
- *   they exist, each falling back to the English one on its own.
+ * - The entry's `i18n[lang]` title, message and label each fall back to English.
  *
  * The CLI id is data from the JSON, compared as a key; no code here names one.
  *
@@ -4306,7 +4305,7 @@ function selectSecurityNotices(notices, opts = {}) {
       : []
   );
   const now = typeof opts.now === 'number' && Number.isFinite(opts.now) ? opts.now : Date.now();
-  const lang = opts.lang === 'zh-CN' ? 'zh-CN' : 'en';
+  const lang = typeof opts.lang === 'string' ? opts.lang : 'en';
   const taken = new Set();
   const shown = [];
   for (const entry of notices) {
@@ -4327,7 +4326,7 @@ function selectSecurityNotices(notices, opts = {}) {
     if (now < published.start || now > expires.end) continue;
     if (seen.has(id)) continue;
     if (entry.cli !== undefined && available[entry.cli] !== true) continue;
-    const localized = lang === 'en' ? null : entry.i18n?.[lang];
+    const localized = lang !== 'en' && Object.hasOwn(entry.i18n ?? {}, lang) ? entry.i18n[lang] : null;
     shown.push({
       id,
       title: securityNoticeText(localized?.title) || title,
