@@ -292,7 +292,10 @@ Object.assign(CodemanApp.prototype, {
       for (const msg of messages) {
         const continuation =
           !!previous && previous.role === msg.role && typeof msg.turn === 'number' && previous.turn === msg.turn;
-        if (msg.role === 'user') {
+        if (msg.role === 'step') {
+          // A subagent's step (reading-pane-agents.js): a quiet line between its messages.
+          column.appendChild(this._buildReadingPaneAgentStep(msg.step));
+        } else if (msg.role === 'user') {
           column.appendChild(this._buildReadingPaneUserMessage(msg.text));
         } else {
           column.appendChild(
@@ -305,8 +308,8 @@ Object.assign(CodemanApp.prototype, {
     // Prompts Claude Code holds in its queue until the turn ends, as the terminal
     // shows them above its composer.
     for (const text of pending) column.appendChild(this._buildReadingPaneUserMessage(text, { queued: true }));
-    // A subagent's conversation has no activity row: that row reads the MAIN terminal.
-    if (agentView) body.replaceChildren(column);
+    // A subagent's conversation has its own activity row: the main one reads the MAIN terminal.
+    if (agentView) body.replaceChildren(column, this._readingPaneAgentLiveElement());
     else body.replaceChildren(column, this._readingPaneLiveElement());
     this._bindResponseViewerInteractions(column);
     if (!sameSession || nearBottom || this._readingPaneStickToBottom) body.scrollTop = body.scrollHeight;

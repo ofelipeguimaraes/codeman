@@ -25177,10 +25177,11 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
 }
 
 /* ===== Conversation view: subagent cards (reading-pane-agents.js) =====
-   Only while the shown session has subagents. Wide pane: two rails in the empty
-   space left and right of the conversation column. Narrow pane (phone, small
-   window): one strip of compact cards under the header. Cards rise and fade in,
-   and fade out, never pop. */
+   Only while the shown session has subagents. Wide pane: the main agent alone on
+   the left, the subagents on the right in a reel that scrolls with no scrollbar
+   (drag or wheel) and gives the cards near its edges depth. Narrow pane (phone,
+   small window): one strip under the header. Cards rise and fade in, and fade
+   out, never pop. */
 .reading-pane {
   container: rp / inline-size;
 }
@@ -25189,17 +25190,20 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   display: flex;
   gap: 8px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
-  padding: 2px 16px 8px;
+  padding: 2px 16px 10px;
   animation: rp-agents-in 0.32s ease both;
 }
-.rp-agents::-webkit-scrollbar {
+.rp-agents::-webkit-scrollbar,
+.rp-agents-reel::-webkit-scrollbar {
   display: none;
 }
 .rp-agents[hidden] {
   display: none;
 }
-.rp-agents-rail {
+.rp-agents-rail,
+.rp-agents-reel {
   display: contents;
 }
 @keyframes rp-agents-in {
@@ -25207,26 +25211,32 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   to { opacity: 1; }
 }
 .rp-agent-card {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 200px;
-  padding: 9px 12px 10px;
+  align-items: flex-start;
+  gap: 10px;
+  width: 216px;
+  box-sizing: border-box;
+  padding: 10px 12px 11px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 16px;
   background: color-mix(in srgb, var(--text) 3%, var(--bg-card));
   color: var(--text);
   font: 13px/1.35 var(--ui-font);
   text-align: start;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: var(--rp-fade, 1);
+  transform: perspective(700px) translateY(var(--rp-lift, 0)) rotateX(var(--rp-tilt, 0deg)) scale(var(--rp-scale, 1));
   transition: opacity 0.26s ease, transform 0.26s ease, border-color 0.2s ease, box-shadow 0.2s ease,
     background-color 0.2s ease;
 }
 .rp-agent-card:hover:not([aria-disabled='true']) {
-  transform: translateY(-1px);
+  --rp-lift: -2px;
   border-color: var(--border-light);
-  box-shadow: 0 6px 18px -10px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 22px -12px rgba(0, 0, 0, 0.4);
 }
 .rp-agent-card:focus-visible {
   outline: 2px solid rgba(var(--accent-rgb), 0.6);
@@ -25239,29 +25249,70 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   border-color: rgba(var(--accent-rgb), 0.55);
   background: color-mix(in srgb, rgb(var(--accent-rgb)) 7%, var(--bg-card));
 }
+.rp-agent-card[data-state='done']:not(.rp-agent-card--current) {
+  background: transparent;
+}
 .rp-agent-card--entering {
-  animation: rp-agent-in 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: rp-agent-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .rp-agent-card--leaving {
   opacity: 0;
-  transform: translateY(6px) scale(0.97);
+  transform: translateX(14px) scale(0.96);
   pointer-events: none;
 }
 @keyframes rp-agent-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.96); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateY(-14px) scale(0.94); filter: blur(3px); }
+  to { opacity: var(--rp-fade, 1); transform: perspective(700px) rotateX(var(--rp-tilt, 0deg)) scale(var(--rp-scale, 1)); filter: none; }
+}
+.rp-agent-avatar {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.rp-agent-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.rp-agent-avatar--letter {
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: #fff;
+  background: hsl(var(--rp-avatar-hue, 210) 55% 45%);
+}
+.rp-agent-card[data-state='done'] .rp-agent-avatar {
+  filter: saturate(0.55);
+  opacity: 0.8;
+}
+.rp-agent-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 .rp-agent-top {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 7px;
   min-width: 0;
+  padding-right: 14px;
+}
+.rp-agent-name {
+  min-width: 0;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .rp-agent-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--text-muted);
 }
@@ -25279,37 +25330,78 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.45); }
   50% { box-shadow: 0 0 0 5px rgba(var(--accent-rgb), 0); }
 }
-.rp-agent-name {
-  min-width: 0;
-  font-weight: 600;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-  overflow-wrap: anywhere;
-}
-.rp-agent-meta {
-  padding-left: 16px;
+.rp-agent-doing {
   color: var(--text-dim);
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rp-agent-card[data-state='working'] .rp-agent-doing {
+  color: var(--text);
+}
+.rp-agent-task {
+  color: var(--text-muted);
   font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rp-agent-action {
+.rp-agent-task:empty {
   display: none;
-  padding-left: 16px;
+}
+.rp-agent-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text-muted);
-  font: 11.5px/1.4 var(--font-mono);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font: 16px/1 var(--ui-font);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
-.rp-agent-action:empty {
-  display: none !important;
+.rp-agent-card:hover .rp-agent-close,
+.rp-agent-card:focus-within .rp-agent-close,
+.rp-agent-card[data-state='done'] .rp-agent-close {
+  opacity: 1;
 }
-/* Wide: the rails sit in the empty space beside the column, the conversation stays centred. */
+@media (hover: none) {
+  .rp-agent-close {
+    opacity: 1;
+  }
+}
+.rp-agent-close:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.rp-agents-clear {
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font: 500 12px/1 var(--ui-font);
+  cursor: pointer;
+}
+.rp-agents-clear[hidden] {
+  display: none;
+}
+.rp-agents-clear:hover {
+  color: var(--text);
+  border-color: var(--border-light);
+}
+/* Wide: the main agent on the left, the subagents' reel on the right; the
+   conversation stays centred between them. */
 @container rp (min-width: 1180px) {
   .rp-agents {
     position: absolute;
@@ -25326,36 +25418,148 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   .rp-agents-rail {
     position: absolute;
     top: 8px;
-    max-height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    width: min(250px, calc((100% - var(--rp-column)) / 2 - 48px));
-    overflow-y: auto;
-    scrollbar-width: none;
-    padding: 4px;
-    pointer-events: auto;
-  }
-  .rp-agents-rail::-webkit-scrollbar {
-    display: none;
+    bottom: 0;
+    display: block;
+    width: min(260px, calc((100% - var(--rp-column)) / 2 - 48px));
+    pointer-events: none;
   }
   .rp-agents-rail--left {
     left: 20px;
   }
+  .rp-agents-rail--left > .rp-agent-card {
+    pointer-events: auto;
+  }
   .rp-agents-rail--right {
     right: 20px;
   }
-  .rp-agent-card {
-    width: auto;
-    padding: 11px 13px 12px;
+  .rp-agents-reel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 100%;
+    box-sizing: border-box;
+    padding: 4px 4px 12px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    pointer-events: auto;
+    cursor: grab;
   }
-  .rp-agent-name {
+  .rp-agents-reel.rp-reel--dragging {
+    cursor: grabbing;
+  }
+  .rp-agents-reel.rp-reel--more-before {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 56px);
+    mask-image: linear-gradient(to bottom, transparent, #000 56px);
+  }
+  .rp-agents-reel.rp-reel--more-after {
+    -webkit-mask-image: linear-gradient(to top, transparent, #000 56px);
+    mask-image: linear-gradient(to top, transparent, #000 56px);
+  }
+  .rp-agents-reel.rp-reel--more-before.rp-reel--more-after {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 56px, #000 calc(100% - 56px), transparent);
+  }
+  .rp-agent-card {
+    width: 100%;
+    padding: 12px 14px 13px;
+  }
+  .rp-agent-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+  }
+  .rp-agent-doing,
+  .rp-agent-task {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+    overflow-wrap: anywhere;
   }
-  .rp-agent-action {
-    display: block;
+  .rp-agent-task {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
   }
+}
+.rp-agents.rp-reel--more-after {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 40px);
+  mask-image: linear-gradient(to left, transparent, #000 40px);
+}
+.rp-agents.rp-reel--more-before.rp-reel--more-after {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+.rp-agents.rp-reel--more-before:not(.rp-reel--more-after) {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px);
+  mask-image: linear-gradient(to right, transparent, #000 40px);
+}
+/* A subagent's steps, between its messages: one quiet line each, opening to what it printed. */
+.rp-step {
+  margin: 2px 0;
+  color: var(--text-dim);
+  font: 13.5px/1.45 var(--ui-font);
+  animation: rp-agent-in 0.35s ease both;
+}
+.rp-step > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+.rp-step > summary::-webkit-details-marker {
+  display: none;
+}
+.rp-step--bare > summary {
+  cursor: default;
+}
+.rp-step > summary:hover {
+  background: var(--control-bg);
+}
+.rp-step-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--green);
+  align-self: center;
+}
+.rp-step[data-state='running'] .rp-step-mark {
+  background: rgb(var(--accent-rgb));
+  animation: rp-agent-pulse 1.4s ease-in-out infinite;
+}
+.rp-step[data-state='error'] .rp-step-mark {
+  background: var(--red);
+}
+.rp-step-label {
+  flex: none;
+  color: var(--text);
+  font-weight: 500;
+}
+.rp-step-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.rp-step-output {
+  margin: 4px 0 8px 22px;
+  padding: 10px 12px;
+  max-height: 18rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--rp-code-bg, var(--bg-input));
+  color: var(--text-dim);
+  font: 12px/1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 /* A subagent's conversation is read only: the composer says so and points back. */
 .rp-agent-banner {
@@ -25396,6 +25600,8 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   .rp-agents,
   .rp-agent-card--entering,
   .rp-agent-banner,
+  .rp-step,
+  .rp-step[data-state='running'] .rp-step-mark,
   .rp-agent-card[data-state='working'] .rp-agent-dot {
     animation: none;
   }
