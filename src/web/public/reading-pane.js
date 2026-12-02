@@ -606,15 +606,16 @@ Object.assign(CodemanApp.prototype, {
     if (!footerEl) return;
     const live = this._readingPaneLiveElement();
     const session = this.sessions?.get(this.activeSessionId);
-    const { working, footer, tasks, screen, screenRows, composer } = this._readTerminalChrome(
-      this._terminalScreenLines()
-    );
+    const lines = this._terminalScreenLines();
+    const { working, footer, tasks, screen, screenRows, composer } = this._readTerminalChrome(lines);
+    // A question or permission dialog on screen (reading-pane-choices.js).
+    const dialog = this._readingPaneDialog?.(lines, composer) || null;
     // A reader at the end of the conversation stays there while the activity row
     // appears, grows or opens its card: the row lives at the very end, so without this
     // it slid half under the composer (seen on phones) until the next message arrived.
     const body = document.getElementById('readingPaneBody');
     const pinned = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 96;
-    const waiting = this._readingPaneWaiting();
+    const waiting = this._readingPaneWaiting() || !!dialog;
     const busy = !!working || session?.status === 'busy';
     // Work that goes on after the turn ended (a background shell, a monitor, a
     // subagent): the terminal and the conversation sit still, so the row says so.
@@ -637,6 +638,10 @@ Object.assign(CodemanApp.prototype, {
     } else {
       row.dataset.state = 'idle';
     }
+    // Answer buttons when the options can be read (reading-pane-choices.js); they say
+    // all the card would, so a card the dialog opened by itself closes again.
+    const choices = !!this._renderReadingPaneChoices?.(live, waiting, dialog);
+    if (choices && this._readingPaneLiveAuto) this._readingPaneLiveOpen = false;
     // The row shows only while there is something to watch; the card only while open.
     live.hidden = !waiting && !busy && !background;
     if (live.hidden && !this._readingPaneLiveAuto) this._readingPaneLiveOpen = false;
@@ -644,7 +649,7 @@ Object.assign(CodemanApp.prototype, {
     row.setAttribute('aria-expanded', String(open));
     const card = live.querySelector('.rp-live-card');
     card.hidden = !open;
-    live.querySelector('.rp-live-answer').hidden = !waiting;
+    live.querySelector('.rp-live-answer').hidden = !waiting || choices;
     if (open) {
       const pre = live.querySelector('.rp-live-screen');
       const key = screen.join('\n');
@@ -869,6 +874,11 @@ Object.assign(CodemanApp.prototype, {
       if (READING_PANE_RULE.test(rows[y])) rules.push(y);
     }
     if (rules.length < 2) return [];
+    // A composer starts with its prompt glyph. Anything else between two rules (the
+    // tail of a question dialog, measured: "5. Chat about this / Enter to select") is
+    // not text the user typed, and nothing may be taken from it or erased in it.
+    if (!READING_PANE_COMPOSER_GLYPH.test(rows[rules[1] + 1] || '')) return [];
+    if (this._readingPaneDialog?.(rows, false)) return [];
     const out = [];
     for (let y = rules[1] + 1; y < rules[0]; y++) out.push(y);
     return out;

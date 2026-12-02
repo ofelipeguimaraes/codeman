@@ -24925,6 +24925,65 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 .rp-live-answer[hidden] {
   display: none;
 }
+/* The agent's question as buttons (reading-pane-choices.js): one per option. */
+.rp-choices {
+  margin: 6px 0 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-card);
+}
+.rp-choices[hidden],
+.rp-choices-question[hidden] {
+  display: none;
+}
+.rp-choices-question {
+  margin: 0 0 10px;
+  color: var(--text);
+  font: 500 14px/1.45 var(--ui-font);
+}
+.rp-choices-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rp-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: 14px/1.4 var(--ui-font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.rp-choice:hover,
+.rp-choice:focus-visible {
+  background: var(--bg-hover);
+  border-color: var(--border-light);
+}
+.rp-choice--first {
+  border-color: rgba(var(--accent-rgb, 120, 120, 120), 0.45);
+}
+.rp-choice-n {
+  flex: none;
+  min-width: 1.4em;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rp-choice-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rp-choices--sending .rp-choice {
+  opacity: 0.55;
+  pointer-events: none;
+}
 @keyframes rp-pulse {
   50% {
     opacity: 0.35;
