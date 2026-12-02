@@ -25812,3 +25812,11 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run-gear[class*='mode-'] {
   color: var(--text-dim);
 }
+/* Icon buttons need air between them: with the stepper hidden, Run Shell sat
+   flush against Run's dropdown. 8px between the groups either way. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-group {
+  gap: 8px;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-group > .tab-count-group {
+  margin: 0;
+}
