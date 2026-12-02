@@ -87,6 +87,24 @@ describe('case git summary', () => {
     expect(res.json().data).toMatchObject({ repo: true, branch: 'feat/x', isWorktree: true, worktrees: 1 });
   });
 
+  it('opens the window: branches, worktrees, remotes and recent commits, credentials redacted', async () => {
+    git(repo, 'branch', 'feat/y');
+    git(repo, 'remote', 'add', 'origin', 'https://user:s3cret@example.com/r.git');
+    git(repo, 'worktree', 'add', '-q', '-b', 'feat/x', join(CASES_DIR, 'gitcase-wt'));
+    clearGitStatusCache();
+    const res = await app.inject({ method: 'GET', url: '/api/cases/gitcase/git-info' });
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+    expect(data.repo).toBe(true);
+    expect(data.branches.map((b: { name: string }) => b.name).sort()).toEqual(['feat/x', 'feat/y', 'main']);
+    expect(data.branches.find((b: { current: boolean }) => b.current).name).toBe('main');
+    expect(data.worktreeList).toHaveLength(2);
+    expect(data.worktreeList[0]).toMatchObject({ main: true, current: true, branch: 'main' });
+    expect(data.remotes).toEqual([{ name: 'origin', url: 'https://***:***@example.com/r.git' }]);
+    expect(JSON.stringify(data)).not.toContain('s3cret');
+    expect(data.commits[0]).toMatchObject({ subject: 'init', author: 'T' });
+  });
+
   it('answers repo: false for a folder that is not a repository', async () => {
     mkdirSync(join(CASES_DIR, 'plain'), { recursive: true });
     const res = await summary('plain');

@@ -9,6 +9,8 @@
  *                                                 committed, and the worktrees, for the case
  *                                                 picker's git chip (`{ repo: false }` when the
  *                                                 folder is no repository)
+ *   GET    /api/cases/:name/git-info              read-only: the window the chip opens (branches,
+ *                                                 worktrees, remotes, recent commits)
  *   DELETE /api/cases/:name/worktrees/:worktree   `git worktree remove` WITHOUT --force, refused
  *                                                 while a live session runs inside; optional
  *                                                 `?deleteBranch=true` is `git branch -d`
@@ -31,6 +33,7 @@ import { homedir } from 'node:os';
 import { realpath } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiErrorCode, createErrorResponse, httpStatusForErrorCode, type ApiResponse } from '../../types.js';
+import { redactGitCredentials } from '../../git-clone.js';
 import { readDockerCases } from '../../docker-hosts.js';
 import { readRemoteCases } from '../../remote-hosts.js';
 import { dataPath, getDataDir } from '../../config/instance.js';
@@ -136,6 +139,35 @@ export interface CaseGitSummary {
   /** Linked worktrees the repository has (the main checkout not counted). */
   worktrees?: number;
 }
+
+/** One local branch in `GET /api/cases/:name/git-info`. */
+export interface CaseGitBranch {
+  name: string;
+  current: boolean;
+  /** Its upstream (`origin/main`), or null. */
+  upstream: string | null;
+  /** Seconds since the epoch of its last commit. */
+  time: number;
+  subject: string;
+}
+
+/** `GET /api/cases/:name/git-info`: the git chip's window. */
+export interface CaseGitInfo extends CaseGitSummary {
+  repoRoot?: string;
+  upstream?: string | null;
+  stashes?: number;
+  branches?: CaseGitBranch[];
+  branchesTruncated?: boolean;
+  worktreeList?: Array<{ path: string; branch: string | null; detached: boolean; main: boolean; current: boolean }>;
+  /** Remote names and fetch URLs, credentials redacted. */
+  remotes?: Array<{ name: string; url: string }>;
+  commits?: Array<{ hash: string; author: string; time: number; subject: string }>;
+}
+
+/** Most branches the window lists (newest first). */
+const GIT_INFO_MAX_BRANCHES = 50;
+/** Recent commits the window lists. */
+const GIT_INFO_MAX_COMMITS = 8;
 
 type Fail = ApiResponse<never>;
 
@@ -279,48 +311,124 @@ export function registerWorktreeRoutes(
     };
   });
 
+  /**
+   * The case's repository as the git chip reads it, or null (no repository, a Docker workspace,
+   * a home folder managed as a dotfiles repository). Read-only; never fetches.
+   */
+  async function caseGitState(casePath: string) {
+    const dockerRoots = await Promise.all(
+      (await dockerWorkspaces()).filter(Boolean).map((p) => realpath(p).catch(() => p))
+    );
+    // Never git over a folder a container can write (it would run hooks and filters on the host).
+    if (await isInsideAny(casePath, dockerRoots)) return null;
+    const git = deps.statusGit ?? runGit;
+    const status = await getGitWorkspaceStatus(casePath, { git });
+    if (status.state !== 'ok') return null;
+    if (status.repoRoot) {
+      if (await isInsideAny(status.repoRoot, dockerRoots)) return null;
+      if (await isUnrelatedAncestor(status.repoRoot, casePath, homedir())) return null;
+    }
+    let isWorktree = false;
+    let list: ReturnType<typeof parseWorktreeList> = [];
+    let root = status.repoRoot ?? '';
+    try {
+      list = parseWorktreeList(await git(casePath, ['worktree', 'list', '--porcelain']));
+      root = status.repoRoot ? await realpath(status.repoRoot).catch(() => status.repoRoot ?? '') : '';
+      isWorktree = list.findIndex((wt) => wt.path === root || wt.path === status.repoRoot) > 0;
+    } catch {
+      // The chip still shows the branch and the changes.
+    }
+    const summary: CaseGitSummary = {
+      repo: true,
+      branch: status.branch,
+      detached: status.detached,
+      changes: status.counts.uncommitted,
+      ahead: status.ahead,
+      behind: status.behind,
+      isWorktree,
+      worktrees: Math.max(0, list.length - 1),
+    };
+    return { git, status, list, root, summary };
+  }
+
+  app.get('/api/cases/:name/git-info', async (req, reply): Promise<ApiResponse<CaseGitInfo>> => {
+    const { name } = req.params as { name: string };
+    const folder = await resolveLocalCaseFolder(req, name);
+    if (!folder.ok) return failWith(reply, folder.code, folder.message);
+    const state = await caseGitState(folder.casePath);
+    if (!state) return { success: true, data: { repo: false } };
+    const { git, status, list, root, summary } = state;
+    const safe = async (args: string[]): Promise<string> => {
+      try {
+        return await git(folder.casePath, args);
+      } catch {
+        return '';
+      }
+    };
+    const [refs, remoteText, logText] = await Promise.all([
+      safe([
+        'for-each-ref',
+        '--sort=-committerdate',
+        `--count=${GIT_INFO_MAX_BRANCHES + 1}`,
+        '--format=%(refname:short)%1f%(HEAD)%1f%(upstream:short)%1f%(committerdate:unix)%1f%(contents:subject)',
+        'refs/heads',
+      ]),
+      safe(['remote', '-v']),
+      safe(['log', `--max-count=${GIT_INFO_MAX_COMMITS}`, '--format=%h%x1f%an%x1f%ct%x1f%s']),
+    ]);
+    const branches: CaseGitBranch[] = refs
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [bname, head, upstream, time, subject] = line.split('\x1f');
+        return {
+          name: bname,
+          current: head === '*',
+          upstream: upstream || null,
+          time: Number(time) || 0,
+          subject: (subject || '').slice(0, 200),
+        };
+      });
+    const remotes: Array<{ name: string; url: string }> = [];
+    for (const line of remoteText.split('\n')) {
+      const m = /^(\S+)\s+(\S+)\s+\(fetch\)$/.exec(line.trim());
+      if (m) remotes.push({ name: m[1], url: redactGitCredentials(m[2]) });
+    }
+    const commits = logText
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [hash, author, time, subject] = line.split('\x1f');
+        return { hash, author, time: Number(time) || 0, subject: (subject || '').slice(0, 200) };
+      });
+    return {
+      success: true,
+      data: {
+        ...summary,
+        repoRoot: status.repoRoot,
+        upstream: status.upstream,
+        stashes: status.counts.stashes,
+        branches: branches.slice(0, GIT_INFO_MAX_BRANCHES),
+        branchesTruncated: branches.length > GIT_INFO_MAX_BRANCHES,
+        worktreeList: list.slice(0, 50).map((wt, i) => ({
+          path: wt.path,
+          branch: wt.branch,
+          detached: wt.detached,
+          main: i === 0,
+          current: wt.path === root || wt.path === status.repoRoot,
+        })),
+        remotes: remotes.slice(0, 20),
+        commits,
+      },
+    };
+  });
+
   app.get('/api/cases/:name/git-summary', async (req, reply): Promise<ApiResponse<CaseGitSummary>> => {
     const { name } = req.params as { name: string };
     const folder = await resolveLocalCaseFolder(req, name);
     if (!folder.ok) return failWith(reply, folder.code, folder.message);
-    const notRepo: ApiResponse<CaseGitSummary> = { success: true, data: { repo: false } };
-    // Never git over a folder a container can write (it would run hooks and filters on the host).
-    const dockerRoots = await Promise.all(
-      (await dockerWorkspaces()).filter(Boolean).map((p) => realpath(p).catch(() => p))
-    );
-    if (await isInsideAny(folder.casePath, dockerRoots)) return notRepo;
-    const git = deps.statusGit ?? runGit;
-    const status = await getGitWorkspaceStatus(folder.casePath, { git });
-    if (status.state !== 'ok') return notRepo;
-    // A home folder managed as a dotfiles repository is not this case's repository.
-    if (status.repoRoot) {
-      if (await isInsideAny(status.repoRoot, dockerRoots)) return notRepo;
-      if (await isUnrelatedAncestor(status.repoRoot, folder.casePath, homedir())) return notRepo;
-    }
-    let isWorktree = false;
-    let worktrees = 0;
-    try {
-      const list = parseWorktreeList(await git(folder.casePath, ['worktree', 'list', '--porcelain']));
-      worktrees = Math.max(0, list.length - 1);
-      const root = status.repoRoot ? await realpath(status.repoRoot).catch(() => status.repoRoot) : '';
-      const index = list.findIndex((wt) => wt.path === root || wt.path === status.repoRoot);
-      isWorktree = index > 0;
-    } catch {
-      // The chip still shows the branch and the changes.
-    }
-    return {
-      success: true,
-      data: {
-        repo: true,
-        branch: status.branch,
-        detached: status.detached,
-        changes: status.counts.uncommitted,
-        ahead: status.ahead,
-        behind: status.behind,
-        isWorktree,
-        worktrees,
-      },
-    };
+    const state = await caseGitState(folder.casePath);
+    return { success: true, data: state ? state.summary : { repo: false } };
   });
 
   app.post('/api/cases/:name/worktrees', async (req, reply): Promise<ApiResponse<{ worktree: CreatedWorktree }>> => {
