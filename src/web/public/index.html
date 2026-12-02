@@ -872,7 +872,7 @@
             </div>
             <!-- The case's git state (Claude and ChatGPT skins only; hidden when the folder is no
                  repository): branch, files not committed, worktrees. Read only (refreshCaseGitChip). -->
-            <span class="case-git-chip" id="caseGitChip" role="status" hidden></span>
+            <button type="button" class="case-git-chip" id="caseGitChip" onclick="app.openCaseGitWindow()" aria-haspopup="dialog" hidden></button>
             <select id="quickStartCase" class="toolbar-select case-native-select" title="Select case" aria-hidden="true" tabindex="-1">
             </select>
             <!-- "New or link a case…" and "Case settings…" are the last two rows of
@@ -1055,6 +1055,18 @@
     </div>
 
     <!-- Web Tab (dashboard URL) editor -->
+    <!-- The case git chip's window (openCaseGitWindow, session-ui.js): read only. -->
+    <div class="modal" id="caseGitModal" role="dialog" aria-modal="true" aria-labelledby="caseGitModalTitle">
+      <div class="modal-backdrop" onclick="app.closeCaseGitWindow()"></div>
+      <div class="modal-content case-git-modal">
+        <div class="modal-header">
+          <h3 id="caseGitModalTitle">Repository</h3>
+          <button class="modal-close" onclick="app.closeCaseGitWindow()" aria-label="Close repository window">&times;</button>
+        </div>
+        <div class="modal-body" id="caseGitModalBody"></div>
+      </div>
+    </div>
+
     <div class="modal" id="webviewModal">
       <div class="modal-backdrop" onclick="app.closeWebviewModal()"></div>
       <div class="modal-content">

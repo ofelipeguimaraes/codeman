@@ -25899,3 +25899,103 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
     display: none;
   }
 }
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]) {
+  font-family: inherit;
+  cursor: pointer;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]):hover {
+  background: var(--control-bg-hover);
+  border-color: var(--border-light);
+}
+/* The git chip's window (openCaseGitWindow). */
+.case-git-modal {
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(78vh, 760px);
+  display: flex;
+  flex-direction: column;
+}
+.case-git-modal .modal-body {
+  overflow-y: auto;
+  font-size: 0.82rem;
+}
+.case-git-loading,
+.case-git-empty {
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+.case-git-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0 0 14px;
+}
+.case-git-facts dt {
+  color: var(--text-muted);
+}
+.case-git-facts dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.case-git-section {
+  margin-top: 14px;
+}
+.case-git-section h4 {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.case-git-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.case-git-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+}
+.case-git-list li:first-child {
+  border-top: 0;
+}
+.case-git-list li.current .case-git-row-main {
+  font-weight: 600;
+  color: var(--accent);
+}
+.case-git-list li.current .case-git-row-main::before {
+  content: '● ';
+}
+.case-git-row-main {
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.case-git-row-side {
+  flex: none;
+  max-width: 55%;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.case-git-list li.stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.case-git-list li.stack .case-git-row-side {
+  max-width: none;
+  text-align: left;
+}
+.case-git-commit .case-git-row-side {
+  font-family: 'SF Mono', Monaco, monospace;
+}

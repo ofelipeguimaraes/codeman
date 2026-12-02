@@ -319,6 +319,102 @@ Object.assign(CodemanApp.prototype, {
     this.refreshCaseGitChip();
   },
 
+  /**
+   * The git chip's window: the case's repository read only (GET /api/cases/:name/git-info):
+   * status, branches, worktrees, remotes and recent commits. Everything git supplies goes in
+   * through textContent.
+   */
+  async openCaseGitWindow() {
+    const modal = document.getElementById('caseGitModal');
+    const body = document.getElementById('caseGitModalBody');
+    const name = document.getElementById('quickStartCase')?.value || '';
+    if (!modal || !body || !name) return;
+    const el = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    };
+    const when = (secs) => {
+      if (!secs) return '';
+      const mins = Math.max(0, Math.round((Date.now() / 1000 - secs) / 60));
+      if (mins < 60) return `${mins} min ago`;
+      if (mins < 60 * 24) return `${Math.round(mins / 60)} h ago`;
+      return `${Math.round(mins / 1440)} d ago`;
+    };
+    body.replaceChildren(el('div', 'case-git-loading', 'Reading the repository…'));
+    document.getElementById('caseGitModalTitle').textContent = name;
+    modal.classList.add('active');
+    if (!this._caseGitEsc) {
+      this._caseGitEsc = (e) => {
+        if (e.key === 'Escape') this.closeCaseGitWindow();
+      };
+    }
+    document.addEventListener('keydown', this._caseGitEsc);
+    let data;
+    try {
+      const res = await fetch(`/api/cases/${encodeURIComponent(name)}/git-info`);
+      data = (await res.json())?.data;
+    } catch {
+      data = null;
+    }
+    if (!modal.classList.contains('active')) return;
+    if (!data?.repo) {
+      body.replaceChildren(el('div', 'case-git-loading', 'This case folder is not a git repository.'));
+      return;
+    }
+    const section = (title, rows, emptyText) => {
+      const box = el('section', 'case-git-section');
+      box.append(el('h4', '', title));
+      if (!rows.length) box.append(el('div', 'case-git-empty', emptyText));
+      else {
+        const list = el('ul', 'case-git-list');
+        list.append(...rows);
+        box.append(list);
+      }
+      return box;
+    };
+    const row = (main, side, current, stack = false) => {
+      const li = el('li', [current ? 'current' : '', stack ? 'stack' : ''].filter(Boolean).join(' '));
+      li.append(el('span', 'case-git-row-main', main), el('span', 'case-git-row-side', side));
+      return li;
+    };
+    const facts = el('dl', 'case-git-facts');
+    const fact = (k, v) => facts.append(el('dt', '', k), el('dd', '', v));
+    fact('Folder', data.repoRoot || '');
+    fact('Branch', data.detached ? 'detached HEAD' : data.branch || '');
+    fact('Upstream', data.upstream || 'none');
+    if (data.upstream) fact('Ahead / behind', `${data.ahead || 0} / ${data.behind || 0} (as of the last fetch)`);
+    fact('Not committed', data.changes ? `${data.changes} file${data.changes === 1 ? '' : 's'}` : 'nothing, clean');
+    if (data.stashes) fact('Stashes', data.stashes);
+    if (data.isWorktree) fact('This folder', 'a linked worktree');
+    const branches = (data.branches || []).map((b) =>
+      row(b.name, [b.upstream ? `→ ${b.upstream}` : '', when(b.time)].filter(Boolean).join(' · '), b.current)
+    );
+    if (data.branchesTruncated) branches.push(row('…', 'more branches not listed', false));
+    const worktrees = (data.worktreeList || []).map((w) =>
+      row(w.path, `${w.detached ? 'detached' : w.branch || ''}${w.main ? ' · main' : ''}`, w.current, true)
+    );
+    const remotes = (data.remotes || []).map((r) => row(r.name, r.url, false, true));
+    const commits = (data.commits || []).map((c) => {
+      const li = row(c.subject, `${c.hash} · ${c.author} · ${when(c.time)}`, false, true);
+      li.classList.add('case-git-commit');
+      return li;
+    });
+    body.replaceChildren(
+      facts,
+      section(`Branches (${data.branches?.length || 0})`, branches, 'No branches.'),
+      section(`Worktrees (${data.worktreeList?.length || 0})`, worktrees, 'Only the main checkout.'),
+      section('Remotes', remotes, 'No remote.'),
+      section('Recent commits', commits, 'No commits yet.')
+    );
+  },
+
+  closeCaseGitWindow() {
+    document.getElementById('caseGitModal')?.classList.remove('active');
+    if (this._caseGitEsc) document.removeEventListener('keydown', this._caseGitEsc);
+  },
+
   /** True under the Claude and ChatGPT skins, the only ones with the wide case box and the git chip. */
   _productSkin() {
     return /^(chatgpt|claude)-like/.test(document.documentElement?.getAttribute?.('data-skin') || '');
@@ -413,7 +509,7 @@ Object.assign(CodemanApp.prototype, {
       );
     }
     chip.replaceChildren(...parts);
-    chip.title = `Git: ${branch}${changes ? `, ${changes} not committed` : ', clean'}`;
+    chip.title = `Git: ${branch}${changes ? `, ${changes} not committed` : ', clean'}. Click for details.`;
     chip.hidden = false;
   },
 
