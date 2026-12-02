@@ -725,11 +725,15 @@ Object.assign(CodemanApp.prototype, {
       return;
     }
     const [main, ...rest] = option.label.split(/\s{2,}/);
-    let label = main.replace(/\s*\((?:current|recommended)\)\s*/gi, ' ').replace(/[✔✓]/g, '').trim();
+    let label = main
+      .replace(/\s*\((?:current|recommended)\)\s*/gi, ' ')
+      .replace(/[✔✓]/g, '')
+      .trim();
     if (/^default$/i.test(label) && rest.length) label = rest[0].split(' · ')[0].trim();
     if (!label || label.length > 40) return;
     const session = this.sessions?.get(sessionId);
-    const before = window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model || '';
+    const before =
+      window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model || '';
     this._rpModelPick = { sessionId, label, before, at: Date.now() };
     this._renderReadingPaneModel(session, []);
   },
