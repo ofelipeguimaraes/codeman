@@ -25909,8 +25909,9 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
 }
 /* The git chip's window (openCaseGitWindow). */
 .case-git-modal {
-  width: min(640px, calc(100vw - 32px));
-  max-height: min(78vh, 760px);
+  width: min(1080px, calc(100vw - 48px));
+  max-width: none;
+  max-height: min(84vh, 860px);
   display: flex;
   flex-direction: column;
 }
@@ -25939,6 +25940,22 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
 }
 .case-git-section {
   margin-top: 14px;
+}
+.case-git-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 24px;
+}
+.case-git-col {
+  min-width: 0;
+}
+@media (min-width: 860px) {
+  .case-git-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .case-git-facts {
+    grid-template-columns: max-content 1fr max-content 1fr;
+  }
 }
 .case-git-section h4 {
   margin: 0 0 6px;

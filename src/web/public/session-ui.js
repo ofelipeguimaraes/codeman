@@ -401,13 +401,17 @@ Object.assign(CodemanApp.prototype, {
       li.classList.add('case-git-commit');
       return li;
     });
-    body.replaceChildren(
-      facts,
+    // Two columns on a wide window: branches and worktrees, then remotes and commits.
+    const left = el('div', 'case-git-col');
+    left.append(
       section(`Branches (${data.branches?.length || 0})`, branches, 'No branches.'),
-      section(`Worktrees (${data.worktreeList?.length || 0})`, worktrees, 'Only the main checkout.'),
-      section('Remotes', remotes, 'No remote.'),
-      section('Recent commits', commits, 'No commits yet.')
+      section(`Worktrees (${data.worktreeList?.length || 0})`, worktrees, 'Only the main checkout.')
     );
+    const right = el('div', 'case-git-col');
+    right.append(section('Remotes', remotes, 'No remote.'), section('Recent commits', commits, 'No commits yet.'));
+    const grid = el('div', 'case-git-grid');
+    grid.append(left, right);
+    body.replaceChildren(facts, grid);
   },
 
   closeCaseGitWindow() {
