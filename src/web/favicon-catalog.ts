@@ -4,8 +4,10 @@
  * can be drawn in.
  *
  * Every drawing here is ORIGINAL artwork (no brand logos): the repository is
- * public, so nothing proprietary ships. The "Buddy" family is a friendly blob
- * with two capsule eyes looking up and to the right, in many body shapes.
+ * public, so nothing proprietary ships. The "Buddy" family is a friendly head
+ * PEEKING into the tile from its bottom corner (drawn larger than the tile and
+ * cropped by it), with two capsule eyes looking up and to the right, in many
+ * shapes: sphere, cube, egg, drop, kitty, bunny, antenna, fruit and bubble.
  *
  * An icon is a TEMPLATE string on a 64x64 viewBox with three colour slots,
  * `{bg}` (the tile behind it), `{fg}` (the body) and `{ink}` (eyes and other
@@ -98,100 +100,157 @@ function flat(inner: string): string {
   return `${OPEN}${TILE}${inner}</svg>`;
 }
 
+// ── Peeking buddies ─────────────────────────────────────────────────────────
+// A buddy is drawn much larger than the tile and sits low and to the right, so the
+// tile's edge crops it: only the top of its head shows, as if it were peeking in
+// from the bottom corner, with its two capsule eyes looking up and to the right.
+const PEEK_CLIP = '<clipPath id="t"><rect width="64" height="64" rx="14"/></clipPath>';
+// Light from the top left, falling off toward the cropped rim; user-space so the
+// glow sits on the visible part of the head whatever the shape's size.
+const PEEK_SHADE =
+  '<radialGradient id="p" gradientUnits="userSpaceOnUse" cx="30" cy="26" r="46">' +
+  '<stop offset="0" stop-color="#fff" stop-opacity=".42"/>' +
+  '<stop offset=".5" stop-color="#fff" stop-opacity="0"/>' +
+  '<stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient>';
+
+/** Two tall capsule eyes at (x1, y1) and (x2, y2), tilted to look up and right. */
+function peekEyes(x1: number, y1: number, x2: number, y2: number, len = 16, w = 6.6): string {
+  const one = (x: number, y: number) =>
+    `<rect x="${x - w / 2}" y="${y - len / 2}" width="${w}" height="${len}" rx="${w / 2}" transform="rotate(-20 ${x} ${y})"/>`;
+  return `<g fill="{ink}">${one(x1, y1)}${one(x2, y2)}</g>`;
+}
+
+/**
+ * A peeking buddy: `shape` (carrying id="b", no fill) is the head in tile
+ * coordinates, `decor` is drawn over it (leaves, ears' insides), `eyesSvg` last.
+ * Everything is clipped to the rounded tile.
+ */
+function peek(shape: string, eyesSvg: string, decor = ''): string {
+  return (
+    `${OPEN}<defs>${PEEK_CLIP}${PEEK_SHADE}${shape}</defs>${TILE}` +
+    '<g clip-path="url(#t)"><use href="#b" fill="{fg}"/><use href="#b" fill="url(#p)"/>' +
+    `${decor}${eyesSvg}</g></svg>`
+  );
+}
+
+const EYES = peekEyes(26, 41, 43, 30);
+
 export const FAVICON_ICONS: readonly FaviconIcon[] = [
-  // ── Buddies ──────────────────────────────────────────────────────────────
+  // ── Buddies (peeking) ────────────────────────────────────────────────────
   {
     id: 'buddy-sphere',
     label: 'Buddy',
     group: 'buddy',
-    svg: body('<circle id="b" cx="32" cy="34" r="24"/>', eyes(37, 28)),
+    svg: peek('<circle id="b" cx="58" cy="64" r="54"/>', EYES),
   },
   {
     id: 'buddy-cube',
     label: 'Cube buddy',
     group: 'buddy',
-    svg: body('<rect id="b" x="10" y="11" width="44" height="44" rx="14"/>', eyes(36, 30)),
-  },
-  {
-    id: 'buddy-ghost',
-    label: 'Ghost',
-    group: 'buddy',
-    svg: body('<path id="b" d="M14 54V30a18 18 0 0 1 36 0v24l-6-5-6 5-6-5-6 5-6-5z"/>', eyes(35, 28)),
+    svg: peek('<rect id="b" x="18" y="21" width="90" height="90" rx="26" transform="rotate(-12 63 66)"/>', EYES),
   },
   {
     id: 'buddy-egg',
     label: 'Egg',
     group: 'buddy',
-    svg: body('<ellipse id="b" cx="32" cy="35" rx="20" ry="24"/>', eyes(35, 28)),
+    svg: peek(
+      '<ellipse id="b" cx="48" cy="66" rx="36" ry="56" transform="rotate(-28 48 66)"/>',
+      peekEyes(24, 40, 40, 29)
+    ),
   },
   {
     id: 'buddy-drop',
     label: 'Drop',
     group: 'buddy',
-    svg: body('<path id="b" d="M32 7C32 7 52 29 52 41a20 20 0 0 1-40 0C12 29 32 7 32 7z"/>', eyes(34, 39)),
+    svg: peek(
+      '<path id="b" d="M10 6C26 10 44 22 54 34 74 58 64 92 40 92 16 92 2 70 6 48 8 32 8 18 10 6z"/>',
+      peekEyes(24, 46, 39, 40)
+    ),
   },
   {
     id: 'buddy-cat',
     label: 'Kitty',
     group: 'buddy',
-    svg: body(
-      '<g id="b"><circle cx="32" cy="37" r="21"/><path d="M14 30 15 10 30 20zM50 30 49 10 34 20z"/></g>',
-      eyes(35, 34)
+    svg: peek(
+      '<g id="b"><circle cx="54" cy="66" r="48"/><path d="M8 40 6 8 34 22zM40 18 58 -4 66 26z"/></g>',
+      peekEyes(27, 46, 44, 37),
+      '<path d="M11 34 10 14 26 23zM45 18 56 4 60 22z" fill="{ink}" opacity=".18"/>'
     ),
   },
   {
-    id: 'buddy-bubble',
-    label: 'Chat bubble',
+    id: 'buddy-bunny',
+    label: 'Bunny',
     group: 'buddy',
-    svg: body(
-      '<path id="b" d="M16 11h32a10 10 0 0 1 10 10v18a10 10 0 0 1-10 10H29l-11 8v-8h-2A10 10 0 0 1 6 39V21a10 10 0 0 1 10-10z"/>',
-      eyes(35, 29, 0.9)
+    svg: peek(
+      '<g id="b"><circle cx="54" cy="68" r="46"/>' +
+        '<rect x="14" y="-6" width="15" height="44" rx="7.5" transform="rotate(-22 21 16)"/>' +
+        '<rect x="38" y="-12" width="15" height="40" rx="7.5" transform="rotate(10 45 8)"/></g>',
+      peekEyes(28, 47, 45, 39),
+      '<g fill="{ink}" opacity=".16"><rect x="18" y="0" width="7" height="32" rx="3.5" transform="rotate(-22 21 16)"/>' +
+        '<rect x="42" y="-6" width="7" height="28" rx="3.5" transform="rotate(10 45 8)"/></g>'
+    ),
+  },
+  {
+    id: 'buddy-antenna',
+    label: 'Antenna',
+    group: 'buddy',
+    svg: peek(
+      '<circle id="b" cx="58" cy="68" r="50"/>',
+      peekEyes(28, 46, 45, 36),
+      '<path d="M34 22 28 8" stroke="{fg}" stroke-width="3" stroke-linecap="round"/><circle cx="27" cy="7" r="5" fill="{fg}"/>'
     ),
   },
   {
     id: 'buddy-apple',
     label: 'Apple',
     group: 'buddy',
-    svg: body(
-      '<path id="b" d="M32 22c-6-5-20-4-21 11-1 13 8 24 15 24 2 0 4-1 6-1s4 1 6 1c7 0 16-11 15-24-1-15-15-16-21-11z"/>',
-      `<path d="M32 22c0-5 1-8 4-11" stroke="${STEM}" stroke-width="3" fill="none" stroke-linecap="round"/>` +
-        `<path d="M36 14c3-5 9-6 13-5-1 4-6 8-13 5z" fill="${LEAF}"/>` +
-        eyes(37, 35)
+    svg: peek(
+      '<path id="b" d="M40 24c-12-10-38-8-40 20-2 26 14 50 30 50 4 0 8-2 12-2s8 2 12 2c16 0 32-24 30-50-2-28-30-30-44-20z"/>',
+      peekEyes(22, 46, 38, 38),
+      `<path d="M40 24c0-8 2-13 6-17" stroke="${STEM}" stroke-width="4" fill="none" stroke-linecap="round"/>` +
+        `<path d="M46 12c5-8 13-9 18-7-2 6-9 11-18 7z" fill="${LEAF}"/>`
     ),
   },
   {
     id: 'buddy-orange',
     label: 'Orange',
     group: 'buddy',
-    svg: body(
-      '<circle id="b" cx="32" cy="36" r="21"/>',
-      `<path d="M32 16c0-3 0-4 1-6" stroke="${STEM}" stroke-width="2.5" fill="none" stroke-linecap="round"/>` +
-        `<path d="M33 14c3-5 8-6 12-5-1 4-6 7-12 5z" fill="${LEAF}"/>` +
-        eyes(36, 32)
+    svg: peek(
+      '<circle id="b" cx="54" cy="66" r="48"/>',
+      peekEyes(26, 46, 42, 37),
+      `<path d="M38 22c0-5 0-8 2-11" stroke="${STEM}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
+        `<path d="M40 14c5-8 13-9 19-7-2 6-9 10-19 7z" fill="${LEAF}"/>` +
+        '<g fill="{ink}" opacity=".14"><circle cx="20" cy="56" r="1.4"/><circle cx="30" cy="30" r="1.4"/><circle cx="52" cy="26" r="1.4"/><circle cx="36" cy="56" r="1.4"/></g>'
     ),
   },
   {
     id: 'buddy-strawberry',
     label: 'Strawberry',
     group: 'buddy',
-    svg: body(
-      '<path id="b" d="M32 58c-10-6-21-18-21-30 0-6 5-9 10-9 4 0 8 2 11 2s7-2 11-2c5 0 10 3 10 9 0 12-11 24-21 30z"/>',
-      '<g fill="{ink}" opacity=".3"><ellipse cx="20" cy="31" rx="1.2" ry="1.8"/><ellipse cx="25" cy="44" rx="1.2" ry="1.8"/>' +
-        '<ellipse cx="32" cy="52" rx="1.2" ry="1.8"/><ellipse cx="40" cy="45" rx="1.2" ry="1.8"/><ellipse cx="46" cy="31" rx="1.2" ry="1.8"/></g>' +
-        `<path d="M21 19l5 3 3-6 3 6 3-6 3 6 5-3-2 6H23z" fill="${LEAF}"/>` +
-        eyes(34, 34)
+    svg: peek(
+      '<path id="b" d="M2 36C2 24 12 18 22 18c8 0 14 4 22 4s14-4 22-4c10 0 20 6 20 18 0 24-22 48-42 60C24 84 2 60 2 36z"/>',
+      peekEyes(24, 42, 40, 36),
+      '<g fill="{ink}" opacity=".28"><ellipse cx="12" cy="42" rx="1.4" ry="2.2"/><ellipse cx="20" cy="58" rx="1.4" ry="2.2"/>' +
+        '<ellipse cx="34" cy="56" rx="1.4" ry="2.2"/><ellipse cx="54" cy="30" rx="1.4" ry="2.2"/><ellipse cx="52" cy="50" rx="1.4" ry="2.2"/></g>' +
+        `<path d="M14 16l7 6 5-10 6 10 6-10 6 10 7-6-2 9H16z" fill="${LEAF}"/>`
     ),
   },
   {
     id: 'buddy-pear',
     label: 'Pear',
     group: 'buddy',
-    svg: body(
-      '<path id="b" d="M32 12c-5 0-7 4-7 9 0 5-12 9-12 22 0 9 8 15 19 15s19-6 19-15c0-13-12-17-12-22 0-5-2-9-7-9z"/>',
-      `<path d="M32 12c0-3 1-5 3-7" stroke="${STEM}" stroke-width="2.5" fill="none" stroke-linecap="round"/>` +
-        `<path d="M35 9c3-3 7-3 10-2-2 3-5 5-10 2z" fill="${LEAF}"/>` +
-        eyes(35, 39)
+    svg: peek(
+      '<path id="b" d="M38 16c-8 0-11 6-11 14 0 8-20 14-20 36 0 16 14 26 33 26s33-10 33-26c0-22-20-28-20-36 0-8-3-14-11-14z"/>',
+      peekEyes(26, 46, 41, 40),
+      `<path d="M38 16c0-4 1-7 4-10" stroke="${STEM}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
+        `<path d="M42 10c4-5 10-5 14-3-3 5-8 7-14 3z" fill="${LEAF}"/>`
     ),
+  },
+  {
+    id: 'buddy-bubble',
+    label: 'Chat bubble',
+    group: 'buddy',
+    svg: peek('<rect id="b" x="14" y="22" width="96" height="80" rx="30"/>', peekEyes(26, 40, 42, 33)),
   },
   // ── Robots ───────────────────────────────────────────────────────────────
   {
