@@ -1167,6 +1167,7 @@ class CodemanApp {
       this.tabAlerts.set(sessionId, 'idle');
     }
     this.renderSessionTabs();
+    this.onReadingPaneHooks?.(sessionId);
   }
 
   // ═══════════════════════════════════════════════════════════════

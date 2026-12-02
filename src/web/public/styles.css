@@ -24282,9 +24282,9 @@ body.keyboard-visible .terminal-container .xterm-screen {
   }
 }
 
-/* ===== Reading pane (reading-pane.js) =====
+/* ===== Conversation view (reading-pane.js) =====
    The active session's conversation drawn like the ChatGPT / Claude web apps,
-   docked beside the terminal under the product-inspired skins only. Everything
+   laid over the live terminal under the product-inspired skins only. Everything
    is scoped to .reading-pane, so the Response Viewer modal keeps its cards. */
 .btn-reading-pane.btn-reading-pane--hidden {
   display: none;
@@ -24304,14 +24304,14 @@ body.keyboard-visible .terminal-container .xterm-screen {
   --rp-text-font: var(--ui-font);
   --rp-text-size: 16px;
   --rp-text-lh: 1.75;
-  flex: 0 0 48%;
-  min-width: 340px;
-  max-width: calc(100% - 420px);
-  position: relative;
+  position: absolute;
+  inset: 0;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   background: var(--bg-card);
-  border-inline-start: 1px solid var(--border);
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.35);
+  transition: bottom 0.22s ease;
   overflow: hidden;
   font-family: var(--ui-font);
   color: var(--text);
@@ -24344,22 +24344,6 @@ html[data-skin='claude-like-dark'] .reading-pane {
   --rp-composer: #262626;
   --rp-code-bg: #141414;
   --rp-inline-code: #303030;
-}
-.reading-pane-resize {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: -3px;
-  width: 7px;
-  cursor: col-resize;
-  z-index: 2;
-  touch-action: none;
-}
-.reading-pane-resize:hover,
-.reading-pane--resizing .reading-pane-resize {
-  background: rgba(var(--accent-rgb), 0.25);
-}
-.reading-pane--resizing {
-  user-select: none;
 }
 .reading-pane-head {
   display: flex;
@@ -24600,10 +24584,123 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   opacity: 0.3;
   cursor: default;
 }
-.reading-pane-hint {
+
+/* Peek: the view slides up and the live terminal's bottom rows (the CLI's composer,
+   a dialog, the working line) show underneath, typeable. */
+.reading-pane.reading-pane--peek {
+  bottom: min(46%, 22rem);
+  border-bottom: 1px solid var(--border);
+}
+.reading-pane-btn--label {
+  width: auto;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.reading-pane-return {
+  position: absolute;
+  inset-inline-end: 14px;
+  bottom: 14px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-light);
+  background: var(--bg-card);
+  color: var(--text);
+  font: 500 13px var(--ui-font);
+  box-shadow: var(--elevated-shadow);
+  cursor: pointer;
+}
+.reading-pane-return[hidden] {
+  display: none;
+}
+.rp-activity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   max-width: var(--rp-column);
-  margin: 6px auto 0;
-  text-align: center;
-  font-size: 12px;
+  width: 100%;
+  margin: 0 auto 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-dim);
+  font: 13px/1.35 var(--font-mono);
+  text-align: start;
+  cursor: pointer;
+}
+.rp-activity:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.rp-activity-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-activity-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.rp-activity[data-state='working'] .rp-activity-dot {
+  background: var(--accent-soft, var(--green));
+  animation: rp-pulse 1.2s ease-in-out infinite;
+}
+.rp-activity[data-state='working'] {
+  color: var(--text);
+}
+.rp-activity[data-state='waiting'] {
+  border-color: var(--yellow);
+  color: var(--text);
+}
+.rp-activity[data-state='waiting'] .rp-activity-dot {
+  background: var(--yellow);
+}
+.rp-activity-chevron {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+.rp-activity[aria-expanded='true'] .rp-activity-chevron {
+  transform: rotate(180deg);
+}
+@keyframes rp-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rp-activity[data-state='working'] .rp-activity-dot {
+    animation: none;
+  }
+  .reading-pane {
+    transition: none;
+  }
+}
+.rp-footer {
+  max-width: var(--rp-column);
+  margin: 8px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: 12px/1.45 var(--font-mono);
   color: var(--text-muted);
+}
+.rp-footer-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rp-footer-line--danger {
+  color: var(--red);
+}
+.rp-footer-line--mode {
+  color: var(--accent-soft, var(--green));
 }

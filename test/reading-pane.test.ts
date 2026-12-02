@@ -25,11 +25,14 @@ function loadMixin(skin: string) {
   const context = vm.createContext({
     CodemanApp: { prototype: proto },
     document: { documentElement: { dataset: { skin } } },
-    window: { innerWidth: 1440 },
     localStorage: { getItem: () => null },
   });
   vm.runInContext(source, context, { filename: 'reading-pane.js' });
-  return proto as { _readingPaneSkin: () => string; _readingPaneEligible: (this: unknown) => boolean };
+  return proto as {
+    _readingPaneSkin: () => string;
+    _readingPaneEligible: (this: unknown) => boolean;
+    _readTerminalChrome: (lines: string[]) => { working: string; footer: string[] };
+  };
 }
 
 describe('reading pane', () => {
@@ -54,8 +57,41 @@ describe('reading pane', () => {
     expect(mixin._readingPaneEligible.call(self('shell'))).toBe(false);
   });
 
-  it('is in the page, hidden until a skin asks for it, loaded after app.js', () => {
+  it('reads the working line and the status lines off the terminal screen', () => {
+    const rule = '─'.repeat(60);
+    const { _readTerminalChrome: read } = loadMixin('claude-like-dark');
+    const screen = [
+      '⏺ Reading files',
+      '',
+      '✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)',
+      '',
+      rule,
+      '❯ ',
+      rule,
+      '  ⏵⏵ bypass permissions on (shift+tab to cycle)        4% until auto-compact',
+      '  Opus 5.5 · in 12k · out 3k',
+      '',
+    ];
+    expect(read(screen)).toEqual({
+      working: '✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)',
+      footer: [
+        '⏵⏵ bypass permissions on (shift+tab to cycle)        4% until auto-compact',
+        'Opus 5.5 · in 12k · out 3k',
+      ],
+    });
+    // Idle: no working line, the footer is still read.
+    expect(read(['done.', '', rule, '❯ ', rule, '  ? for shortcuts']).working).toBe('');
+    // No composer band (a dialog): the last two lines stand in for the footer.
+    expect(read(['Do you want to proceed?', '❯ 1. Yes', '  2. No', '']).footer).toEqual(['❯ 1. Yes', '2. No']);
+    expect(read([])).toEqual({ working: '', footer: [] });
+  });
+
+  it('lies over the live terminal, hidden until a skin asks for it, loaded after app.js', () => {
     expect(html).toMatch(/<aside class="reading-pane" id="readingPane"[^>]*hidden>/);
+    const wrap = html.indexOf('<div class="terminal-wrap">');
+    expect(html.indexOf('id="terminalContainer"')).toBeGreaterThan(wrap);
+    expect(html.indexOf('id="readingPane"')).toBeGreaterThan(html.indexOf('id="terminalContainer"'));
+    expect(html.indexOf('id="readingPane"')).toBeLessThan(html.indexOf('<!-- Tile grid'));
     expect(html).toContain('class="btn-icon-header btn-reading-pane btn-reading-pane--hidden"');
     expect(html.indexOf('src="reading-pane.js"')).toBeGreaterThan(html.indexOf('src="app.js"'));
     expect(read('mobile.css')).toContain('.btn-icon-header.btn-reading-pane,');
@@ -78,5 +114,11 @@ describe('reading pane', () => {
 
   it('sends a prompt as one mux paste plus Enter', () => {
     expect(source).toContain('JSON.stringify({ input: `${text}\\r`, useMux: true })');
+  });
+});
+
+describe('reading pane: other skins', () => {
+  it('a dialog opens the mini terminal through the hook state machine', () => {
+    expect(app).toContain('this.onReadingPaneHooks?.(sessionId)');
   });
 });
