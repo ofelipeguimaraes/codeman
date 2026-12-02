@@ -3006,8 +3006,14 @@ export function registerSessionRoutes(
   function parseClaudeResponseTranscript(
     content: string,
     full: boolean
-  ): { text: string; timestamp: string; messages?: ClaudeResponseMessage[] } {
+  ): { text: string; timestamp: string; messages?: ClaudeResponseMessage[]; pending?: string[] } {
     let lastText = '';
+    // Claude Code's own prompt queue (`queue-operation` rows): a prompt typed while
+    // the agent works is `enqueue`d, then `dequeue`d (FIFO) when the CLI takes it or
+    // `remove`d by content. What is still in it at the end is waiting to be sent,
+    // and is reported as `pending` so a view can show it the way the terminal does.
+    // Task notifications ride the same queue and are dropped from the answer.
+    const queue: string[] = [];
     let lastTimestamp = '';
     const messages: ClaudeResponseMessage[] = [];
     // #169's replay guards, kept: they now SKIP a duplicated row instead of
@@ -3039,6 +3045,19 @@ export function registerSessionRoutes(
       // Sidechains belong to agents/forks, not the main conversation. Meta user
       // rows include repeated image dimensions and other UI-generated context.
       if (entry.isSidechain) continue;
+
+      if ((entry as { type?: string }).type === 'queue-operation') {
+        if (!full) continue;
+        const op = entry as { operation?: string; content?: unknown };
+        const queuedText = typeof op.content === 'string' ? op.content : '';
+        if (op.operation === 'enqueue') queue.push(queuedText);
+        else if (op.operation === 'dequeue') queue.shift();
+        else if (op.operation === 'remove') {
+          const at = queue.indexOf(queuedText);
+          if (at >= 0) queue.splice(at, 1);
+        }
+        continue;
+      }
 
       // A prompt typed while Claude is working is absorbed mid-turn and lives
       // ONLY in an attachment row, so it was lost outright. `origin.kind` and
@@ -3088,7 +3107,12 @@ export function registerSessionRoutes(
       currentUserFragments.clear();
     }
 
-    return full ? { text: lastText, timestamp: lastTimestamp, messages } : { text: lastText, timestamp: lastTimestamp };
+    if (!full) return { text: lastText, timestamp: lastTimestamp };
+    const pending = queue.map((q) => q.trim()).filter((q) => q && !q.startsWith('<'));
+    // Absent when nothing waits, so the answer is byte-identical for every caller then.
+    return pending.length
+      ? { text: lastText, timestamp: lastTimestamp, messages, pending }
+      : { text: lastText, timestamp: lastTimestamp, messages };
   }
 
   /**

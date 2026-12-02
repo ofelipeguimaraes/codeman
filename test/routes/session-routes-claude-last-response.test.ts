@@ -275,6 +275,37 @@ describe('GET /api/sessions/:id/last-response (claude)', () => {
     expect(messages[0].queued).toBeUndefined();
   });
 
+  it("reports the prompts still waiting in Claude Code's queue as pending", async () => {
+    const sessionId = harness.ctx._session.id;
+    const session = harness.ctx._session as typeof harness.ctx._session & {
+      claudeSessionId: string;
+      adoptClaudeSessionId: ReturnType<typeof vi.fn>;
+    };
+    session.claudeSessionId = sessionId;
+    session.adoptClaudeSessionId = vi.fn();
+    const op = (operation: string, content?: string) => ({
+      type: 'queue-operation',
+      operation,
+      timestamp: '2026-07-21T00:00:02Z',
+      ...(content === undefined ? {} : { content }),
+    });
+    writeTranscript(sessionId, [
+      userEntry('start the job'),
+      op('enqueue', 'first follow-up'),
+      op('enqueue', '<task-notification>\n<summary>done</summary>\n</task-notification>'),
+      op('enqueue', 'second follow-up'),
+      op('enqueue', 'changed my mind'),
+      op('dequeue'),
+      op('remove', 'changed my mind'),
+      assistantEntry('Working on it.', '2026-07-21T00:00:03Z'),
+    ]);
+    const { body } = await getLastResponse(sessionId, true);
+    // `first follow-up` was taken (FIFO), the notification is not a prompt, the last was removed.
+    expect(body.data.pending).toEqual(['second follow-up']);
+    // The brief answer is unchanged.
+    expect((await getLastResponse(sessionId)).body.data.pending).toBeUndefined();
+  });
+
   /**
    * Mostly forward insurance. A queued prompt re-emitted as a `user` row AFTER
    * its attachment row — the shape that would double-render — is not observed on
@@ -727,7 +758,7 @@ describe('GET /api/sessions/:id/last-response (relocated Claude config folder, #
     expect(pane.adoptClaudeSessionId).toHaveBeenCalledWith('after-clear');
   });
 
-  it("keeps a Docker session off its override, which names a folder inside the container", async () => {
+  it('keeps a Docker session off its override, which names a folder inside the container', async () => {
     const home = join(testHome, '.claude');
     writeTranscript(home, 'conversation-a', 'what the host folder holds');
     writeTranscript(relocated, 'conversation-a', 'a host folder that only shares the path');
