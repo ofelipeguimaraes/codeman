@@ -24980,6 +24980,43 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.rp-choice-text {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.rp-choice-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: 15px/1.4 var(--ui-font);
+}
+.rp-choice-input:focus {
+  outline: none;
+  border-color: rgba(var(--accent-rgb, 120, 120, 120), 0.6);
+}
+.rp-choice-send,
+.rp-choice-cancel {
+  flex: none;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font: 600 14px var(--ui-font);
+  cursor: pointer;
+}
+.rp-choice-send {
+  border: 0;
+  background: var(--rp-send-bg, var(--accent));
+  color: var(--rp-send-ink, var(--accent-ink));
+}
+.rp-choice-cancel {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-dim);
+}
 .rp-choices--sending .rp-choice {
   opacity: 0.55;
   pointer-events: none;

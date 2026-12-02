@@ -1,6 +1,7 @@
 /**
  * The conversation view's answer buttons (src/web/public/reading-pane-choices.js):
- * the dialog read off the terminal screen, and the prose it must never mistake for one.
+ * the dialog read off the terminal screen (Claude's and Codex's, measured shapes),
+ * and the prose it must never mistake for one.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,55 +16,138 @@ const ctx: Record<string, unknown> = {
 (ctx.CodemanApp as { prototype: object }).prototype = {};
 vm.runInNewContext(source, ctx);
 const proto = (ctx.CodemanApp as { prototype: Record<string, (...a: unknown[]) => unknown> }).prototype;
-const readDialog = (lines: string[], composer = false) => proto._readingPaneDialog.call({}, lines, composer);
+type Dialog = {
+  question: string;
+  cursor: number;
+  codexPending?: boolean;
+  options: Array<{ n: number; label: string; freeText: boolean }>;
+};
+const readDialog = (lines: string[], composer = false) => proto._readingPaneDialog.call({}, lines, composer) as Dialog;
+const rule = '─'.repeat(60);
 
 describe('reading the dialog off the screen', () => {
-  it('reads an AskUserQuestion dialog: the question and its options with descriptions between', () => {
+  it('reads Claude AskUserQuestion: question, options, cursor and the free-text row', () => {
     const screen = [
       '⏺ Let me ask first.',
-      '',
-      '────────────────────────────────────────',
+      rule,
       ' ☐ Color',
       '',
       'Which colour should the button be?',
       '',
-      '❯ 1. Red',
+      '  1. Red',
       '     Warm and loud',
-      '  2. Blue',
+      '❯ 2. Blue',
       '     Calm',
       '  3. Type something.',
-      '────────────────────────────────────────',
+      rule,
       '  4. Chat about this',
       '',
       'Enter to select · ↑/↓ to navigate · Esc to cancel',
     ];
-    expect(readDialog(screen)).toEqual({
-      question: 'Which colour should the button be?',
-      options: [
-        { n: 1, label: 'Red' },
-        { n: 2, label: 'Blue' },
-        { n: 3, label: 'Type something.' },
-        { n: 4, label: 'Chat about this' },
-      ],
-    });
+    const dialog = readDialog(screen);
+    expect(dialog.question).toBe('Which colour should the button be?');
+    expect(dialog.cursor).toBe(2);
+    expect(dialog.options.map((o) => [o.n, o.label, o.freeText])).toEqual([
+      [1, 'Red', false],
+      [2, 'Blue', false],
+      [3, 'Type something.', true],
+      [4, 'Chat about this', false],
+    ]);
   });
 
-  it('reads a permission dialog inside its box', () => {
+  it('keeps the free-text row a free-text row once something was typed in it (measured "4. 64")', () => {
+    const screen = ['Which?', '  1. Apple', '  2. Pear', '❯ 3. 64', rule, '  4. Chat about this', 'Esc to cancel'];
+    const dialog = readDialog(screen);
+    expect(dialog.options[2]).toEqual({ n: 3, label: '64', freeText: true });
+    expect(dialog.cursor).toBe(3);
+  });
+
+  it('reads a question whose descriptions a phone wrapped over many lines', () => {
+    const screen = [
+      ' ☐ Prioridade',
+      '',
+      'Qual destes recursos do Codeman você',
+      'quer que eu melhore',
+      'primeiro?',
+      '',
+      '❯ 1. Visão de conversa',
+      '     Continuar o trabalho do último',
+      'commit: responder às',
+      '     perguntas do agente direto na',
+      'visão de conversa.',
+      '  2. Cards de subagente',
+      '     Deixar os cards mais',
+      'bonitos.',
+      '  3. Type something.',
+      rule,
+      '  4. Chat about this',
+      '',
+      'Enter to select · ↑/↓ to',
+      'navigate · Esc to cancel',
+    ];
+    const dialog = readDialog(screen);
+    expect(dialog.question).toBe('Qual destes recursos do Codeman você quer que eu melhore primeiro?');
+    expect(dialog.options.map((o) => o.label)).toEqual([
+      'Visão de conversa',
+      'Cards de subagente',
+      'Type something.',
+      'Chat about this',
+    ]);
+  });
+
+  it('reads Claude permission dialog inside its box', () => {
     const screen = [
       '╭──────────────────────────────────────────╮',
       '│ Bash command                             │',
-      '│   rm -rf build                           │',
       '│ Do you want to proceed?                  │',
       '│ ❯ 1. Yes                                 │',
       '│   2. No, and tell Claude what to do (esc) │',
       '╰──────────────────────────────────────────╯',
       '  Esc to cancel',
     ];
-    const dialog = readDialog(screen) as { question: string; options: unknown[] };
+    const dialog = readDialog(screen);
     expect(dialog.question).toContain('Do you want to proceed?');
-    expect(dialog.options).toEqual([
-      { n: 1, label: 'Yes' },
-      { n: 2, label: 'No, and tell Claude what to do (esc)' },
+    expect(dialog.options.map((o) => o.label)).toEqual(['Yes', 'No, and tell Claude what to do (esc)']);
+  });
+
+  it('reads Codex pending question (the note before Shift+Left) and its open panel', () => {
+    const pending = [
+      '› Ask me which fruit I like.',
+      '? Which fruit do you like?',
+      '',
+      '  • Apple',
+      '',
+      '  • Pear',
+      '',
+      '  • Plum',
+      '• Working (11s • esc to interrupt)',
+      '• Queued follow-up inputs',
+      '  ? 1 question',
+      '    ⇧← to answer',
+      '› Ask Codex to do anything',
+      '  ← for agents · ? for shortcuts',
+    ];
+    const waiting = readDialog(pending);
+    expect(waiting.codexPending).toBe(true);
+    expect(waiting.question).toBe('Which fruit do you like?');
+    expect(waiting.options.map((o) => o.label)).toEqual(['Apple', 'Pear', 'Plum']);
+    const panel = [
+      '• Queued follow-up inputs',
+      '  Which fruit do you like?',
+      '  › 1. Apple',
+      '    2. Pear',
+      '    3. Plum',
+      '    4. Other',
+      '  enter submit   ⌃] skip   ⇧→ main prompt',
+    ];
+    const open = readDialog(panel);
+    expect(open.codexPending).toBeUndefined();
+    expect(open.cursor).toBe(1);
+    expect(open.options.map((o) => [o.label, o.freeText])).toEqual([
+      ['Apple', false],
+      ['Pear', false],
+      ['Plum', false],
+      ['Other', true],
     ]);
   });
 
