@@ -28,6 +28,7 @@ import { MAX_MESSAGE_BYTES } from './agent-inbox.js';
 import { enabledCliIds, enabledClis } from '../config/cli-registry/registry.js';
 import type { SessionMode } from '../types.js';
 import { isAdvisorModel } from '../types/session.js';
+import { findFaviconIcon, findFaviconPalette } from './favicon-catalog.js';
 
 // ========== Path Validation ==========
 
@@ -1512,6 +1513,18 @@ export const SettingsUpdateSchema = z
           }),
         'Display name must not contain control characters'
       )
+      .optional(),
+    // Browser-tab icon (App Settings → Appearance → Icon). SYNCED: the server renders it
+    // into the page and /favicon.svg. Ids only, checked against favicon-catalog.ts.
+    faviconIcon: z
+      .string()
+      .max(40)
+      .refine((id) => findFaviconIcon(id) !== undefined, 'Unknown favicon icon')
+      .optional(),
+    faviconColor: z
+      .string()
+      .max(40)
+      .refine((id) => findFaviconPalette(id) !== undefined, 'Unknown favicon color')
       .optional(),
     // Paths
     defaultClaudeMdPath: z.string().max(500).optional(),

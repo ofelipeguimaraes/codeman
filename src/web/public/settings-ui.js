@@ -506,6 +506,7 @@ Object.assign(CodemanApp.prototype, {
     const settings = this.loadAppSettingsFromStorage();
     document.getElementById('appSettingsDisplayName').value = settings.displayName || 'Codeman';
     document.getElementById('appSettingsLanguage').value = settings.language === 'zh-CN' ? 'zh-CN' : 'en';
+    this._renderFaviconPicker(settings);
     document.getElementById('appSettingsClaudeMdPath').value = settings.defaultClaudeMdPath || '';
     document.getElementById('appSettingsDefaultDir').value = settings.defaultWorkingDir || '';
     // Use device-aware defaults for display settings (mobile has different defaults)
@@ -3129,6 +3130,7 @@ Object.assign(CodemanApp.prototype, {
       language: window.CodemanI18n?.normalizeLanguage(
         document.getElementById('appSettingsLanguage').value
       ) || 'en',
+      ...this._faviconSelection(),
       defaultClaudeMdPath: document.getElementById('appSettingsClaudeMdPath').value.trim(),
       defaultWorkingDir: document.getElementById('appSettingsDefaultDir').value.trim(),
       ralphTrackerEnabled: document.getElementById('appSettingsRalphEnabled').checked,
@@ -4569,6 +4571,135 @@ Object.assign(CodemanApp.prototype, {
     if (typeof this.applyTerminalSkin === 'function') this.applyTerminalSkin(skin);
   },
 
+  // ── Browser-tab icon (App Settings → Appearance → Icon) ──────────────────
+  // The catalogue is injected by the server (`window.__codemanFavicons`, from
+  // src/web/favicon-catalog.ts): templates with {bg}/{fg}/{ink} slots and the
+  // palettes that fill them. Both keys are SYNCED; the server renders the icon
+  // into the page, and applyFavicon() swaps it live after a save.
+
+  _faviconCatalog() {
+    const c = window.__codemanFavicons;
+    return c && Array.isArray(c.icons) && Array.isArray(c.palettes) ? c : null;
+  },
+
+  // The ids to use for these settings, each falling back to the default when unknown.
+  _faviconIds(settings) {
+    const c = this._faviconCatalog();
+    if (!c) return null;
+    const icon = c.icons.find(i => i.id === settings?.faviconIcon) || c.icons.find(i => i.id === c.defaults.icon);
+    const palette = c.palettes.find(p => p.id === settings?.faviconColor) || c.palettes.find(p => p.id === c.defaults.color);
+    return icon && palette ? { icon, palette, isDefault: icon.id === c.defaults.icon && palette.id === c.defaults.color } : null;
+  },
+
+  _faviconDataUrl(icon, palette) {
+    const svg = icon.svg.replace(/\{bg\}/g, palette.bg).replace(/\{fg\}/g, palette.fg).replace(/\{ink\}/g, palette.ink);
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  },
+
+  applyFavicon(settings = null) {
+    const ids = this._faviconIds(settings ?? this.loadAppSettingsFromStorage());
+    const link = document.querySelector('link[rel="icon"]');
+    if (!ids || !link) return;
+    // Remember the shipped icons once, so going back to the default restores them exactly.
+    if (!link.dataset.stockHref) link.dataset.stockHref = link.getAttribute('href') || '';
+    const touch = document.querySelector('link[rel="apple-touch-icon"]');
+    if (touch && !touch.dataset.stockHref) touch.dataset.stockHref = touch.getAttribute('href') || '';
+    // A server-rendered page already carries the chosen icon: the default pair is
+    // only restored when this page swapped it away earlier.
+    const href = ids.isDefault ? link.dataset.stockHref : this._faviconDataUrl(ids.icon, ids.palette);
+    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    if (!touch) return;
+    if (ids.isDefault) {
+      if (touch.getAttribute('href') !== touch.dataset.stockHref) touch.setAttribute('href', touch.dataset.stockHref);
+      return;
+    }
+    // iOS reads apple-touch-icon as a PNG when "Add to Home Screen" is used: rasterize.
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 180;
+        canvas.getContext('2d').drawImage(img, 0, 0, 180, 180);
+        touch.setAttribute('href', canvas.toDataURL('image/png'));
+      } catch { /* a tainted or unavailable canvas keeps the stock icon */ }
+    };
+    img.src = href;
+  },
+
+  // The current picker choice, as the two settings keys (nothing when there is no catalogue).
+  _faviconSelection() {
+    const sel = this._faviconDraft;
+    return sel ? { faviconIcon: sel.icon, faviconColor: sel.color } : {};
+  },
+
+  _renderFaviconPicker(settings) {
+    const grid = document.getElementById('appSettingsFaviconGrid');
+    const colors = document.getElementById('appSettingsFaviconColors');
+    const c = this._faviconCatalog();
+    const ids = this._faviconIds(settings);
+    if (!grid || !colors || !c || !ids) {
+      this._faviconDraft = null;
+      return;
+    }
+    this._faviconDraft = { icon: ids.icon.id, color: ids.palette.id };
+    const paint = () => {
+      const palette = c.palettes.find(p => p.id === this._faviconDraft.color);
+      grid.replaceChildren();
+      for (const icon of c.icons) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'favicon-option';
+        btn.setAttribute('role', 'radio');
+        const on = icon.id === this._faviconDraft.icon;
+        btn.setAttribute('aria-checked', on ? 'true' : 'false');
+        btn.tabIndex = on ? 0 : -1;
+        btn.title = icon.label;
+        btn.setAttribute('aria-label', icon.label);
+        btn.dataset.faviconId = icon.id;
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = this._faviconDataUrl(icon, palette);
+        btn.appendChild(img);
+        btn.addEventListener('click', () => { this._faviconDraft.icon = icon.id; paint(); grid.querySelector('[aria-checked="true"]')?.focus(); });
+        grid.appendChild(btn);
+      }
+      const icon = c.icons.find(i => i.id === this._faviconDraft.icon);
+      colors.replaceChildren();
+      for (const p of c.palettes) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'favicon-color';
+        btn.setAttribute('role', 'radio');
+        const on = p.id === this._faviconDraft.color;
+        btn.setAttribute('aria-checked', on ? 'true' : 'false');
+        btn.tabIndex = on ? 0 : -1;
+        btn.title = p.label;
+        btn.setAttribute('aria-label', p.label);
+        btn.dataset.faviconColor = p.id;
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = this._faviconDataUrl(icon, p);
+        btn.appendChild(img);
+        btn.addEventListener('click', () => { this._faviconDraft.color = p.id; paint(); colors.querySelector('[aria-checked="true"]')?.focus(); });
+        colors.appendChild(btn);
+      }
+    };
+    // Arrow keys move the choice inside each radio group.
+    const arrows = (container, key) => (e) => {
+      const keys = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+      if (!(e.key in keys)) return;
+      e.preventDefault();
+      const list = key === 'icon' ? c.icons : c.palettes;
+      const at = list.findIndex(x => x.id === this._faviconDraft[key]);
+      this._faviconDraft[key] = list[(at + keys[e.key] + list.length) % list.length].id;
+      paint();
+      container.querySelector('[aria-checked="true"]')?.focus();
+    };
+    grid.onkeydown = arrows(grid, 'icon');
+    colors.onkeydown = arrows(colors, 'color');
+    paint();
+  },
+
   // Apply the per-device language and the synced user-facing product name.
   // The i18n layer updates both existing static nodes and future dynamic DOM.
   applyLocalization() {
@@ -4580,6 +4711,8 @@ Object.assign(CodemanApp.prototype, {
     if (result && this.notificationManager) {
       this.notificationManager.originalTitle = document.title;
     }
+    // The synced tab icon is branding too, and loads with the same settings.
+    this.applyFavicon();
     // The connection tile's value word (Header Stats Style Tiles) is written
     // already translated into a data-i18n-skip span, so the translator above
     // cannot revert it; its own language compare makes this one call repaint it.

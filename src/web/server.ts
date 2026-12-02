@@ -32,6 +32,7 @@ import fastifyCompress from '@fastify/compress';
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
+import { STOCK_FAVICON_SVG, faviconCatalogPayload, resolveFaviconSvg } from './favicon-catalog.js';
 import fastifyMultipart from '@fastify/multipart';
 import { pasteImageDirInUseByOtherSession, startPasteImageGc, uploadDirs } from './paste-image-gc.js';
 import { CLEAN_EXIT_CLOSE_REASON, shouldCloseCleanlyExitedSession } from '../pane-exit-sweep.js';
@@ -625,6 +626,7 @@ export class WebServer extends EventEmitter {
   private _orchestratorLoop: import('../orchestrator-loop.js').OrchestratorLoop | null = null;
   private windowTitle: string;
   private readonly indexHtmlTemplate: string;
+  private readonly manifestTemplate: string;
   private readonly allowUnauthenticatedNetwork: boolean;
   /** `--allow-unauthenticated-tunnel`; the tunnel guard reads it through the route context (#706). */
   private readonly allowUnauthenticatedTunnel: boolean;
@@ -663,6 +665,7 @@ export class WebServer extends EventEmitter {
     // Use the configured display name as the page title.
     this.windowTitle = 'codeman';
     this.indexHtmlTemplate = readFileSync(join(__dirname, 'public', 'index.html'), 'utf-8');
+    this.manifestTemplate = readFileSync(join(__dirname, 'public', 'manifest.json'), 'utf-8');
 
     // Ingress: strip the reverse-proxy prefix so all internal routing stays
     // prefix-agnostic (routes are still declared at `/api/...`, `/`, `/ws/...`).
@@ -1183,6 +1186,26 @@ export class WebServer extends EventEmitter {
         .header('Cache-Control', 'no-cache')
         .type('text/html; charset=utf-8')
         .send(await this.renderIndexHtml(id));
+    });
+    // The chosen browser-tab icon as a file (manifest icon, notifications). Revalidated on
+    // every use, since the setting can change at any time.
+    this.app.get('/favicon.svg', async (_req, reply) => {
+      const settings = await this.readSettings(true);
+      return reply
+        .header('Cache-Control', 'no-cache')
+        .type('image/svg+xml')
+        .send(resolveFaviconSvg(settings) ?? STOCK_FAVICON_SVG);
+    });
+    // The web app manifest, with the chosen icon first so an installed PWA follows it.
+    this.app.get('/manifest.json', async (_req, reply) => {
+      const manifest = JSON.parse(this.manifestTemplate) as { icons?: unknown[] };
+      if (resolveFaviconSvg(await this.readSettings(true)) !== null) {
+        manifest.icons = [
+          { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          ...(manifest.icons ?? []),
+        ];
+      }
+      return reply.header('Cache-Control', 'no-cache').type('application/manifest+json').send(manifest);
     });
     // Service worker must never be cached — browsers check for SW updates on navigation
     this.app.get('/sw.js', async (_req, reply) => {
@@ -2002,6 +2025,20 @@ export class WebServer extends EventEmitter {
     // Cache-bust same-origin module scripts + stylesheets so a normal reload
     // always serves the latest (static assets carry a 1-year immutable cache).
     html = this.cacheBustAssets(html);
+    // Browser-tab icon (App Settings → Appearance → Icon, synced). The default pair
+    // leaves the template's stock bolt byte-identical; anything else swaps the
+    // `<link rel="icon">` for the chosen SVG. The catalogue rides along (also in a
+    // detached window, which reads no settings here and swaps its icon client-side).
+    // Ids, labels and the compiled SVG templates only: no user-settable strings.
+    const faviconSvg = resolveFaviconSvg(persistedSettings);
+    if (faviconSvg) {
+      const href = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
+      html = html.replace(/<link rel="icon" type="image\/svg\+xml" href="[^"]*">/, () => {
+        return `<link rel="icon" type="image/svg+xml" href="${href}">`;
+      });
+    }
+    const faviconCatalogJson = escapeScriptJson(JSON.stringify(faviconCatalogPayload()));
+    html = html.replace('</head>', () => `<script>window.__codemanFavicons=${faviconCatalogJson};</script>\n</head>`);
     // Per-user App-Settings flags, read server-side so the page renders in the
     // right initial state on every normal reload (the client apply* functions
     // only run on save). Read FRESH (bypass the 2s cache): a setting toggled

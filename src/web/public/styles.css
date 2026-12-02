@@ -24079,3 +24079,75 @@ html[data-header-stats='tiles'] .header-plan-usage:not(:has(.pu-row)) {
 body.keyboard-visible .terminal-container .xterm-screen {
   transform: translateY(calc(-1 * var(--kb-clip, 0px)));
 }
+
+/* ── Browser-tab icon picker (App Settings → Appearance → Icon) ──────────── */
+#appSettingsModal .set-row-block > .favicon-picker {
+  width: 100%;
+}
+
+.favicon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.favicon-grid,
+.favicon-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.favicon-option,
+.favicon-color {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.favicon-option img {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+
+.favicon-color img {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.favicon-option:hover,
+.favicon-color:hover {
+  transform: translateY(-1px);
+  border-color: var(--border);
+}
+
+.favicon-option[aria-checked="true"],
+.favicon-color[aria-checked="true"] {
+  border-color: var(--accent);
+}
+
+.favicon-option:focus-visible,
+.favicon-color:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favicon-option,
+  .favicon-color {
+    transition: none;
+  }
+  .favicon-option:hover,
+  .favicon-color:hover {
+    transform: none;
+  }
+}
