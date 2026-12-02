@@ -25779,7 +25779,8 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
 .btn-toolbar-icon {
   display: none;
 }
-html.toolbar-hide-instance-count .tab-count-group {
+html.toolbar-hide-instance-count .tab-count-group,
+html.toolbar-hide-version #versionDisplay {
   display: none !important;
 }
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .btn-toolbar.btn-run > svg,

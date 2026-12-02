@@ -634,6 +634,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowCronButton').checked = settings.showCronButton ?? defaults.showCronButton ?? false;
     document.getElementById('appSettingsShowGitStatus').checked = settings.showGitStatus ?? defaults.showGitStatus ?? false;
     document.getElementById('appSettingsShowInstanceCount').checked = settings.showInstanceCount !== false;
+    document.getElementById('appSettingsShowVersion').checked = settings.showVersion !== false;
     document.getElementById('appSettingsCasePickerLabel').value = settings.casePickerLabel === 'path' ? 'path' : 'name';
     document.getElementById('appSettingsGitStatusTree').checked = settings.gitStatusTree ?? defaults.gitStatusTree ?? true;
     document.getElementById('appSettingsGitStatusMaxRepos').value = settings.gitStatusMaxRepos ?? defaults.gitStatusMaxRepos ?? 12;
@@ -3205,6 +3206,7 @@ Object.assign(CodemanApp.prototype, {
       showCronButton: document.getElementById('appSettingsShowCronButton').checked,
       showGitStatus: document.getElementById('appSettingsShowGitStatus').checked,
       showInstanceCount: document.getElementById('appSettingsShowInstanceCount').checked,
+      showVersion: document.getElementById('appSettingsShowVersion').checked,
       casePickerLabel: document.getElementById('appSettingsCasePickerLabel').value === 'path' ? 'path' : 'name',
       gitStatusTree: document.getElementById('appSettingsGitStatusTree').checked,
       // Clamped here and again on the server; an empty or odd value falls back to the default.
@@ -3503,6 +3505,7 @@ Object.assign(CodemanApp.prototype, {
       conversationAgentCards: _cac,
       // The toolbar's instance-count stepper: per-device, absent from the .strict() schema.
       showInstanceCount: _sic,
+      showVersion: _sver,
       casePickerLabel: _cpl,
       conversationAgentNames: _can,
       // Same as Split: a per-device header button (and the Tiles chord), absent
@@ -4904,6 +4907,8 @@ Object.assign(CodemanApp.prototype, {
     // The toolbar's instance-count stepper (default on). Off, Run starts one session
     // (_readTabCount reads the same class).
     document.documentElement.classList.toggle('toolbar-hide-instance-count', settings.showInstanceCount === false);
+    // The version in the bottom-right corner (default on).
+    document.documentElement.classList.toggle('toolbar-hide-version', settings.showVersion === false);
     // The case box beside Run: name or folder path (App Settings → Bottom bar).
     const caseLabel = settings.casePickerLabel === 'path' ? 'path' : 'name';
     if (this._casePickerLabelMode !== caseLabel) {
@@ -5449,6 +5454,7 @@ Object.assign(CodemanApp.prototype, {
       'showLocalModelButton',
       'conversationAgentCards',
       'showInstanceCount',
+      'showVersion',
       'casePickerLabel',
       'conversationAgentNames',
       'showTileGridButton',
