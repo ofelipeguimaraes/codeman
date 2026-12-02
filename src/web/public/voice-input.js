@@ -1273,6 +1273,9 @@ const VoiceInput = {
     const target = this._targetSession();
     if (!target || !text.trim()) return;
     const trimmed = text.trim();
+    // The conversation view (reading-pane.js) has its own composer: dictation for
+    // the session it shows is written there, for review, instead of the terminal.
+    if (app.insertReadingPaneText?.(target, trimmed)) return;
     const mode = this._getDeepgramConfig().insertMode || 'direct';
 
     if (mode === 'compose') {
@@ -1596,6 +1599,13 @@ const VoiceInput = {
       desktopBtn.setAttribute('aria-pressed', String(isRecording));
       desktopBtn.setAttribute('aria-label', label);
       desktopBtn.title = isTranscribing ? label : isRecording ? 'Stop voice input (Ctrl+Shift+V)' : 'Voice input (Ctrl+Shift+V)';
+    }
+    // Conversation view composer mic (reading-pane.js)
+    const paneBtn = document.getElementById('readingPaneMic');
+    if (paneBtn) {
+      paneBtn.classList.toggle('recording', isRecording);
+      paneBtn.setAttribute('aria-pressed', String(isRecording));
+      paneBtn.setAttribute('aria-label', label);
     }
     // Mobile toolbar button (always visible on mobile)
     const mobileToolbarBtn = document.getElementById('voiceInputBtnMobile');

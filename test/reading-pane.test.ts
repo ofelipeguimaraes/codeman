@@ -31,7 +31,8 @@ function loadMixin(skin: string) {
   return proto as {
     _readingPaneSkin: () => string;
     _readingPaneEligible: (this: unknown) => boolean;
-    _readTerminalChrome: (lines: string[]) => { working: string; footer: string[] };
+    _readTerminalChrome: (lines: string[]) => { working: string; footer: string[]; screen: string[] };
+    _splitReadingPanePrompt: (raw: string) => { text: string; uploads: string[] };
   };
 }
 
@@ -72,7 +73,9 @@ describe('reading pane', () => {
       '  Opus 5.5 · in 12k · out 3k',
       '',
     ];
-    expect(read(screen)).toEqual({
+    expect(read(screen).screen).toEqual(screen.slice(0, 3));
+    expect({ ...read(screen), screen: undefined }).toEqual({
+      screen: undefined,
       working: '✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)',
       footer: [
         '⏵⏵ bypass permissions on (shift+tab to cycle)        4% until auto-compact',
@@ -83,7 +86,7 @@ describe('reading pane', () => {
     expect(read(['done.', '', rule, '❯ ', rule, '  ? for shortcuts']).working).toBe('');
     // No composer band (a dialog): the last two lines stand in for the footer.
     expect(read(['Do you want to proceed?', '❯ 1. Yes', '  2. No', '']).footer).toEqual(['❯ 1. Yes', '2. No']);
-    expect(read([])).toEqual({ working: '', footer: [] });
+    expect(read([])).toEqual({ working: '', footer: [], screen: [] });
   });
 
   it('lies over the live terminal, hidden until a skin asks for it, loaded after app.js', () => {
@@ -117,8 +120,28 @@ describe('reading pane', () => {
   });
 });
 
-describe('reading pane: other skins', () => {
-  it('a dialog opens the mini terminal through the hook state machine', () => {
+describe('reading pane: prompts', () => {
+  it('drops paste wrapper tags and lifts upload paths out of a prompt', () => {
+    const { _splitReadingPanePrompt: split } = loadMixin('chatgpt-like-light');
+    expect(split('<pasted_content id="0ba4">\nOlá mundo\n</pasted_content id="0ba4">')).toEqual({
+      text: 'Olá mundo',
+      uploads: [],
+    });
+    const path = '/home/u/proj/.codeman-uploads/paste-1796-ab12cd-shot.png';
+    expect(split(`${path} what is in this picture?`)).toEqual({ text: 'what is in this picture?', uploads: [path] });
+    // A path that is not an upload stays text.
+    expect(split('look at /home/u/proj/src/app.ts').uploads).toEqual([]);
+  });
+});
+
+describe('reading pane: wiring', () => {
+  it('a dialog opens the live card through the hook state machine', () => {
     expect(app).toContain('this.onReadingPaneHooks?.(sessionId)');
+  });
+
+  it('attaches through image-input.js and takes dictation', () => {
+    expect(source).toContain('_uploadAndInsertImages(files, { insert: false, sessionId })');
+    expect(source).toContain("getElementById('attachFileInput')?.getAttribute('accept')");
+    expect(read('voice-input.js')).toContain('app.insertReadingPaneText?.(target, trimmed)');
   });
 });

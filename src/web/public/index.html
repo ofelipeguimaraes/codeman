@@ -486,9 +486,8 @@
           autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
         <!-- Conversation view (reading-pane.js): under the ChatGPT-like / Claude-like skins the
              session is shown as those web apps show a chat, ON TOP of the live terminal, which keeps
-             its size underneath (never resized for this, #464). The status strip is read off the
-             terminal's own screen; the activity button slides the view up to uncover the live
-             terminal's bottom rows (a real mini terminal), and a pending dialog does so by itself. -->
+             its size underneath (never resized for this, #464). The status strip and the live
+             activity card are read off the terminal's own screen. -->
         <aside class="reading-pane" id="readingPane" aria-label="Conversation" hidden>
           <div class="reading-pane-head">
             <span class="reading-pane-title">Conversation</span>
@@ -497,12 +496,17 @@
           </div>
           <div class="reading-pane-body" id="readingPaneBody" data-i18n-skip></div>
           <div class="reading-pane-composer">
-            <button type="button" class="rp-activity" id="readingPanePeekBtn" data-state="idle" onclick="app.toggleReadingPanePeek()" aria-expanded="false" aria-controls="terminalContainer" title="Show or hide the live terminal"><span class="rp-activity-dot" aria-hidden="true"></span><span class="rp-activity-text" data-i18n-skip>Terminal</span><svg class="rp-activity-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+            <div class="rp-attachments" id="readingPaneAttachments" hidden></div>
             <div class="reading-pane-composer-box">
               <textarea id="readingPaneInput" rows="1" placeholder="Ask anything" aria-label="Message the agent" autocomplete="off" spellcheck="true"></textarea>
-              <button type="button" id="readingPaneSend" class="reading-pane-send" aria-label="Send" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
+              <div class="rp-composer-actions">
+                <button type="button" class="rp-icon-btn" id="readingPaneAttach" title="Attach images, videos or documents" aria-label="Attach files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                <span class="rp-composer-spacer"></span>
+                <button type="button" class="rp-icon-btn" id="readingPaneMic" title="Dictate" aria-label="Start voice input" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button>
+                <button type="button" id="readingPaneSend" class="reading-pane-send" aria-label="Send" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
+              </div>
             </div>
-            <div class="rp-footer" id="readingPaneFooter" data-i18n-skip aria-label="Terminal status"></div>
+            <div class="rp-footer" id="readingPaneFooter" data-i18n-skip aria-label="Session status"></div>
           </div>
         </aside>
         <button type="button" class="reading-pane-return" id="readingPaneReturn" onclick="app.toggleReadingPane()" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Conversation</span></button>

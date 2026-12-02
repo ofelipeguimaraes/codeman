@@ -18,12 +18,18 @@
  *   context, permission mode, "until auto-compact", a user's own statusline...) and
  *   the agent's working line ("✻ Cogitating… (12s · esc to interrupt)"). Whatever the
  *   CLI prints there is shown verbatim, so a new field needs no change here.
- * - The activity button "peeks" the terminal: the view slides up so the bottom of
- *   the LIVE terminal shows underneath, typeable and clickable (a real mini
- *   terminal, not a copy). A permission prompt or a question (`permission_prompt` /
- *   `elicitation_dialog`, via `updateTabAlertFromHooks`) peeks it by itself and
- *   closes it again once answered.
+ * - While the agent works, the conversation ends in an activity row carrying its
+ *   live working line ("✻ Cogitating…"); tapping it opens a card INSIDE the
+ *   conversation with a read-only mini terminal: the screen above the CLI's
+ *   composer, mirrored as text from the real terminal on every render. A permission
+ *   prompt or question (`permission_prompt` / `elicitation_dialog`, via
+ *   `updateTabAlertFromHooks`) opens the card by itself with the dialog in it and a
+ *   button to answer in the terminal.
  * - "Terminal" in the view's header lifts the view away entirely; a pill brings it back.
+ * - The composer attaches like the terminal does: a button, paste and drop go
+ *   through image-input.js (`_admitPromptAttachments`, `_uploadAndInsertImages`
+ *   with `insert: false`) and the uploaded paths ride the prompt; dictation lands
+ *   in the composer (voice-input.js `_insertText` asks `insertReadingPaneText`).
  *
  * Scope: only the four product-inspired skins (`READING_PANE_SKINS`); every other
  * skin is untouched. Never for a shell session (no transcript). Terminal-vs-view is
@@ -54,6 +60,14 @@ const READING_PANE_POLL_MS = 4000;
 const READING_PANE_DEBOUNCE_MS = 400;
 const READING_PANE_MAX_MESSAGES = 120;
 const READING_PANE_HIDDEN_KEY = 'codeman:readingPaneHidden';
+/** Lines of the CLI's screen the live card mirrors. */
+const READING_PANE_LIVE_LINES = 18;
+/** Rows of scrollback above the screen the live card may reach into. */
+const READING_PANE_LIVE_SCROLLBACK = 40;
+/** A prompt upload (image-input.js / paste-image route) named in a prompt's text. */
+const READING_PANE_UPLOAD_PATH = /(?:^|\s)(\/\S*\/\.codeman-uploads\/paste-[^\s/]+)(?=\s|$)/g;
+/** Wrapper tags a CLI writes around pasted text (Claude Code's `<pasted_content id=…>`). */
+const READING_PANE_PASTE_TAG = /<\/?pasted_content\b[^>]*>/g;
 /** A horizontal rule in a CLI's chrome: a long run of box-drawing dashes. */
 const READING_PANE_RULE = /[─━═]{12,}/;
 /** A working line: a spinner glyph, a verb and an ellipsis, or an interrupt hint. */
@@ -115,7 +129,6 @@ Object.assign(CodemanApp.prototype, {
       this._scheduleReadingPaneChrome(0);
       this._startReadingPanePoll();
     } else {
-      this._setReadingPanePeek(false);
       this._stopReadingPanePoll();
     }
   },
@@ -133,36 +146,32 @@ Object.assign(CodemanApp.prototype, {
     if (hide) this.terminal?.focus?.();
   },
 
-  /** Slide the conversation up to uncover the bottom of the live terminal (or put it back). */
-  toggleReadingPanePeek() {
-    const pane = document.getElementById('readingPane');
-    this._readingPaneAutoPeek = false;
-    this._setReadingPanePeek(!pane?.classList.contains('reading-pane--peek'));
+  /** Open or close the live activity card in the conversation. */
+  toggleReadingPaneLive() {
+    this._readingPaneLiveOpen = !this._readingPaneLiveOpen;
+    this._readingPaneLiveAuto = false;
+    this._renderReadingPaneChrome();
+    if (this._readingPaneLiveOpen) this._scrollReadingPaneToBottom();
   },
 
-  _setReadingPanePeek(on) {
-    const pane = document.getElementById('readingPane');
-    if (!pane) return;
-    pane.classList.toggle('reading-pane--peek', !!on);
-    document.getElementById('readingPanePeekBtn')?.setAttribute('aria-expanded', String(!!on));
-    // The terminal under it is the real one: put the caret there so a dialog's
-    // arrow keys and digits go straight to the agent.
-    if (on) requestAnimationFrame(() => this.terminal?.focus?.());
-  },
-
-  /** A dialog the agent is waiting on opens the mini terminal; it closes again once answered. */
+  /** A dialog the agent is waiting on opens the live card; an auto-opened card closes once answered. */
   onReadingPaneHooks(sessionId) {
     if (sessionId !== this.activeSessionId || !this._readingPaneVisible()) return;
     const waiting = this._readingPaneWaiting();
-    const peeking = document.getElementById('readingPane')?.classList.contains('reading-pane--peek');
-    if (waiting && !peeking) {
-      this._readingPaneAutoPeek = true;
-      this._setReadingPanePeek(true);
-    } else if (!waiting && peeking && this._readingPaneAutoPeek) {
-      this._readingPaneAutoPeek = false;
-      this._setReadingPanePeek(false);
+    if (waiting && !this._readingPaneLiveOpen) {
+      this._readingPaneLiveOpen = true;
+      this._readingPaneLiveAuto = true;
+      this._scrollReadingPaneToBottom();
+    } else if (!waiting && this._readingPaneLiveAuto) {
+      this._readingPaneLiveOpen = false;
+      this._readingPaneLiveAuto = false;
     }
     this._scheduleReadingPaneChrome(0);
+  },
+
+  _scrollReadingPaneToBottom() {
+    const body = document.getElementById('readingPaneBody');
+    if (body) requestAnimationFrame(() => (body.scrollTop = body.scrollHeight));
   },
 
   _readingPaneWaiting() {
@@ -212,7 +221,10 @@ Object.assign(CodemanApp.prototype, {
         messages = [{ role: 'assistant', text: data.text }];
       }
       if (messages.length > READING_PANE_MAX_MESSAGES) messages = messages.slice(-READING_PANE_MAX_MESSAGES);
-      this._renderReadingPane(sessionId, messages);
+      const pending = (Array.isArray(data.pending) ? data.pending : []).filter(
+        (q) => typeof q === 'string' && q.trim()
+      );
+      this._renderReadingPane(sessionId, messages, pending);
     } catch (err) {
       console.warn('[ReadingPane] read failed:', err);
     } finally {
@@ -220,12 +232,12 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  _renderReadingPane(sessionId, messages) {
+  _renderReadingPane(sessionId, messages, pending = []) {
     const body = document.getElementById('readingPaneBody');
     if (!body) return;
     const signature = `${sessionId}\u0000${messages.length}\u0000${messages
       .map((m) => `${m.role}:${m.text.length}:${m.text.slice(-64)}`)
-      .join('\u0001')}`;
+      .join('\u0001')}\u0000${pending.join('\u0001')}`;
     if (signature === this._readingPaneSignature) return;
     const sameSession = this._readingPaneSessionId === sessionId;
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
@@ -234,7 +246,7 @@ Object.assign(CodemanApp.prototype, {
 
     const column = document.createElement('div');
     column.className = 'reading-pane-column';
-    if (!messages.length) {
+    if (!messages.length && !pending.length) {
       const empty = document.createElement('div');
       empty.className = 'reading-pane-empty';
       empty.textContent = this._readingPaneSkin() === 'claude' ? 'How can I help you today?' : 'What can I help with?';
@@ -255,21 +267,87 @@ Object.assign(CodemanApp.prototype, {
         previous = msg;
       }
     }
-    body.replaceChildren(column);
-    this._bindResponseViewerInteractions(body);
+    // Prompts Claude Code holds in its queue until the turn ends, as the terminal
+    // shows them above its composer.
+    for (const text of pending) column.appendChild(this._buildReadingPaneUserMessage(text, { queued: true }));
+    body.replaceChildren(column, this._readingPaneLiveElement());
+    this._bindResponseViewerInteractions(column);
     if (!sameSession || nearBottom) body.scrollTop = body.scrollHeight;
   },
 
-  /** A prompt as the sites draw it: a plain-text bubble, never markdown. */
-  _buildReadingPaneUserMessage(text) {
+  /**
+   * A prompt as the sites draw it: a plain-text bubble, never markdown. Paste
+   * wrapper tags are dropped (their text kept), and the upload paths an attachment
+   * put on the prompt become attachment chips (an image thumbnail inside the
+   * workspace) above the bubble, opening the file preview.
+   */
+  _buildReadingPaneUserMessage(raw, { queued = false } = {}) {
+    const { text, uploads } = this._splitReadingPanePrompt(raw);
     const row = document.createElement('div');
     row.className = 'rv-message rv-msg-user reading-pane-user';
-    const bubble = document.createElement('div');
-    bubble.className = 'reading-pane-bubble';
-    bubble.dir = 'auto';
-    bubble.textContent = text;
-    row.appendChild(bubble);
+    if (queued) row.classList.add('reading-pane-user--queued');
+    if (uploads.length) {
+      const files = document.createElement('div');
+      files.className = 'rp-prompt-files';
+      for (const path of uploads) files.appendChild(this._buildReadingPaneUploadChip(path));
+      row.appendChild(files);
+    }
+    if (text) {
+      const bubble = document.createElement('div');
+      bubble.className = 'reading-pane-bubble';
+      bubble.dir = 'auto';
+      bubble.textContent = text;
+      row.appendChild(bubble);
+    }
+    if (queued) {
+      const tag = document.createElement('div');
+      tag.className = 'rp-queued-tag';
+      tag.textContent = 'Queued · sent when the agent finishes';
+      row.appendChild(tag);
+    }
     return row;
+  },
+
+  /** Pure: a prompt's display text (paste tags dropped, uploads taken out) and its upload paths. */
+  _splitReadingPanePrompt(raw) {
+    const uploads = [];
+    const text = String(raw ?? '')
+      .replace(READING_PANE_PASTE_TAG, '')
+      .replace(READING_PANE_UPLOAD_PATH, (_m, path) => {
+        uploads.push(path);
+        return ' ';
+      })
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+    return { text, uploads };
+  },
+
+  _buildReadingPaneUploadChip(path) {
+    const sessionId = this.activeSessionId;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'rp-prompt-file';
+    chip.title = path;
+    chip.addEventListener('click', () => this.openFilePreview?.(path, sessionId));
+    const name = path.split('/').pop() || path;
+    const isImage = /\.(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(name);
+    // file-raw is workspace-confined; anything it would refuse gets the plain chip.
+    const inWorkspace = this._isExternalPreviewPath?.(path, sessionId) === false;
+    if (isImage && inWorkspace && !this.sessions?.get(sessionId)?.remote) {
+      const img = document.createElement('img');
+      img.alt = name;
+      img.loading = 'lazy';
+      img.src = CodemanBase.url(
+        `/api/sessions/${encodeURIComponent(sessionId)}/file-raw?path=${encodeURIComponent(path)}`
+      );
+      chip.classList.add('rp-prompt-file--image');
+      chip.appendChild(img);
+    } else {
+      const label = document.createElement('span');
+      label.textContent = name.replace(/^paste-\d+-[0-9a-f]+-?/, '') || name;
+      chip.appendChild(label);
+    }
+    return chip;
   },
 
   // ── Terminal chrome (status strip) ──────────────────────────────────────
@@ -303,7 +381,7 @@ Object.assign(CodemanApp.prototype, {
     const rows = (lines || []).map((l) => String(l ?? '').replace(/\s+$/, ''));
     let last = rows.length - 1;
     while (last >= 0 && !rows[last].trim()) last--;
-    if (last < 0) return { working: '', footer: [] };
+    if (last < 0) return { working: '', footer: [], screen: [] };
     const rules = [];
     for (let y = last; y >= Math.max(0, last - 30) && rules.length < 2; y--) {
       if (READING_PANE_RULE.test(rows[y])) rules.push(y);
@@ -330,51 +408,138 @@ Object.assign(CodemanApp.prototype, {
         break;
       }
     }
-    return { working, footer: footer.map((l) => l.trim()).slice(0, 4) };
+    // The live card: the screen above the composer (or all of it while a dialog
+    // stands in for the composer), trailing blank rows dropped.
+    let end = rules.length === 2 ? rules[1] - 1 : last;
+    while (end >= 0 && !rows[end].trim()) end--;
+    const screen = [];
+    for (let y = end; y >= 0 && screen.length < READING_PANE_LIVE_LINES; y--) {
+      // One blank row is spacing; a run of them is an empty screen, not content.
+      if (!rows[y].trim() && (!screen.length || !screen[0].trim())) continue;
+      screen.unshift(rows[y]);
+    }
+    return { working, footer: footer.map((l) => l.trim()).slice(0, 4), screen };
   },
 
   _terminalScreenLines() {
     const term = this.terminal;
     const buf = term?.buffer?.active;
     if (!buf) return [];
-    const top = buf.baseY ?? 0;
+    const base = buf.baseY ?? 0;
+    const from = Math.max(0, base - READING_PANE_LIVE_SCROLLBACK);
     const lines = [];
-    for (let y = 0; y < (term.rows || 0); y++) {
-      lines.push(buf.getLine(top + y)?.translateToString(true) ?? '');
+    for (let y = from; y < base + (term.rows || 0); y++) {
+      lines.push(buf.getLine(y)?.translateToString(true) ?? '');
     }
     return lines;
   },
 
+  /** The activity row and its card, kept across re-renders of the conversation. */
+  _readingPaneLiveElement() {
+    if (this._readingPaneLive) return this._readingPaneLive;
+    const wrap = document.createElement('div');
+    wrap.className = 'rp-live';
+    wrap.hidden = true;
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'rp-activity';
+    row.dataset.state = 'idle';
+    row.setAttribute('aria-expanded', 'false');
+    row.title = 'Show what the agent is doing';
+    row.addEventListener('click', () => this.toggleReadingPaneLive());
+    const dot = document.createElement('span');
+    dot.className = 'rp-activity-dot';
+    const text = document.createElement('span');
+    text.className = 'rp-activity-text';
+    const chevron = document.createElement('span');
+    chevron.className = 'rp-activity-chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+    row.append(dot, text, chevron);
+    const card = document.createElement('div');
+    card.className = 'rp-live-card';
+    card.hidden = true;
+    const screen = document.createElement('pre');
+    screen.className = 'rp-live-screen';
+    const answer = document.createElement('button');
+    answer.type = 'button';
+    answer.className = 'rp-live-answer';
+    answer.textContent = 'Answer in the terminal';
+    answer.addEventListener('click', () => this.toggleReadingPane());
+    card.append(screen, answer);
+    wrap.append(row, card);
+    this._readingPaneLive = wrap;
+    return wrap;
+  },
+
   _renderReadingPaneChrome() {
     const footerEl = document.getElementById('readingPaneFooter');
-    const activity = document.getElementById('readingPanePeekBtn');
-    if (!footerEl || !activity) return;
+    if (!footerEl) return;
+    const live = this._readingPaneLiveElement();
     const session = this.sessions?.get(this.activeSessionId);
-    const { working, footer } = this._readTerminalChrome(this._terminalScreenLines());
-    const label = activity.querySelector('.rp-activity-text');
-    if (this._readingPaneWaiting()) {
-      activity.dataset.state = 'waiting';
-      label.textContent = 'Waiting for your answer: open the terminal';
-    } else if (working || session?.status === 'busy') {
-      activity.dataset.state = 'working';
+    const { working, footer, screen } = this._readTerminalChrome(this._terminalScreenLines());
+    const waiting = this._readingPaneWaiting();
+    const busy = !!working || session?.status === 'busy';
+    const row = live.querySelector('.rp-activity');
+    const label = live.querySelector('.rp-activity-text');
+    if (waiting) {
+      row.dataset.state = 'waiting';
+      label.textContent = 'Waiting for your answer';
+    } else if (busy) {
+      row.dataset.state = 'working';
       label.textContent = working || 'Thinking…';
     } else {
-      activity.dataset.state = 'idle';
-      label.textContent = 'Terminal';
+      row.dataset.state = 'idle';
     }
+    // The row shows only while there is something to watch; the card only while open.
+    live.hidden = !waiting && !busy;
+    if (live.hidden && !this._readingPaneLiveAuto) this._readingPaneLiveOpen = false;
+    const open = !live.hidden && !!this._readingPaneLiveOpen;
+    row.setAttribute('aria-expanded', String(open));
+    const card = live.querySelector('.rp-live-card');
+    card.hidden = !open;
+    live.querySelector('.rp-live-answer').hidden = !waiting;
+    if (open) {
+      const pre = live.querySelector('.rp-live-screen');
+      const textNow = screen.join('\n');
+      if (pre.textContent !== textNow) pre.textContent = textNow;
+    }
+
     const key = footer.join('\n');
     if (key === this._readingPaneFooterKey) return;
     this._readingPaneFooterKey = key;
-    footerEl.replaceChildren(
-      ...footer.map((line) => {
-        const row = document.createElement('div');
-        row.className = 'rp-footer-line';
-        if (/bypass permissions|dangerously|yolo/i.test(line)) row.classList.add('rp-footer-line--danger');
-        else if (/accept edits|auto-accept|plan mode/i.test(line)) row.classList.add('rp-footer-line--mode');
-        row.textContent = line;
-        return row;
-      })
-    );
+    footerEl.replaceChildren(...footer.map((line) => this._buildReadingPaneStatusLine(line)));
+  },
+
+  /**
+   * One status line of the CLI, set in the conversation's own face: the line is
+   * split into its fields (runs of 2+ spaces, " · ", " | "), a parenthesised key
+   * hint is kept but muted, and the permission mode is tinted. Nothing is dropped.
+   */
+  _buildReadingPaneStatusLine(line) {
+    const row = document.createElement('div');
+    row.className = 'rp-status';
+    const fields = String(line)
+      .split(/\s{2,}|\s+[·|]\s+/)
+      .map((f) => f.trim())
+      .filter(Boolean);
+    for (const field of fields) {
+      const item = document.createElement('span');
+      item.className = 'rp-status-item';
+      if (/bypass permissions|dangerously|yolo/i.test(field)) item.classList.add('rp-status-item--danger');
+      else if (/accept edits|auto-accept|plan mode/i.test(field)) item.classList.add('rp-status-item--mode');
+      const match = field.match(/^(.*?)\s*(\([^()]*\))\s*$/);
+      const main = document.createElement('span');
+      main.textContent = (match ? match[1] : field).replace(/^[⏵▶►»]+\s*/, '');
+      item.appendChild(main);
+      if (match && match[1]) {
+        const hint = document.createElement('span');
+        hint.className = 'rp-status-hint';
+        hint.textContent = match[2];
+        item.appendChild(hint);
+      }
+      row.appendChild(item);
+    }
+    return row;
   },
 
   // ── Composer ────────────────────────────────────────────────────────────
@@ -385,7 +550,7 @@ Object.assign(CodemanApp.prototype, {
     if (!input || input.dataset.bound) return;
     input.dataset.bound = '1';
     const grow = () => {
-      send?.toggleAttribute('disabled', !input.value.trim());
+      send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
       // Measured only while laid out: a hidden view reports scrollHeight 0.
       if (!input.offsetParent) return;
       input.style.height = 'auto';
@@ -400,14 +565,117 @@ Object.assign(CodemanApp.prototype, {
       }
     });
     send?.addEventListener('click', () => this.sendReadingPanePrompt());
+    input.addEventListener('paste', (event) => {
+      const files = Array.from(event.clipboardData?.files || []);
+      if (!files.length) return;
+      const text = event.clipboardData?.getData('text/plain') || '';
+      const media = this._admitPromptAttachments?.(files, { textPasted: !!text }) || [];
+      if (!media.length) return;
+      event.preventDefault();
+      this._attachToReadingPane(media);
+    });
+    const pane = document.getElementById('readingPane');
+    pane?.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer?.types?.includes('Files')) return;
+      event.preventDefault();
+      pane.classList.add('reading-pane--drop');
+    });
+    pane?.addEventListener('dragleave', (event) => {
+      if (!pane.contains(event.relatedTarget)) pane.classList.remove('reading-pane--drop');
+    });
+    pane?.addEventListener('drop', (event) => {
+      pane.classList.remove('reading-pane--drop');
+      const files = Array.from(event.dataTransfer?.files || []);
+      if (!files.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this._attachToReadingPane(this._admitPromptAttachments?.(files) || []);
+    });
+    document.getElementById('readingPaneAttach')?.addEventListener('click', () => {
+      const picker = document.createElement('input');
+      picker.type = 'file';
+      picker.multiple = true;
+      // The toolbar Attach input is the one list of what the server takes.
+      picker.accept = document.getElementById('attachFileInput')?.getAttribute('accept') || 'image/*';
+      picker.addEventListener('change', () => {
+        this._attachToReadingPane(this._admitPromptAttachments?.(Array.from(picker.files || [])) || []);
+      });
+      picker.click();
+    });
+    document.getElementById('readingPaneMic')?.addEventListener('click', () => {
+      if (typeof VoiceInput === 'undefined') return;
+      VoiceInput._targetSessionId = this.activeSessionId;
+      VoiceInput.toggle();
+    });
     grow();
+  },
+
+  /** Upload picked/pasted/dropped files to the active session and hold them as chips until send. */
+  async _attachToReadingPane(files) {
+    const sessionId = this.activeSessionId;
+    if (!files.length || !sessionId || typeof this._uploadAndInsertImages !== 'function') return;
+    const paths = await this._uploadAndInsertImages(files, { insert: false, sessionId });
+    if (!paths.length || sessionId !== this.activeSessionId) return;
+    this._readingPaneAttachments = [...(this._readingPaneAttachments || []), ...paths];
+    // Uploads return in selection order; when none failed, the picked names label them.
+    if (paths.length === files.length) {
+      this._readingPaneAttachmentNames ||= new Map();
+      paths.forEach((path, i) => this._readingPaneAttachmentNames.set(path, files[i].name || ''));
+    }
+    this._renderReadingPaneAttachments();
+    this._growReadingPaneInput?.();
+    document.getElementById('readingPaneInput')?.focus();
+  },
+
+  _renderReadingPaneAttachments() {
+    const tray = document.getElementById('readingPaneAttachments');
+    if (!tray) return;
+    const list = this._readingPaneAttachments || [];
+    tray.hidden = !list.length;
+    tray.replaceChildren(
+      ...list.map((path, index) => {
+        const chip = document.createElement('span');
+        chip.className = 'rp-attachment';
+        chip.title = path;
+        const name = document.createElement('span');
+        name.className = 'rp-attachment-name';
+        name.textContent = this._readingPaneAttachmentNames?.get(path) || path.split('/').pop();
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'rp-attachment-remove';
+        remove.setAttribute('aria-label', 'Remove attachment');
+        remove.textContent = '×';
+        remove.addEventListener('click', () => {
+          this._readingPaneAttachments.splice(index, 1);
+          this._renderReadingPaneAttachments();
+          this._growReadingPaneInput?.();
+        });
+        chip.append(name, remove);
+        return chip;
+      })
+    );
+  },
+
+  /** Dictation for the active session lands in the composer while the view shows. */
+  insertReadingPaneText(sessionId, text) {
+    const input = document.getElementById('readingPaneInput');
+    if (!input || sessionId !== this.activeSessionId || !this._readingPaneVisible()) return false;
+    const gap = input.value && !/\s$/.test(input.value) ? ' ' : '';
+    input.value += gap + text;
+    input.dispatchEvent(new Event('input'));
+    input.focus();
+    return true;
   },
 
   async sendReadingPanePrompt() {
     const input = document.getElementById('readingPaneInput');
     const sessionId = this.activeSessionId;
-    const text = (input?.value || '').replace(/\r\n?/g, '\n').trim();
+    const typed = (input?.value || '').replace(/\r\n?/g, '\n').trim();
+    const attached = this._readingPaneAttachments || [];
+    const text = [attached.join(' '), typed].filter(Boolean).join(' ');
     if (!input || !sessionId || !text) return;
+    this._readingPaneAttachments = [];
+    this._renderReadingPaneAttachments();
     input.value = '';
     input.dispatchEvent(new Event('input'));
     try {
@@ -423,7 +691,9 @@ Object.assign(CodemanApp.prototype, {
       this._scheduleReadingPaneLoad(1200);
       this._scheduleReadingPaneChrome(0);
     } catch (err) {
-      input.value = text;
+      input.value = typed;
+      this._readingPaneAttachments = attached;
+      this._renderReadingPaneAttachments();
       input.dispatchEvent(new Event('input'));
       this.showToast?.(`Could not send: ${err.message || err}`, 'error');
     }
@@ -435,8 +705,10 @@ Object.assign(CodemanApp.prototype, {
   onReadingPaneActiveSession() {
     this._readingPaneSignature = '';
     this._readingPaneFooterKey = null;
-    this._readingPaneAutoPeek = false;
-    this._setReadingPanePeek(false);
+    this._readingPaneLiveOpen = false;
+    this._readingPaneLiveAuto = false;
+    this._readingPaneAttachments = [];
+    this._renderReadingPaneAttachments();
     this.refreshReadingPane();
     this.onReadingPaneHooks(this.activeSessionId);
   },

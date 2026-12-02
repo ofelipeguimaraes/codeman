@@ -24522,9 +24522,9 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   max-width: var(--rp-column);
   margin: 0 auto;
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 10px 10px 10px 20px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px 10px 14px;
   border-radius: 28px;
   background: var(--rp-composer);
   border: 1px solid var(--border);
@@ -24532,7 +24532,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 }
 .reading-pane[data-site='claude'] .reading-pane-composer-box {
   border-radius: 20px;
-  padding: 12px 12px 12px 18px;
+  padding: 14px 12px 10px 14px;
 }
 .reading-pane-composer-box textarea {
   flex: 1;
@@ -24546,7 +24546,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   line-height: 1.5;
   min-height: 24px;
   max-height: 220px;
-  padding: 6px 0;
+  padding: 2px 6px;
   box-sizing: content-box;
 }
 .reading-pane-composer-box textarea:focus,
@@ -24585,12 +24585,6 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   cursor: default;
 }
 
-/* Peek: the view slides up and the live terminal's bottom rows (the CLI's composer,
-   a dialog, the working line) show underneath, typeable. */
-.reading-pane.reading-pane--peek {
-  bottom: min(46%, 22rem);
-  border-bottom: 1px solid var(--border);
-}
 .reading-pane-btn--label {
   width: auto;
   gap: 6px;
@@ -24617,49 +24611,141 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 .reading-pane-return[hidden] {
   display: none;
 }
-.rp-activity {
+.reading-pane--drop .reading-pane-composer-box {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.25);
+}
+
+/* Composer actions row: attach on the left, dictate and send on the right. */
+.rp-composer-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  max-width: var(--rp-column);
-  width: 100%;
-  margin: 0 auto 8px;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
+  gap: 6px;
+}
+.rp-composer-spacer {
+  flex: 1;
+}
+.rp-icon-btn {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
   background: transparent;
   color: var(--text-dim);
-  font: 13px/1.35 var(--font-mono);
+  cursor: pointer;
+}
+.rp-icon-btn:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.rp-icon-btn.recording {
+  color: #fff;
+  background: var(--red);
+  animation: rp-pulse 1.2s ease-in-out infinite;
+}
+.rp-attachments {
+  max-width: var(--rp-column);
+  margin: 0 auto 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rp-attachments[hidden] {
+  display: none;
+}
+.rp-attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 12px;
+  background: var(--rp-bubble);
+  border: 1px solid var(--border);
+  font: 13px/1.3 var(--ui-font);
+  color: var(--text);
+}
+.rp-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-attachment-remove {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.rp-attachment-remove:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+
+/* The agent at work: a row at the end of the conversation, opening into a card
+   that mirrors the live terminal (read-only). */
+.rp-live {
+  max-width: var(--rp-column);
+  margin: 4px auto 24px;
+  padding: 0 24px;
+}
+.rp-live[hidden] {
+  display: none;
+}
+.rp-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: 15px/1.4 var(--ui-font);
   text-align: start;
   cursor: pointer;
 }
 .rp-activity:hover {
-  background: var(--control-bg-hover);
   color: var(--text);
 }
 .rp-activity-text {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rp-activity[data-state='working'] .rp-activity-text {
+  background: linear-gradient(90deg, var(--text-dim) 0%, var(--text) 50%, var(--text-dim) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: rp-shimmer 2s linear infinite;
+}
 .rp-activity-dot {
   flex: none;
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: var(--text-muted);
 }
 .rp-activity[data-state='working'] .rp-activity-dot {
-  background: var(--accent-soft, var(--green));
+  background: var(--text);
   animation: rp-pulse 1.2s ease-in-out infinite;
 }
-.rp-activity[data-state='working'] {
-  color: var(--text);
+.reading-pane[data-site='claude'] .rp-activity[data-state='working'] .rp-activity-dot {
+  background: var(--accent);
 }
 .rp-activity[data-state='waiting'] {
-  border-color: var(--yellow);
   color: var(--text);
 }
 .rp-activity[data-state='waiting'] .rp-activity-dot {
@@ -24667,40 +24753,156 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 }
 .rp-activity-chevron {
   flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 2px;
+  border-right: 1.8px solid currentColor;
+  border-bottom: 1.8px solid currentColor;
+  transform: rotate(-45deg);
   transition: transform 0.2s ease;
 }
 .rp-activity[aria-expanded='true'] .rp-activity-chevron {
-  transform: rotate(180deg);
+  transform: rotate(45deg);
+}
+.rp-live-card {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--rp-code-bg);
+  overflow: hidden;
+}
+.rp-live-card[hidden] {
+  display: none;
+}
+.rp-live-screen {
+  margin: 0;
+  padding: 12px 14px;
+  max-height: 22rem;
+  overflow: auto;
+  font: 12.5px/1.45 var(--font-mono);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rp-live-answer {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 0 12px 12px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--rp-send-bg);
+  color: var(--rp-send-ink);
+  font: 600 14px var(--ui-font);
+  cursor: pointer;
+}
+.rp-live-answer[hidden] {
+  display: none;
 }
 @keyframes rp-pulse {
   50% {
     opacity: 0.35;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .rp-activity[data-state='working'] .rp-activity-dot {
-    animation: none;
-  }
-  .reading-pane {
-    transition: none;
+@keyframes rp-shimmer {
+  to {
+    background-position: -200% 0;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .rp-activity-dot,
+  .rp-activity-text,
+  .rp-icon-btn.recording {
+    animation: none !important;
+  }
+}
+
+/* The CLI's status lines, set in the conversation's face. */
 .rp-footer {
   max-width: var(--rp-column);
   margin: 8px auto 0;
+  padding: 0 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font: 12px/1.45 var(--font-mono);
+  font: 12.5px/1.5 var(--ui-font);
   color: var(--text-muted);
+  text-align: center;
 }
-.rp-footer-line {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+.rp-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 0;
+  row-gap: 2px;
 }
-.rp-footer-line--danger {
+.rp-status-item + .rp-status-item::before {
+  content: '·';
+  margin: 0 8px;
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+.rp-status-item {
+  font-variant-numeric: tabular-nums;
+}
+.rp-status-hint {
+  margin-inline-start: 5px;
+  opacity: 0.75;
+}
+.rp-status-item--danger > span:first-child {
   color: var(--red);
+  font-weight: 500;
 }
-.rp-footer-line--mode {
+.rp-status-item--mode > span:first-child {
   color: var(--accent-soft, var(--green));
+  font-weight: 500;
+}
+
+/* A prompt's attachments above its bubble, and prompts waiting in the CLI's queue. */
+.reading-pane .reading-pane-user {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.rp-prompt-files {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 80%;
+}
+.rp-prompt-file {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--rp-bubble);
+  color: var(--text);
+  font: 13px/1.3 var(--ui-font);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-prompt-file--image {
+  padding: 0;
+  width: 132px;
+  height: 132px;
+  border-radius: 16px;
+}
+.rp-prompt-file--image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.reading-pane-user--queued .reading-pane-bubble {
+  opacity: 0.6;
+  border: 1px dashed var(--border-light);
+}
+.rp-queued-tag {
+  font: 12px/1.3 var(--ui-font);
+  color: var(--text-muted);
 }
