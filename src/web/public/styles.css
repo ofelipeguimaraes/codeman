@@ -25799,9 +25799,13 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   color: var(--text);
   box-shadow: none;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-run-gear, .btn-shell):hover {
+/* `[class*='mode-']` here outranks the skin's earlier Run/gear hover, which painted
+   the dropdown black (--gear-hover) on these neutral buttons. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-run-gear)[class*='mode-']:hover,
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell:hover {
   background: var(--control-bg-hover);
   border-color: var(--border-light);
+  color: var(--text);
   box-shadow: none;
 }
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-shell) {
