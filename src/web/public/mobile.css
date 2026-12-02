@@ -593,6 +593,8 @@ html.mobile-init .file-browser-panel {
   .btn-icon-header.btn-session-manager,
   /* Edit history: a desktop panel; phones never show the button (opt-in, default OFF anyway). */
   .btn-icon-header.btn-edit-history,
+  /* Reading view: docks beside the terminal, a desktop layout (the pane itself needs 900px). */
+  .btn-icon-header.btn-reading-pane,
   /* Approvals bell: phones answer from the overview's NEEDS YOU rows instead
      (inline approve/deny in mobile-overview.js); the bell would only crowd the
      header it was designed to stay out of. */

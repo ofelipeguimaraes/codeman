@@ -287,7 +287,11 @@ const _SSE_HANDLER_MAP = [
 
   // Edit history (edit-history-ui.js): an open panel follows its session's tool ends
   // (and its turn ends, from _onSessionIdle: one handler per event in this map)
-  [SSE_EVENTS.TRANSCRIPT_TOOL_END, '_onEditHistoryTranscriptEvent'],
+  [SSE_EVENTS.TRANSCRIPT_TOOL_END, '_onTranscriptToolEnd'],
+  // Reading pane (reading-pane.js): the docked conversation re-reads on its session's tool
+  // starts and transcript completion too (tool ends reach it through _onTranscriptToolEnd).
+  [SSE_EVENTS.TRANSCRIPT_TOOL_START, '_onReadingPaneTranscriptEvent'],
+  [SSE_EVENTS.TRANSCRIPT_COMPLETE, '_onReadingPaneTranscriptEvent'],
 
   // Tunnel
   [SSE_EVENTS.TUNNEL_STARTED, '_onTunnelStarted'],
@@ -1252,6 +1256,7 @@ class CodemanApp {
     this.loadQuickStartCases(null, settingsPromise);
     this._initRunMode();
     this.initWebviews?.();
+    this.initReadingPane?.();
     this.setupEventListeners();
     // Mobile: ensure button taps register even when keyboard is visible.
     // On mobile, tapping a button while the soft keyboard is up causes the
@@ -3718,6 +3723,7 @@ class CodemanApp {
     // An open Edit history panel re-reads at the end of its session's turn (edit-history-ui.js),
     // not after Codeman's own keep-alive turn, which edits nothing.
     if (!data.keepAlive) this.onEditHistorySessionIdle?.(data.id);
+    if (!data.keepAlive) this.onReadingPaneSessionEvent?.(data.id);
     // Start stuck detection timer (only if no respawn running). Not at the end of Codeman's
     // own keep-alive turn (`keepAlive`): the session has been waiting since the last real
     // turn, whose timer is still running or has already fired.
@@ -3729,6 +3735,12 @@ class CodemanApp {
         this.idleTimers.delete(data.id);
       }, threshold));
     }
+  }
+
+  /** One handler per event in _SSE_HANDLER_MAP: a tool end feeds the Edit history panel and the reading pane. */
+  _onTranscriptToolEnd(data) {
+    this._onEditHistoryTranscriptEvent?.(data);
+    this.onReadingPaneSessionEvent?.(data?.sessionId);
   }
 
   _onSessionWorking(data) {
@@ -10392,6 +10404,8 @@ class CodemanApp {
     this.refreshHostWakeBanner?.(sessionId);
     // An open Edit history panel follows the active session (edit-history-ui.js; no poll).
     this.onEditHistoryActiveSession?.(sessionId);
+    // The docked reading pane follows the active session too (reading-pane.js).
+    this.onReadingPaneActiveSession?.(sessionId);
 
     // Restore flushed offset AND text IMMEDIATELY so backspace/typing work during
     // the async buffer load.  Without this, the offset is 0 during the

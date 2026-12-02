@@ -206,6 +206,7 @@
           </div>
         </div>
         <button class="btn-icon-header btn-redraw-terminal btn-redraw-terminal--hidden" onclick="app.restoreTerminalSize()" title="Redraw terminal to fit current screen (Ctrl+Shift+R)" aria-label="Redraw terminal"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg></button>
+        <button type="button" class="btn-icon-header btn-reading-pane btn-reading-pane--hidden" onclick="app.toggleReadingPane()" title="Reading view" aria-label="Toggle reading view" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M13 4v16"/><path d="M16 9h2"/><path d="M16 13h2"/></svg></button>
         <button class="btn-icon-header btn-response-viewer-header btn-response-viewer-header--hidden" onclick="app.toggleResponseViewer()" title="View last response" aria-label="View last response"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
         <button class="btn-icon-header btn-away-digest btn-away-digest--hidden" onclick="app.openAwayDigest()" title="Away Digest" aria-label="Open away digest"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg></button>
         <button class="btn-icon-header btn-session-manager btn-session-manager--hidden" onclick="app.openSessionManager()" title="Session Manager" aria-label="Open session manager"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></button>
@@ -484,6 +485,27 @@
           maxlength="65536" aria-label="CJK IME input field"
           autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       </div>
+
+      <!-- Reading pane (reading-pane.js): the active session's conversation drawn like the
+           ChatGPT / Claude web apps, beside the terminal. Shown only under the product-inspired
+           skins on a wide screen; a flex sibling of .terminal-wrap, so the terminal refits
+           through its own ResizeObserver when the pane opens, closes or is dragged. -->
+      <aside class="reading-pane" id="readingPane" aria-label="Reading view" hidden>
+        <div class="reading-pane-resize" id="readingPaneResize" role="separator" aria-orientation="vertical" aria-label="Resize reading view"></div>
+        <div class="reading-pane-head">
+          <span class="reading-pane-title">Conversation</span>
+          <button type="button" class="reading-pane-btn" onclick="app._scheduleReadingPaneLoad(0)" title="Reload" aria-label="Reload conversation"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+          <button type="button" class="reading-pane-btn" onclick="app.toggleReadingPane()" title="Hide reading view" aria-label="Hide reading view"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div class="reading-pane-body" id="readingPaneBody" data-i18n-skip></div>
+        <div class="reading-pane-composer">
+          <div class="reading-pane-composer-box">
+            <textarea id="readingPaneInput" rows="1" placeholder="Ask anything" aria-label="Message the agent" autocomplete="off" spellcheck="true"></textarea>
+            <button type="button" id="readingPaneSend" class="reading-pane-send" aria-label="Send" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
+          </div>
+          <div class="reading-pane-hint">Enter to send · Shift+Enter for a new line · the terminal stays live beside it</div>
+        </div>
+      </aside>
 
       <!-- Tile grid (tile-grid.js): 1 to 6 sessions side by side, each a
            TerminalTile. A SIBLING of .terminal-wrap, never a parent: while
@@ -4626,6 +4648,7 @@
   <script defer src="foreign-sessions.js"></script>
   <script defer src="git-status-ui.js"></script>
   <script defer src="edit-history-ui.js"></script>
+  <script defer src="reading-pane.js"></script>
   <script defer src="local-model-ui.js"></script>
   <script defer src="entrance-animations.js"></script>
   <script defer src="api-client.js"></script>

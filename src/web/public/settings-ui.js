@@ -80,6 +80,7 @@ Object.assign(CodemanApp.prototype, {
     if (data.sessionId) {
       this.clearPendingHooks(data.sessionId);
     }
+    this.onReadingPaneSessionEvent?.(data.sessionId);
     this._notifySession(data.sessionId, 'info', 'hook-stop', 'Response Complete', data.reason || 'Claude has finished responding');
   },
 

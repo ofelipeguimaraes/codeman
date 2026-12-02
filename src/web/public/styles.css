@@ -24281,3 +24281,329 @@ body.keyboard-visible .terminal-container .xterm-screen {
     transform: none;
   }
 }
+
+/* ===== Reading pane (reading-pane.js) =====
+   The active session's conversation drawn like the ChatGPT / Claude web apps,
+   docked beside the terminal under the product-inspired skins only. Everything
+   is scoped to .reading-pane, so the Response Viewer modal keeps its cards. */
+.btn-reading-pane.btn-reading-pane--hidden {
+  display: none;
+}
+.btn-reading-pane[aria-pressed='true'] {
+  color: var(--text);
+  background: var(--control-bg-hover);
+}
+.reading-pane {
+  --rp-bubble: #f4f4f4;
+  --rp-composer: #ffffff;
+  --rp-code-bg: #f9f9f9;
+  --rp-inline-code: #ececec;
+  --rp-send-bg: #0d0d0d;
+  --rp-send-ink: #ffffff;
+  --rp-column: 48rem;
+  --rp-text-font: var(--ui-font);
+  --rp-text-size: 16px;
+  --rp-text-lh: 1.75;
+  flex: 0 0 48%;
+  min-width: 340px;
+  max-width: calc(100% - 420px);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border-inline-start: 1px solid var(--border);
+  overflow: hidden;
+  font-family: var(--ui-font);
+  color: var(--text);
+}
+.reading-pane[hidden] {
+  display: none;
+}
+html[data-skin='chatgpt-like-dark'] .reading-pane {
+  --rp-bubble: #303030;
+  --rp-composer: #303030;
+  --rp-code-bg: #171717;
+  --rp-inline-code: #424242;
+  --rp-send-bg: #ececec;
+  --rp-send-ink: #0d0d0d;
+}
+.reading-pane[data-site='claude'] {
+  --rp-bubble: #efefef;
+  --rp-composer: #ffffff;
+  --rp-code-bg: #f9f9f9;
+  --rp-inline-code: #efefef;
+  --rp-send-bg: var(--accent);
+  --rp-send-ink: #ffffff;
+  --rp-column: 44rem;
+  --rp-text-font: var(--skin-serif, Georgia, serif);
+  --rp-text-size: 16.5px;
+  --rp-text-lh: 1.65;
+}
+html[data-skin='claude-like-dark'] .reading-pane {
+  --rp-bubble: #262626;
+  --rp-composer: #262626;
+  --rp-code-bg: #141414;
+  --rp-inline-code: #303030;
+}
+.reading-pane-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -3px;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+.reading-pane-resize:hover,
+.reading-pane--resizing .reading-pane-resize {
+  background: rgba(var(--accent-rgb), 0.25);
+}
+.reading-pane--resizing {
+  user-select: none;
+}
+.reading-pane-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 14px 6px 20px;
+  flex: 0 0 auto;
+}
+.reading-pane-title {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.reading-pane-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.reading-pane-btn:hover {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.reading-pane-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 24px 24px;
+}
+.reading-pane-column {
+  max-width: var(--rp-column);
+  margin: 0 auto;
+}
+.reading-pane-empty {
+  margin-top: 28vh;
+  text-align: center;
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: -0.02em;
+}
+.reading-pane[data-site='claude'] .reading-pane-empty {
+  font-family: var(--rp-text-font);
+  font-weight: 400;
+  font-size: 32px;
+}
+/* Messages: no cards, no badges — the sites draw neither. */
+.reading-pane .rv-message,
+.reading-pane .rv-message.rv-msg-user,
+.reading-pane .rv-message.rv-msg-assistant,
+.reading-pane .rv-message.rv-msg-cont {
+  margin: 0 0 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.reading-pane .rv-message.rv-msg-cont {
+  margin-top: -14px;
+}
+.reading-pane .rv-message.rv-msg-cont > .rv-text {
+  border-top: 0;
+  padding-top: 0;
+}
+.reading-pane .rv-role {
+  display: none;
+}
+.reading-pane-user {
+  display: flex;
+  justify-content: flex-end;
+}
+.reading-pane-bubble {
+  max-width: 72%;
+  padding: 10px 18px;
+  border-radius: 22px;
+  background: var(--rp-bubble);
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: 16px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reading-pane[data-site='claude'] .reading-pane-bubble {
+  border-radius: 14px;
+  padding: 10px 16px;
+}
+.reading-pane .rv-text {
+  font-family: var(--rp-text-font);
+  font-size: var(--rp-text-size);
+  line-height: var(--rp-text-lh);
+  color: var(--text);
+}
+.reading-pane .rv-text p {
+  margin: 0 0 1em;
+}
+.reading-pane .rv-text h1,
+.reading-pane .rv-text h2,
+.reading-pane .rv-text h3,
+.reading-pane .rv-text h4 {
+  color: var(--text);
+  border: 0;
+  padding: 0;
+  text-transform: none;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+.reading-pane .rv-text h1 { font-size: 1.5em; }
+.reading-pane .rv-text h2 { font-size: 1.25em; }
+.reading-pane .rv-text h3 { font-size: 1.1em; }
+.reading-pane .rv-text h4 { font-size: 1em; }
+.reading-pane .rv-text strong {
+  font-weight: 600;
+  color: var(--text);
+}
+.reading-pane .rv-text ul,
+.reading-pane .rv-text ol {
+  padding-inline-start: 1.6em;
+  margin: 0.4em 0 1em;
+}
+.reading-pane .rv-text li {
+  margin-bottom: 0.4em;
+}
+.reading-pane .rv-text code {
+  background: var(--rp-inline-code);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.15em 0.4em;
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  font-weight: 500;
+}
+.reading-pane .rv-text pre {
+  background: var(--rp-code-bg);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  border-radius: 16px;
+  padding: 16px 18px;
+  line-height: 1.55;
+}
+.reading-pane .rv-text pre code {
+  background: none;
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 1.55;
+  display: block;
+}
+.reading-pane .rv-text blockquote {
+  background: none;
+  border-inline-start-color: var(--border-light);
+  color: var(--text-dim);
+}
+.reading-pane .rv-text a {
+  color: var(--text);
+  border-bottom: 1px solid var(--text-muted);
+}
+html[data-skin^='claude-like'] .reading-pane .rv-text a {
+  color: var(--session-blue);
+  border-bottom-color: transparent;
+  text-decoration: underline;
+}
+/* Composer: the sites' rounded prompt box, send button inside. */
+.reading-pane-composer {
+  flex: 0 0 auto;
+  padding: 8px 24px 12px;
+}
+.reading-pane-composer-box {
+  max-width: var(--rp-column);
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 10px 10px 20px;
+  border-radius: 28px;
+  background: var(--rp-composer);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.reading-pane[data-site='claude'] .reading-pane-composer-box {
+  border-radius: 20px;
+  padding: 12px 12px 12px 18px;
+}
+.reading-pane-composer-box textarea {
+  flex: 1;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--ui-font);
+  font-size: 16px;
+  line-height: 1.5;
+  min-height: 24px;
+  max-height: 220px;
+  padding: 6px 0;
+  box-sizing: content-box;
+}
+.reading-pane-composer-box textarea:focus,
+.reading-pane-composer-box textarea:focus-visible {
+  outline: none;
+  box-shadow: none;
+  border: 0;
+}
+.reading-pane-composer-box:focus-within {
+  border-color: var(--border-light);
+}
+.reading-pane-composer-box textarea::placeholder {
+  color: var(--text-muted);
+}
+.reading-pane-send {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--rp-send-bg);
+  color: var(--rp-send-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.reading-pane[data-site='claude'] .reading-pane-send {
+  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  flex-basis: 34px;
+}
+.reading-pane-send:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.reading-pane-hint {
+  max-width: var(--rp-column);
+  margin: 6px auto 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
