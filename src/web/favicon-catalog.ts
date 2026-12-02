@@ -135,6 +135,38 @@ function peek(shape: string, eyesSvg: string, decor = ''): string {
 
 const EYES = peekEyes(26, 41, 43, 30);
 
+// Heads drawn UPRIGHT around (0, 0) with a radius of about 48 and then tilted into the
+// same peeking pose as the sphere: centre low and to the right, top toward the upper
+// left. Ears, stems, leaves and antennas are drawn on top of the head in that frame,
+// so they always land on the visible part of the head instead of being cropped away.
+const HEAD_POSE = 'translate(56 64) rotate(-24)';
+const HEAD_SHADE =
+  '<radialGradient id="q" gradientUnits="userSpaceOnUse" cx="-8" cy="-45" r="50">' +
+  '<stop offset="0" stop-color="#fff" stop-opacity=".42"/>' +
+  '<stop offset=".5" stop-color="#fff" stop-opacity="0"/>' +
+  '<stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient>';
+
+/** Eyes in the head frame: two upright capsules that the pose tilts to look up and right. */
+function headEyes(fill = '{ink}', y = -31, len = 15, w = 6.2): string {
+  const one = (x: number, yy: number) =>
+    `<rect x="${x - w / 2}" y="${yy - len / 2}" width="${w}" height="${len}" rx="${w / 2}"/>`;
+  return `<g fill="${fill}">${one(-18, y + 2)}${one(0, y - 1)}</g>`;
+}
+
+/**
+ * A peeking head in the head frame: `shape` (no fill) becomes the shaded head,
+ * `under` is drawn before it (ears behind the head), `over` after it (faces,
+ * stems, leaves), then the eyes. Everything is clipped to the rounded tile.
+ */
+function head(shape: string, opts: { under?: string; over?: string; eyes?: string } = {}): string {
+  return (
+    `${OPEN}<defs>${PEEK_CLIP}${HEAD_SHADE}<g id="b">${shape}</g></defs>${TILE}` +
+    `<g clip-path="url(#t)"><g transform="${HEAD_POSE}">${opts.under ?? ''}` +
+    '<use href="#b" fill="{fg}"/><use href="#b" fill="url(#q)"/>' +
+    `${opts.over ?? ''}${opts.eyes ?? headEyes()}</g></g></svg>`
+  );
+}
+
 export const FAVICON_ICONS: readonly FaviconIcon[] = [
   // ── Buddies (peeking) ────────────────────────────────────────────────────
   {
@@ -162,127 +194,125 @@ export const FAVICON_ICONS: readonly FaviconIcon[] = [
     id: 'buddy-drop',
     label: 'Drop',
     group: 'buddy',
-    svg: peek(
-      '<path id="b" d="M10 6C26 10 44 22 54 34 74 58 64 92 40 92 16 92 2 70 6 48 8 32 8 18 10 6z"/>',
-      peekEyes(24, 46, 39, 40)
-    ),
+    svg: head('<path d="M0-70C10-54 48-30 48 2A48 48 0 0 1-48 2C-48-30-10-54 0-70z"/>', {
+      eyes: headEyes('{ink}', -22),
+    }),
   },
   {
     id: 'buddy-cat',
     label: 'Kitty',
     group: 'buddy',
-    svg: peek(
-      '<g id="b"><circle cx="54" cy="66" r="48"/><path d="M8 40 6 8 34 22zM40 18 58 -4 66 26z"/></g>',
-      peekEyes(27, 46, 44, 37),
-      '<path d="M11 34 10 14 26 23zM45 18 56 4 60 22z" fill="{ink}" opacity=".18"/>'
+    svg: head(
+      '<circle r="48"/><path d="M-46-14C-44-38-40-56-34-66-24-60-14-52-6-46z"/><path d="M42-22C38-42 32-56 26-64 18-58 10-52 4-48z"/>',
+      {
+        over: '<path d="M-38-30C-37-42-34-52-31-58-25-54-19-50-15-47z" fill="{ink}" opacity=".18"/>',
+        eyes: headEyes('{ink}', -24),
+      }
     ),
   },
   {
     id: 'buddy-bunny',
     label: 'Bunny',
     group: 'buddy',
-    svg: peek(
-      '<g id="b"><circle cx="54" cy="68" r="46"/>' +
-        '<rect x="14" y="-6" width="15" height="44" rx="7.5" transform="rotate(-22 21 16)"/>' +
-        '<rect x="38" y="-12" width="15" height="40" rx="7.5" transform="rotate(10 45 8)"/></g>',
-      peekEyes(28, 47, 45, 39),
-      '<g fill="{ink}" opacity=".16"><rect x="18" y="0" width="7" height="32" rx="3.5" transform="rotate(-22 21 16)"/>' +
-        '<rect x="42" y="-6" width="7" height="28" rx="3.5" transform="rotate(10 45 8)"/></g>'
+    svg: head(
+      '<circle r="48"/><rect x="-32" y="-96" width="20" height="62" rx="10"/><rect x="4" y="-98" width="20" height="62" rx="10"/>',
+      {
+        over: '<g fill="{ink}" opacity=".16"><rect x="-27" y="-88" width="10" height="44" rx="5"/><rect x="9" y="-90" width="10" height="44" rx="5"/></g>',
+        eyes: headEyes('{ink}', -22),
+      }
     ),
   },
   {
     id: 'buddy-antenna',
     label: 'Antenna',
     group: 'buddy',
-    svg: peek(
-      '<circle id="b" cx="58" cy="68" r="50"/>',
-      peekEyes(28, 46, 45, 36),
-      '<path d="M34 22 28 8" stroke="{fg}" stroke-width="3" stroke-linecap="round"/><circle cx="27" cy="7" r="5" fill="{fg}"/>'
-    ),
+    svg: head('<circle r="48"/>', {
+      under: '<path d="M-8-46-12-68" stroke="{fg}" stroke-width="3.5" stroke-linecap="round"/>',
+      over: '<circle cx="-12" cy="-70" r="5.5" fill="{fg}"/>',
+    }),
   },
   {
     id: 'buddy-apple',
     label: 'Apple',
     group: 'buddy',
-    svg: peek(
-      '<path id="b" d="M40 24c-12-10-38-8-40 20-2 26 14 50 30 50 4 0 8-2 12-2s8 2 12 2c16 0 32-24 30-50-2-28-30-30-44-20z"/>',
-      peekEyes(22, 46, 38, 38),
-      `<path d="M40 24c0-8 2-13 6-17" stroke="${STEM}" stroke-width="4" fill="none" stroke-linecap="round"/>` +
-        `<path d="M46 12c5-8 13-9 18-7-2 6-9 11-18 7z" fill="${LEAF}"/>`
-    ),
+    svg: head('<path d="M0-38C-14-52-50-48-50-8-50 28-22 48 0 48S50 28 50-8C50-48 14-52 0-38z"/>', {
+      over:
+        `<path d="M0-38C0-46 2-53 6-58" stroke="${STEM}" stroke-width="4" fill="none" stroke-linecap="round"/>` +
+        `<path d="M6-52C12-62 22-64 30-60 26-52 16-48 6-52z" fill="${LEAF}"/>`,
+      eyes: headEyes('{ink}', -20),
+    }),
   },
   {
     id: 'buddy-orange',
     label: 'Orange',
     group: 'buddy',
-    svg: peek(
-      '<circle id="b" cx="54" cy="66" r="48"/>',
-      peekEyes(26, 46, 42, 37),
-      `<path d="M38 22c0-5 0-8 2-11" stroke="${STEM}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
-        `<path d="M40 14c5-8 13-9 19-7-2 6-9 10-19 7z" fill="${LEAF}"/>` +
-        '<g fill="{ink}" opacity=".14"><circle cx="20" cy="56" r="1.4"/><circle cx="30" cy="30" r="1.4"/><circle cx="52" cy="26" r="1.4"/><circle cx="36" cy="56" r="1.4"/></g>'
-    ),
+    svg: head('<circle r="48"/>', {
+      over:
+        `<path d="M0-47C0-51 1-54 3-57" stroke="${STEM}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
+        `<path d="M3-54C9-62 18-63 25-59 21-52 12-50 3-54z" fill="${LEAF}"/>` +
+        '<g fill="{ink}" opacity=".14"><circle cx="-30" cy="-12" r="1.5"/><circle cx="-34" cy="-30" r="1.5"/><circle cx="16" cy="-40" r="1.5"/><circle cx="-14" cy="-6" r="1.5"/></g>',
+    }),
   },
   {
     id: 'buddy-strawberry',
     label: 'Strawberry',
     group: 'buddy',
-    svg: peek(
-      '<path id="b" d="M2 36C2 24 12 18 22 18c8 0 14 4 22 4s14-4 22-4c10 0 20 6 20 18 0 24-22 48-42 60C24 84 2 60 2 36z"/>',
-      peekEyes(24, 42, 40, 36),
-      '<g fill="{ink}" opacity=".28"><ellipse cx="12" cy="42" rx="1.4" ry="2.2"/><ellipse cx="20" cy="58" rx="1.4" ry="2.2"/>' +
-        '<ellipse cx="34" cy="56" rx="1.4" ry="2.2"/><ellipse cx="54" cy="30" rx="1.4" ry="2.2"/><ellipse cx="52" cy="50" rx="1.4" ry="2.2"/></g>' +
-        `<path d="M14 16l7 6 5-10 6 10 6-10 6 10 7-6-2 9H16z" fill="${LEAF}"/>`
-    ),
+    svg: head('<path d="M-50-22C-50-44-26-50 0-44 26-50 50-44 50-22 50 18 22 50 0 62-22 50-50 18-50-22z"/>', {
+      over:
+        '<g fill="{ink}" opacity=".26"><ellipse cx="-36" cy="-14" rx="1.5" ry="2.3"/><ellipse cx="-28" cy="4" rx="1.5" ry="2.3"/>' +
+        '<ellipse cx="-12" cy="-6" rx="1.5" ry="2.3"/><ellipse cx="22" cy="-26" rx="1.5" ry="2.3"/></g>' +
+        `<path d="M-16-44C-14-50-8-52-4-50-2-56 4-58 8-54 12-58 18-56 18-50 22-50 26-46 24-42 12-38-6-38-16-44z" fill="${LEAF}"/>` +
+        `<path d="M3-52C3-57 4-60 6-63" stroke="${LEAF}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+      eyes: headEyes('{ink}', -22),
+    }),
   },
   {
     id: 'buddy-pear',
     label: 'Pear',
     group: 'buddy',
-    svg: peek(
-      '<path id="b" d="M38 16c-8 0-11 6-11 14 0 8-20 14-20 36 0 16 14 26 33 26s33-10 33-26c0-22-20-28-20-36 0-8-3-14-11-14z"/>',
-      peekEyes(26, 46, 41, 40),
-      `<path d="M38 16c0-4 1-7 4-10" stroke="${STEM}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
-        `<path d="M42 10c4-5 10-5 14-3-3 5-8 7-14 3z" fill="${LEAF}"/>`
+    svg: head(
+      '<path d="M0-64C-12-64-16-54-16-42S-50-18-50 14C-50 40-26 56 0 56S50 40 50 14 16-30 16-42 12-64 0-64z"/>',
+      {
+        over:
+          `<path d="M0-64C0-70 2-74 5-78" stroke="${STEM}" stroke-width="3.5" fill="none" stroke-linecap="round"/>` +
+          `<path d="M5-74C11-81 19-82 25-78 21-71 13-70 5-74z" fill="${LEAF}"/>`,
+        eyes: headEyes('{ink}', -18, 13, 5.6),
+      }
     ),
-  },
-  {
-    id: 'buddy-bubble',
-    label: 'Chat bubble',
-    group: 'buddy',
-    svg: peek('<rect id="b" x="14" y="22" width="96" height="80" rx="30"/>', peekEyes(26, 40, 42, 33)),
   },
   // ── Robots ───────────────────────────────────────────────────────────────
   {
     id: 'robot-classic',
     label: 'Robot',
     group: 'robot',
-    svg: body(
-      '<g id="b"><rect x="12" y="20" width="40" height="32" rx="8"/><rect x="7" y="30" width="6" height="12" rx="2"/><rect x="51" y="30" width="6" height="12" rx="2"/></g>',
-      '<path d="M32 20v-8" stroke="{fg}" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="10" r="4" fill="{fg}"/>' +
-        '<circle cx="24" cy="34" r="5" fill="{ink}"/><circle cx="40" cy="34" r="5" fill="{ink}"/>' +
-        '<circle cx="25.5" cy="32.5" r="1.6" fill="{fg}"/><circle cx="41.5" cy="32.5" r="1.6" fill="{fg}"/>' +
-        '<rect x="24" y="43" width="16" height="4" rx="2" fill="{ink}"/>'
-    ),
+    svg: head('<rect x="-46" y="-48" width="92" height="96" rx="16"/>', {
+      under:
+        '<path d="M-6-48V-64" stroke="{fg}" stroke-width="3.5" stroke-linecap="round"/>' +
+        '<rect x="-56" y="-26" width="12" height="20" rx="4" fill="{fg}"/>',
+      over: '<circle cx="-6" cy="-66" r="5.5" fill="{fg}"/><rect x="-34" y="-12" width="30" height="4.5" rx="2.25" fill="{ink}" opacity=".55"/>',
+    }),
   },
   {
     id: 'robot-visor',
     label: 'Visor bot',
     group: 'robot',
-    svg: body(
-      '<rect id="b" x="10" y="14" width="44" height="40" rx="18"/>',
-      '<rect x="15" y="25" width="34" height="15" rx="7.5" fill="{ink}"/>' + eyes(33, 32.5, 0.55, '{fg}')
-    ),
+    svg: head('<rect x="-48" y="-48" width="96" height="96" rx="34"/>', {
+      over: '<rect x="-38" y="-44" width="52" height="26" rx="13" fill="{ink}"/>',
+      eyes: headEyes('{fg}', -31, 13, 5.4),
+    }),
   },
   {
     id: 'robot-dome',
     label: 'Dome bot',
     group: 'robot',
-    svg: body(
-      '<path id="b" d="M12 44V34a20 20 0 0 1 40 0v10a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8z"/>',
-      '<path d="M32 14V8" stroke="{fg}" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="7" r="3.5" fill="{fg}"/>' +
-        eyes(35, 36)
-    ),
+    svg: head('<path d="M-48 48V-2A48 48 0 0 1 48-2V48z"/>', {
+      under: '<path d="M-20-44A14 14 0 0 1 8-44z" fill="{fg}"/>',
+      over:
+        '<path d="M-20-44A14 14 0 0 1 8-44z" fill="#fff" opacity=".35"/>' +
+        '<path d="M-48 2H48" stroke="{ink}" stroke-width="3" opacity=".3"/>' +
+        '<g fill="{ink}" opacity=".3"><circle cx="-38" cy="12" r="2.4"/><circle cx="-22" cy="12" r="2.4"/><circle cx="-6" cy="12" r="2.4"/></g>',
+      eyes: headEyes('{ink}', -22),
+    }),
   },
   {
     id: 'robot-tv',
@@ -300,16 +330,12 @@ export const FAVICON_ICONS: readonly FaviconIcon[] = [
     id: 'penguin',
     label: 'Penguin',
     group: 'tech',
-    svg: flat(
-      '<ellipse cx="16" cy="38" rx="5" ry="11" transform="rotate(20 16 38)" fill="{fg}"/>' +
-        '<ellipse cx="48" cy="38" rx="5" ry="11" transform="rotate(-20 48 38)" fill="{fg}"/>' +
-        '<ellipse cx="32" cy="35" rx="17" ry="22" fill="{fg}"/>' +
-        '<ellipse cx="32" cy="40" rx="11" ry="15" fill="#fff" opacity=".92"/>' +
-        '<circle cx="27" cy="23" r="3.6" fill="#fff"/><circle cx="37" cy="23" r="3.6" fill="#fff"/>' +
-        '<circle cx="28" cy="21.8" r="1.8" fill="#111"/><circle cx="38" cy="21.8" r="1.8" fill="#111"/>' +
-        '<path d="M28.5 28h7L32 32.5z" fill="#f59e0b"/>' +
-        '<ellipse cx="25" cy="57" rx="6" ry="2.8" fill="#f59e0b"/><ellipse cx="39" cy="57" rx="6" ry="2.8" fill="#f59e0b"/>'
-    ),
+    svg: head('<circle r="48"/>', {
+      over:
+        '<g fill="#fff" opacity=".95"><ellipse cx="-19" cy="-23" rx="9.5" ry="13"/><ellipse cx="1" cy="-26" rx="9.5" ry="13"/></g>' +
+        '<path d="M-16-8H0L-8 1z" fill="#f59e0b"/>',
+      eyes: headEyes('#111', -24, 12, 5.4),
+    }),
   },
   {
     id: 'terminal',
