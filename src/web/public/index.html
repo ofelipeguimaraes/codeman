@@ -845,14 +845,6 @@
             <span class="btn-shell-label">Run Shell</span>
             <span class="btn-toolbar-icon run-mode-dot shell" aria-hidden="true"></span>
           </button>
-          <!-- Open a saved web page as a tab. Shown only under the Claude and ChatGPT
-               skins, where the toolbar is icons; the other skins reach it from the Run menu. -->
-          <div class="web-quick-group">
-            <button class="btn-toolbar btn-web" id="webQuickBtn" onclick="app.toggleWebQuickMenu(event)" title="Open a web page" aria-label="Open a web page" aria-haspopup="menu" aria-expanded="false">
-              <span class="btn-toolbar-icon run-mode-dot web" aria-hidden="true"></span>
-            </button>
-            <div class="run-mode-menu web-quick-menu" id="webQuickMenu" role="menu"></div>
-          </div>
           <!-- Phone-only: replaces the Shell button under 600px (Shell moves into the Run
                dropdown there). Sends a bare Enter to the active session, the complement
                to the accessory bar's Esc. Hidden everywhere else — see styles.css. -->
