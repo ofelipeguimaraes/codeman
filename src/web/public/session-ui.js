@@ -243,10 +243,23 @@ Object.assign(CodemanApp.prototype, {
   // Quick Start
   // ═══════════════════════════════════════════════════════════════
 
-  formatCasePickerLabel(c) {
-    if (c?.location === 'remote' && c.remote?.hostId) return `${c.name} @ ${c.remote.hostId}`;
-    if (c?.location === 'docker') return `${c.name} (${this.dockerCaseTag(c.docker?.hostId)})`;
-    return c?.name || '';
+  formatCasePickerLabel(c, mode = this._casePickerLabelMode) {
+    // App Settings → Bottom bar → Case picker shows: the name (default) or the folder.
+    const shown = mode === 'path' ? this.casePickerPath(c) || c?.name : c?.name;
+    if (c?.location === 'remote' && c.remote?.hostId) return `${shown} @ ${c.remote.hostId}`;
+    if (c?.location === 'docker') return `${shown} (${this.dockerCaseTag(c.docker?.hostId)})`;
+    return shown || '';
+  },
+
+  /**
+   * A case's folder as the picker writes it: from `~` when it lies in a home folder
+   * (/Users/<you>, /home/<you>, /root), in full otherwise. A remote or Docker case
+   * shows its folder on that host or in that container.
+   */
+  casePickerPath(c) {
+    const path = (c?.location === 'remote' && c.remote?.path) || (c?.location === 'docker' && c.docker?.path) || c?.path || '';
+    if (c?.location === 'remote') return path;
+    return path.replace(/^(?:\/Users\/[^/]+|\/home\/[^/]+|\/root)(?=\/|$)/, '~');
   },
 
   // Short parenthetical tag for a dockerized case: '(docker)' for the default /
@@ -2065,6 +2078,16 @@ Object.assign(CodemanApp.prototype, {
     if (gearBtn) {
       gearBtn.className = `btn-toolbar btn-run-gear mode-${mode}`;
     }
+    // The logo slot (shown instead of the label by the Claude and ChatGPT skins):
+    // the same `.run-mode-dot <id>` the Run menu draws, so every CLI with a logo has one.
+    const logo = document.getElementById('runBtnLogo');
+    if (logo) logo.className = `run-btn-logo run-mode-dot ${/^[a-z][a-z0-9-]{0,23}$/.test(mode) ? mode : ''}`;
+    if (runBtn) {
+      const entry = registryCliById(mode);
+      const name = mode === 'shell' ? 'Shell' : entry?.label || mode;
+      runBtn.title = `Run ${name}`;
+      runBtn.setAttribute?.('aria-label', `Run ${name}`);
+    }
     if (label) {
       const registryEntry = registryCliById(mode);
       label.textContent = mode === 'opencode' ? 'Run OC' : mode === 'codex' ? 'Run CX' : mode === 'gemini' ? 'Run GM' : mode === 'antigravity' ? 'Run AG' : mode === 'pi' ? 'Run PI' : mode === 'grok' ? 'Run GK' : mode === 'deepseek' ? 'Run DS' : mode === 'omp' ? 'Run OMP' : mode === 'shell' ? 'Run SH' : registryEntry ? `Run ${registryEntry.shortBadge}` : 'Run';
@@ -2544,7 +2567,11 @@ Object.assign(CodemanApp.prototype, {
    * unconditionally today, but a throw here would escape the launch-error path.
    */
   _readTabCount(override) {
-    return Math.min(20, Math.max(1, override ?? (parseInt(document.getElementById('tabCount')?.value) || 1)));
+    // With the stepper switched off (App Settings → Bottom bar) a hidden count must
+    // not keep starting several sessions.
+    const hidden = !!document.documentElement?.classList?.contains('toolbar-hide-instance-count');
+    const shown = hidden ? 1 : parseInt(document.getElementById('tabCount')?.value) || 1;
+    return Math.min(20, Math.max(1, override ?? shown));
   },
 
   /**

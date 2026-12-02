@@ -786,6 +786,8 @@
             <button class="btn-toolbar btn-run" id="runBtn" onclick="app.run()" title="Run">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               <span id="runBtnLabel">Run</span>
+              <!-- The CLI's logo: what the Claude and ChatGPT skins show in place of the label. -->
+              <span class="run-btn-logo run-mode-dot claude" id="runBtnLogo" aria-hidden="true"></span>
             </button>
             <button class="btn-toolbar btn-run-gear" onclick="app.toggleRunModeMenu(event)" title="Select AI backend">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
@@ -839,9 +841,18 @@
           <button class="btn-toolbar btn-stop" onclick="app.stopClaude()" title="Stop (Ctrl+C)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
           </button>
-          <button class="btn-toolbar btn-shell" onclick="app.runShell()" title="Run Shell">
-            Run Shell
+          <button class="btn-toolbar btn-shell" onclick="app.runShell()" title="Run Shell" aria-label="Run Shell">
+            <span class="btn-shell-label">Run Shell</span>
+            <span class="btn-toolbar-icon run-mode-dot shell" aria-hidden="true"></span>
           </button>
+          <!-- Open a saved web page as a tab. Shown only under the Claude and ChatGPT
+               skins, where the toolbar is icons; the other skins reach it from the Run menu. -->
+          <div class="web-quick-group">
+            <button class="btn-toolbar btn-web" id="webQuickBtn" onclick="app.toggleWebQuickMenu(event)" title="Open a web page" aria-label="Open a web page" aria-haspopup="menu" aria-expanded="false">
+              <span class="btn-toolbar-icon run-mode-dot web" aria-hidden="true"></span>
+            </button>
+            <div class="run-mode-menu web-quick-menu" id="webQuickMenu" role="menu"></div>
+          </div>
           <!-- Phone-only: replaces the Shell button under 600px (Shell moves into the Run
                dropdown there). Sends a bare Enter to the active session, the complement
                to the accessory bar's Esc. Hidden everywhere else — see styles.css. -->
@@ -2373,6 +2384,23 @@
               <div class="set-group">
                 <div class="set-group-head"><h4>Bottom bar</h4></div>
                 <div class="set-group-body">
+                  <div class="set-row has-field" data-search="case picker name path folder directory bottom bar toolbar select tilde home">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Case picker shows <span class="set-scope">device</span></span>
+                      <span class="set-row-desc">What the case box beside Run shows: the case's name, or its folder, written from ~ when it is inside your home folder (~/Projetos/codeman) and in full otherwise. Name by default.</span>
+                    </div>
+                    <select id="appSettingsCasePickerLabel" class="set-select">
+                      <option value="name">Name</option>
+                      <option value="path">Folder path</option>
+                    </select>
+                  </div>
+                  <div class="set-row" data-search="instance count stepper sessions how many run bottom bar toolbar">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Instance count <span class="set-scope">device</span></span>
+                      <span class="set-row-desc">The − 1 + stepper beside Run, for starting several sessions at once. Off hides it, and Run always starts one. On by default.</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowInstanceCount"><span class="slider"></span></label>
+                  </div>
                   <div class="set-row" data-search="git status uncommitted unpushed commit push indicator bottom bar toolbar">
                     <div class="set-row-text">
                       <span class="set-row-label">Git status <span class="set-scope">device</span></span>

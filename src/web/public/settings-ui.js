@@ -633,6 +633,8 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowAwayDigestButton').checked = settings.showAwayDigestButton ?? defaults.showAwayDigestButton ?? false;
     document.getElementById('appSettingsShowCronButton').checked = settings.showCronButton ?? defaults.showCronButton ?? false;
     document.getElementById('appSettingsShowGitStatus').checked = settings.showGitStatus ?? defaults.showGitStatus ?? false;
+    document.getElementById('appSettingsShowInstanceCount').checked = settings.showInstanceCount !== false;
+    document.getElementById('appSettingsCasePickerLabel').value = settings.casePickerLabel === 'path' ? 'path' : 'name';
     document.getElementById('appSettingsGitStatusTree').checked = settings.gitStatusTree ?? defaults.gitStatusTree ?? true;
     document.getElementById('appSettingsGitStatusMaxRepos').value = settings.gitStatusMaxRepos ?? defaults.gitStatusMaxRepos ?? 12;
     document.getElementById('appSettingsGitStatusTimeout').value = settings.gitStatusTimeoutSeconds ?? defaults.gitStatusTimeoutSeconds ?? 30;
@@ -3202,6 +3204,8 @@ Object.assign(CodemanApp.prototype, {
       showAwayDigestButton: document.getElementById('appSettingsShowAwayDigestButton').checked,
       showCronButton: document.getElementById('appSettingsShowCronButton').checked,
       showGitStatus: document.getElementById('appSettingsShowGitStatus').checked,
+      showInstanceCount: document.getElementById('appSettingsShowInstanceCount').checked,
+      casePickerLabel: document.getElementById('appSettingsCasePickerLabel').value === 'path' ? 'path' : 'name',
       gitStatusTree: document.getElementById('appSettingsGitStatusTree').checked,
       // Clamped here and again on the server; an empty or odd value falls back to the default.
       gitStatusMaxRepos: Math.min(50, Math.max(1, parseInt(document.getElementById('appSettingsGitStatusMaxRepos').value, 10) || 12)),
@@ -3497,6 +3501,9 @@ Object.assign(CodemanApp.prototype, {
       // from SettingsUpdateSchema (.strict()), so sending it would 400 the PUT.
       showLocalModelButton: _slmb,
       conversationAgentCards: _cac,
+      // The toolbar's instance-count stepper: per-device, absent from the .strict() schema.
+      showInstanceCount: _sic,
+      casePickerLabel: _cpl,
       conversationAgentNames: _can,
       // Same as Split: a per-device header button (and the Tiles chord), absent
       // from SettingsUpdateSchema (.strict()), so sending it 400s the whole PUT.
@@ -4894,6 +4901,22 @@ Object.assign(CodemanApp.prototype, {
     // The tab's "+" (new session beside it): per-device and opt-in everywhere,
     // like the pop-out button. On a phone it also widens the active tab (mobile.css).
     document.documentElement.classList.toggle('tabs-show-new', settings.showTabNewButton === true);
+    // The toolbar's instance-count stepper (default on). Off, Run starts one session
+    // (_readTabCount reads the same class).
+    document.documentElement.classList.toggle('toolbar-hide-instance-count', settings.showInstanceCount === false);
+    // The case box beside Run: name or folder path (App Settings → Bottom bar).
+    const caseLabel = settings.casePickerLabel === 'path' ? 'path' : 'name';
+    if (this._casePickerLabelMode !== caseLabel) {
+      this._casePickerLabelMode = caseLabel;
+      const caseSelect = document.getElementById('quickStartCase');
+      // Before the cases load there is nothing to relabel (they are drawn with the mode).
+      if (caseSelect && this.cases?.length) {
+        const previous = caseSelect.value;
+        this.renderQuickStartCaseSelectOptions?.(caseSelect, this.getCasePickerOptions?.() || []);
+        caseSelect.value = previous;
+        this.updateCasePickerInput?.(previous);
+      }
+    }
     const compactHeader = MobileDetection.getDeviceType() !== 'desktop';
     const showFontControls = compactHeader ? false : (settings.showFontControls ?? defaults.showFontControls ?? false);
     const showSystemStats = compactHeader ? false : (settings.showSystemStats ?? defaults.showSystemStats ?? true);
@@ -5425,6 +5448,8 @@ Object.assign(CodemanApp.prototype, {
       'showSplitButton',
       'showLocalModelButton',
       'conversationAgentCards',
+      'showInstanceCount',
+      'casePickerLabel',
       'conversationAgentNames',
       'showTileGridButton',
       'tileDetachEnabled',

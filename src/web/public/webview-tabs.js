@@ -614,6 +614,71 @@ Object.assign(CodemanApp.prototype, {
       .join('');
   },
 
+  /**
+   * The bottom bar's web button (Claude and ChatGPT skins): the saved pages as a
+   * menu, then "Add URL…". Built with DOM calls, names through textContent.
+   */
+  toggleWebQuickMenu(event) {
+    event?.stopPropagation();
+    const menu = document.getElementById('webQuickMenu');
+    const button = document.getElementById('webQuickBtn');
+    if (!menu) return;
+    const close = () => {
+      menu.classList.remove('active');
+      button?.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', this._webQuickClose);
+    };
+    if (menu.classList.contains('active')) return close();
+    document.getElementById('runModeMenu')?.classList.remove('active');
+    const header = document.createElement('div');
+    header.className = 'run-mode-header';
+    header.textContent = 'Web / URL';
+    const rows = [...(this.webviews?.values() || [])]
+      .filter((w) => !w.managed)
+      .map((w) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'run-mode-option run-mode-option--web';
+        row.setAttribute('role', 'menuitem');
+        row.title = w.url || '';
+        const icon = document.createElement('span');
+        icon.className = 'run-mode-menu-icon';
+        if (w.icon) icon.textContent = w.icon;
+        else {
+          const dot = document.createElement('span');
+          dot.className = 'run-mode-dot web';
+          icon.append(dot);
+        }
+        const name = document.createElement('span');
+        name.className = 'run-mode-web-name';
+        name.textContent = w.name || w.url || '';
+        row.append(icon, name);
+        row.addEventListener('click', () => {
+          close();
+          this.openWebview(w.id);
+        });
+        return row;
+      });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'run-mode-option run-mode-option--add';
+    add.setAttribute('role', 'menuitem');
+    const dot = document.createElement('span');
+    dot.className = 'run-mode-dot web';
+    add.append(dot, document.createTextNode('Add URL…'));
+    add.addEventListener('click', () => {
+      close();
+      this.showWebviewModal();
+    });
+    menu.replaceChildren(header, ...rows, add);
+    menu.classList.add('active');
+    button?.setAttribute('aria-expanded', 'true');
+    this._webQuickClose = (e) => {
+      if (!menu.contains(e.target)) close();
+    };
+    setTimeout(() => document.addEventListener('click', this._webQuickClose), 0);
+  },
+
   openWebviewFromMenu(id) {
     document.getElementById('runModeMenu')?.classList.remove('active');
     return this.openWebview(id);

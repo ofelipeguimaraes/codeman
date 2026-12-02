@@ -25770,3 +25770,60 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
     animation: none;
   }
 }
+
+/* ===== Bottom bar: icons under the Claude and ChatGPT skins =====
+   Run shows the logo of the CLI it starts, Run Shell a terminal, and a web button
+   opens a saved page; the labels stay in the markup for every other skin, which
+   keeps text. Neutral buttons: a logo in its brand colour would vanish on the
+   accent. The instance-count stepper can be switched off in App Settings. */
+.run-btn-logo,
+.btn-toolbar-icon,
+.web-quick-group {
+  display: none;
+}
+html.toolbar-hide-instance-count .tab-count-group {
+  display: none !important;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .web-quick-group {
+  position: relative;
+  display: flex;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .btn-toolbar.btn-run > svg,
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) #runBtnLabel,
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .btn-shell-label {
+  display: none;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) :is(.run-btn-logo, .btn-toolbar-icon) {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-run-gear)[class*='mode-'],
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-shell, .btn-web) {
+  background: var(--bg-card);
+  border-color: var(--border);
+  color: var(--text);
+  box-shadow: none;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-run-gear, .btn-shell, .btn-web):hover {
+  background: var(--control-bg-hover);
+  border-color: var(--border-light);
+  box-shadow: none;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-shell, .btn-web) {
+  min-width: 36px;
+  justify-content: center;
+  padding-inline: 9px;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run-gear[class*='mode-'] {
+  color: var(--text-dim);
+}
+.web-quick-menu {
+  left: 0;
+  min-width: 220px;
+}
+@media (max-width: 600px) {
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .web-quick-group {
+    display: none;
+  }
+}
