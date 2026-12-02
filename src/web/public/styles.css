@@ -8553,14 +8553,21 @@ html[data-skin="og"] .welcome-primary:hover {
   border-color: var(--red);
 }
 
+/* The session being closed: its name as a heading, in the accent colour, never a
+   field-like box (it read as an input someone could type into). */
 .modal-session-name {
-  font-family: 'SF Mono', Monaco, monospace;
-  font-size: 0.8rem;
-  color: var(--accent-hover);
-  background: var(--bg-input);
-  padding: 0.5rem 0.75rem;
-  border-radius: 4px;
-  border: 1px solid var(--border);
+  margin: 0.15rem 0 0.25rem;
+  padding: 0 1rem;
+  font-family: var(--ui-font, inherit);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-align: center;
+  color: var(--accent);
+  background: none;
+  border: none;
+  overflow-wrap: anywhere;
 }
 
 /* Session respawn section in options modal */
