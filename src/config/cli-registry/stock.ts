@@ -844,8 +844,12 @@ const CODEX: CliEntry = {
     // one-row rule had: with the footer hidden, the last two rows are a transcript line
     // and the `›` composer, and a forged footer-shaped transcript line is not followed by
     // an indented row, so it is not read.
+    // ⚠️ The model and effort pickers (`/model`) end on a key-hint row of the same
+    // shape, `  enter default · s session · esc back` (measured 0.173.0, 2026-12-02):
+    // read as a footer, the tab showed the model "enter". A model never starts with a
+    // key name, so `(?!enter |esc )` refuses that row.
     modelDetect: {
-      screenLine: String.raw`(?:^|\n) {2}([A-Za-z0-9][\w.:/@+-]{0,79}) (?:${CODEX_EFFORT_WORDS}) · [^\n]*(?:\n {2}[^\n]*)?$`,
+      screenLine: String.raw`(?:^|\n) {2}(?!enter |esc )([A-Za-z0-9][\w.:/@+-]{0,79}) (?:${CODEX_EFFORT_WORDS}) · [^\n]*(?:\n {2}[^\n]*)?$`,
       screenLines: 2,
     },
     // App Settings → Codex model / reasoning effort (synced), filled into a LOCAL launch's

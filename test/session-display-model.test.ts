@@ -210,6 +210,14 @@ describe('readScreenModel', () => {
 
   it("reads codex's model off its status line (0.147.0 and 0.154.0 layouts)", () => {
     expect(readScreenModel(CODEX_LIVE, CODEX, CODEX_ROWS)).toBe('gpt-5.6-terra');
+    // The /model picker's key-hint row has the footer's shape (measured 0.173.0).
+    const picker = [
+      '  Select Reasoning Level for GPT-6.2-Astra',
+      '› 1. Low (default)    Fast',
+      '  enter default · s session · esc back',
+      '',
+    ].join('\n');
+    expect(readScreenModel(picker, CODEX, CODEX_ROWS)).toBeUndefined();
     expect(readScreenModel(CODEX_154, CODEX, CODEX_ROWS)).toBe('gpt-5.6-sol');
   });
 
