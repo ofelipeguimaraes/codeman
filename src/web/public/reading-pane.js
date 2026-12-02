@@ -64,6 +64,8 @@ const READING_PANE_MIN_LINES = 2;
 const READING_PANE_MAX_SHARE = 0.25;
 const READING_PANE_DEBOUNCE_MS = 400;
 const READING_PANE_MAX_MESSAGES = 120;
+/** A row of the CLI's task list under its composer: a status glyph, then the task. */
+const READING_PANE_TASK_ROW = /^[○◯●◉◎⏺◐◑◒◓]\s+\S/;
 const READING_PANE_HIDDEN_KEY = 'codeman:readingPaneHidden';
 /** Per-session composer draft: `codeman:readingPaneDraft:<sessionId>`. */
 const READING_PANE_DRAFT_KEY = 'codeman:readingPaneDraft:';
@@ -433,11 +435,16 @@ Object.assign(CodemanApp.prototype, {
     const composer =
       rules.length === 2 && rules[0] - rules[1] >= 2 && READING_PANE_COMPOSER_GLYPH.test(rows[rules[1] + 1] || '');
     let footer = [];
+    let tasks = [];
     let aboveComposer = -1;
     if (composer) {
-      footer = rows
+      const below = rows
         .slice(rules[0] + 1, last + 1)
         .filter((l) => l.trim() && !READING_PANE_RULE.test(l) && !READING_PANE_WORKING.test(l.trim()));
+      // The CLI's task list ("● main", "◯ general-purpose · Waiting… · 32s") belongs to
+      // the terminal and the subagent cards, not under the conversation's composer.
+      tasks = below.filter((l) => READING_PANE_TASK_ROW.test(l.trim()));
+      footer = below.filter((l) => !READING_PANE_TASK_ROW.test(l.trim()));
       aboveComposer = rules[1] - 1;
     }
     let working = '';
@@ -462,7 +469,14 @@ Object.assign(CodemanApp.prototype, {
       screen.unshift(rows[y]);
       screenRows.unshift(y);
     }
-    return { working, footer: footer.map((l) => l.trim()).slice(0, 4), screen, screenRows, composer };
+    return {
+      working,
+      footer: footer.map((l) => l.trim()).slice(0, 4),
+      tasks: tasks.map((l) => l.trim()),
+      screen,
+      screenRows,
+      composer,
+    };
   },
 
   _terminalScreenLines() {
@@ -592,7 +606,9 @@ Object.assign(CodemanApp.prototype, {
     if (!footerEl) return;
     const live = this._readingPaneLiveElement();
     const session = this.sessions?.get(this.activeSessionId);
-    const { working, footer, screen, screenRows, composer } = this._readTerminalChrome(this._terminalScreenLines());
+    const { working, footer, tasks, screen, screenRows, composer } = this._readTerminalChrome(
+      this._terminalScreenLines()
+    );
     // A reader at the end of the conversation stays there while the activity row
     // appears, grows or opens its card: the row lives at the very end, so without this
     // it slid half under the composer (seen on phones) until the next message arrived.
@@ -602,7 +618,7 @@ Object.assign(CodemanApp.prototype, {
     const busy = !!working || session?.status === 'busy';
     // Work that goes on after the turn ended (a background shell, a monitor, a
     // subagent): the terminal and the conversation sit still, so the row says so.
-    if (composer) this._readingPaneLastFooter = footer;
+    if (composer) this._readingPaneLastFooter = [...footer, ...tasks];
     const background =
       busy || waiting
         ? ''

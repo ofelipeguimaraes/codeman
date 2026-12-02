@@ -223,11 +223,17 @@ Object.assign(CodemanApp.prototype, {
     // Oldest first, so names and colours are handed out in the order the agents started
     // (the same on every device).
     const mine = [...(this.subagents?.values() || [])]
-      .filter((agent) => {
-        const parent = this.subagentParentMap?.get(agent.agentId) || agent.parentSessionId;
-        return parent === sessionId || (claudeId && agent.sessionId === claudeId);
-      })
+      .filter((agent) => this._readingPaneAgentBelongs(agent, claudeId))
       .sort((a, b) => (Date.parse(a.startedAt) || 0) - (Date.parse(b.startedAt) || 0));
+    // A card an earlier version filed under the wrong session (the page's parent map
+    // falls back to whichever tab was active) leaves once the agent's real session is known.
+    for (const id of Object.keys(known)) {
+      const agent = this.subagents?.get(id);
+      if (agent && !this._readingPaneAgentBelongs(agent, claudeId)) {
+        delete known[id];
+        changed = true;
+      }
+    }
     for (const agent of mine) {
       let card = known[agent.agentId];
       if (!card) {
@@ -263,6 +269,15 @@ Object.assign(CodemanApp.prototype, {
     if (Object.keys(known).length && !store[sessionId]) store[sessionId] = known;
     if (changed) this._saveReadingPaneAgentStore();
     return known;
+  },
+
+  /**
+   * Whether a subagent is this session's: by its Claude conversation id only. The
+   * page's parent map is not used, because it files an agent it cannot place under
+   * whichever tab was active (a shell tab got another session's helpers).
+   */
+  _readingPaneAgentBelongs(agent, claudeId) {
+    return !!claudeId && agent.sessionId === claudeId;
   },
 
   /** Word a working agent's latest step from its timeline (at most every 5 s per agent). */
@@ -312,9 +327,14 @@ Object.assign(CodemanApp.prototype, {
     return palettes[Object.keys(known).length % palettes.length].id;
   },
 
+  /** The cards are opt-in per device (App Settings → Header & Panels → Subagent windows). */
+  _readingPaneAgentCardsEnabled() {
+    return this.loadAppSettingsFromStorage?.().conversationAgentCards === true;
+  },
+
   /** The cards of a session that are not closed, newest first. */
   _readingPaneAgentsFor(sessionId) {
-    if (!sessionId) return [];
+    if (!sessionId || !this._readingPaneAgentCardsEnabled()) return [];
     const known = this._syncReadingPaneAgents(sessionId);
     return Object.entries(known)
       .filter(([, card]) => !card.dismissed)
@@ -328,8 +348,7 @@ Object.assign(CodemanApp.prototype, {
     const claudeId = this.sessions?.get(sessionId)?.claudeSessionId;
     let n = 0;
     for (const agent of this.subagents?.values() || []) {
-      const parent = this.subagentParentMap?.get(agent.agentId) || agent.parentSessionId;
-      if ((parent === sessionId || (claudeId && agent.sessionId === claudeId)) && agent.status !== 'completed') n++;
+      if (this._readingPaneAgentBelongs(agent, claudeId) && agent.status !== 'completed') n++;
     }
     return n;
   },
@@ -526,8 +545,8 @@ Object.assign(CodemanApp.prototype, {
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'rp-agent-close';
-      close.setAttribute('aria-label', 'Close this card');
-      close.title = 'Close this card';
+      close.setAttribute('aria-label', 'Remove this finished helper from the list');
+      close.title = 'Remove from the list (the helper already finished)';
       close.textContent = '×';
       card.appendChild(close);
     }
@@ -542,9 +561,9 @@ Object.assign(CodemanApp.prototype, {
     card.classList.toggle('rp-agent-card--current', !viewing);
     card.setAttribute('aria-disabled', String(!viewing));
     card.title = viewing ? 'Back to the main conversation' : 'The main conversation (shown)';
-    card.querySelector('.rp-agent-name').textContent = session ? this.getSessionName(session) : 'Main agent';
-    card.querySelector('.rp-agent-doing').textContent = busy ? 'Working on your request' : 'Waiting for you';
-    card.querySelector('.rp-agent-task').textContent = viewing ? '← Back to the conversation' : 'You are here';
+    card.querySelector('.rp-agent-name').textContent = 'You';
+    card.querySelector('.rp-agent-doing').textContent = busy ? 'Working on it' : 'Waiting for your reply';
+    card.querySelector('.rp-agent-task').textContent = viewing ? '← Back to the conversation' : 'Main conversation';
   },
 
   _fillReadingPaneAgentCard(card, agent) {

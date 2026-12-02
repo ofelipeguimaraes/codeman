@@ -34,6 +34,7 @@ function loadMixin(skin: string) {
     _readTerminalChrome: (lines: string[]) => {
       working: string;
       footer: string[];
+      tasks?: string[];
       screen: string[];
       screenRows?: number[];
       composer?: boolean;
@@ -90,6 +91,8 @@ describe('reading pane', () => {
       rule,
       '  ⏵⏵ bypass permissions on (shift+tab to cycle)        4% until auto-compact',
       '  Opus 5.5 · in 12k · out 3k',
+      '  ● main',
+      '  ◯ general-purpose · Esperando 30 segundos via perl · 32s · ↓ 126.9k tokens',
       '',
     ];
     expect(read(screen).screen).toEqual(screen.slice(0, 3));
@@ -103,6 +106,8 @@ describe('reading pane', () => {
         '⏵⏵ bypass permissions on (shift+tab to cycle)        4% until auto-compact',
         'Opus 5.5 · in 12k · out 3k',
       ],
+      // The CLI's task list stays off the conversation's footer.
+      tasks: ['● main', '◯ general-purpose · Esperando 30 segundos via perl · 32s · ↓ 126.9k tokens'],
     });
     // Idle: no working line, the footer is still read.
     expect(read(['done.', '', rule, '❯ ', rule, '  ? for shortcuts']).working).toBe('');

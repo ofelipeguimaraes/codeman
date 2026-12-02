@@ -25365,18 +25365,12 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   color: var(--text-muted);
   font: 16px/1 var(--ui-font);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
-.rp-agent-card:hover .rp-agent-close,
-.rp-agent-card:focus-within .rp-agent-close,
-.rp-agent-card[data-state='done'] .rp-agent-close {
-  opacity: 1;
-}
-@media (hover: none) {
-  .rp-agent-close {
-    opacity: 1;
-  }
+/* Only a finished helper's card can be put away: closing hides the card, it never
+   stops an agent, so a working one keeps its card. */
+.rp-agent-card:not([data-state='done']) .rp-agent-close {
+  display: none;
 }
 .rp-agent-close:hover {
   background: var(--control-bg-hover);
@@ -25593,8 +25587,12 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   font: 500 12.5px/1 var(--ui-font);
   cursor: pointer;
 }
-.reading-pane--agent-view .reading-pane-composer-box {
-  opacity: 0.55;
+/* Nothing can be typed to a subagent: its screen shows only the banner, no composer. */
+.reading-pane--agent-view :is(.reading-pane-composer-box, .rp-attachments, .rp-footer) {
+  display: none !important;
+}
+.reading-pane--agent-view .rp-agent-banner {
+  margin-bottom: 4px;
 }
 @media (prefers-reduced-motion: reduce) {
   .rp-agents,

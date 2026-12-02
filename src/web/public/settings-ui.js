@@ -590,6 +590,8 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowSplitButton').checked = settings.showSplitButton ?? defaults.showSplitButton ?? false;
     // Absent means shown: the button was always there before the switch existed.
     document.getElementById('appSettingsShowLocalModelButton').checked = settings.showLocalModelButton !== false;
+    // Subagent cards in the conversation view: per device, off unless switched on.
+    document.getElementById('appSettingsConversationAgentCards').checked = settings.conversationAgentCards === true;
     document.getElementById('appSettingsShowTileGridButton').checked = settings.showTileGridButton ?? defaults.showTileGridButton ?? true;
     document.getElementById('appSettingsShowPlanUsageLimits').checked = this.planUsageChipEnabled(settings);
     document.getElementById('appSettingsShowRedrawButton').checked = settings.showRedrawButton ?? defaults.showRedrawButton ?? false;
@@ -3171,6 +3173,7 @@ Object.assign(CodemanApp.prototype, {
       showMultiMonitorButton: document.getElementById('appSettingsShowMultiMonitorButton').checked,
       showSplitButton: document.getElementById('appSettingsShowSplitButton').checked,
       showLocalModelButton: document.getElementById('appSettingsShowLocalModelButton').checked,
+      conversationAgentCards: document.getElementById('appSettingsConversationAgentCards').checked,
       showTileGridButton: document.getElementById('appSettingsShowTileGridButton').checked,
       showPlanUsageLimits: document.getElementById('appSettingsShowPlanUsageLimits').checked,
       showRedrawButton: document.getElementById('appSettingsShowRedrawButton').checked,
@@ -3476,6 +3479,7 @@ Object.assign(CodemanApp.prototype, {
       // The home screen's "Run a local model" button: per-device display, absent
       // from SettingsUpdateSchema (.strict()), so sending it would 400 the PUT.
       showLocalModelButton: _slmb,
+      conversationAgentCards: _cac,
       // Same as Split: a per-device header button (and the Tiles chord), absent
       // from SettingsUpdateSchema (.strict()), so sending it 400s the whole PUT.
       showTileGridButton: _stg,
@@ -4953,6 +4957,8 @@ Object.assign(CodemanApp.prototype, {
     this._applySplitButtonVisibility?.(showSplitButton);
     // The local model's home-screen button follows its switch (local-model-ui.js).
     this._renderLocalModelButton?.();
+    // Subagent cards in the conversation view follow their switch (reading-pane-agents.js).
+    this.renderReadingPaneAgents?.();
 
     // Tiles button: same gate and backstop as Split (tile-grid.js).
     const showTileGridButton = settings.showTileGridButton ?? defaults.showTileGridButton ?? true;
@@ -5400,6 +5406,7 @@ Object.assign(CodemanApp.prototype, {
       'sessionLineageLines',
       'showSplitButton',
       'showLocalModelButton',
+      'conversationAgentCards',
       'showTileGridButton',
       'tileDetachEnabled',
     ]);
