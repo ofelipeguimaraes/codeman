@@ -24393,6 +24393,9 @@ html[data-skin='claude-like-dark'] .reading-pane {
      above the composer, even while the conversation is shorter than the pane. */
   display: flex;
   flex-direction: column;
+  /* A size container, so the live card can be capped by the room this body really
+     has (cqh below): its height comes from the flex layout, never from its content. */
+  container-type: size;
 }
 .reading-pane-column {
   flex: none;
@@ -24862,7 +24865,11 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 .rp-live-screen {
   margin: 0;
   padding: 12px 14px;
-  max-height: 22rem;
+  /* Never taller than the room left under the activity row: on a phone 22rem was more
+     than the whole conversation area, so the card pushed the row (its own close
+     button) off the top. 110px is the row at its two-line height plus the gaps. */
+  max-height: min(22rem, calc(100cqh - 110px));
+  min-height: 4.5rem;
   overflow: auto;
   font: 12.5px/1.45 var(--font-mono);
   color: var(--text);
