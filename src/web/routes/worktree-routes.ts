@@ -5,6 +5,10 @@
  *                                                 Codeman manages, and the live sessions in each
  *   POST   /api/cases/:name/worktrees             create `<case>/.claude/worktrees/<name>` on a
  *                                                 new branch (`{ name, branch?, base? }`)
+ *   GET    /api/cases/:name/git-summary           read-only: the branch, how many files are not
+ *                                                 committed, and the worktrees, for the case
+ *                                                 picker's git chip (`{ repo: false }` when the
+ *                                                 folder is no repository)
  *   DELETE /api/cases/:name/worktrees/:worktree   `git worktree remove` WITHOUT --force, refused
  *                                                 while a live session runs inside; optional
  *                                                 `?deleteBranch=true` is `git branch -d`
@@ -23,6 +27,8 @@
  * the server's envelope hook.
  */
 
+import { homedir } from 'node:os';
+import { realpath } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiErrorCode, createErrorResponse, httpStatusForErrorCode, type ApiResponse } from '../../types.js';
 import { readDockerCases } from '../../docker-hosts.js';
@@ -37,6 +43,7 @@ import {
   isPathWithin,
   listCaseWorktrees,
   managedWorktreesDir,
+  parseWorktreeList,
   removeCaseWorktree,
   resolveCaseRepository,
   respellUnder,
@@ -49,6 +56,13 @@ import {
   type WorktreeGitRunner,
 } from '../../git-worktrees.js';
 import { CreateWorktreeSchema, RemoveWorktreeQuerySchema } from '../schemas.js';
+import {
+  getGitWorkspaceStatus,
+  isInsideAny,
+  isUnrelatedAncestor,
+  runGit,
+  type GitRunner,
+} from '../../git-workspace-status.js';
 import {
   canAccessOwned,
   getAuthUser,
@@ -101,6 +115,26 @@ export interface CaseWorktreeList {
   worktreesDir: string;
   worktrees: CaseWorktreeInfo[];
   truncated: boolean;
+}
+
+/**
+ * `GET /api/cases/:name/git-summary`: what the case picker's chip shows. Read-only and offline,
+ * through the same runner and rules as the Git panel (no fetch, no optional locks).
+ */
+export interface CaseGitSummary {
+  /** False when the case folder is not in a git repository (the chip is hidden). */
+  repo: boolean;
+  /** Null when HEAD is detached. */
+  branch?: string | null;
+  detached?: boolean;
+  /** Distinct paths not committed (staged, unstaged, untracked or conflicted). */
+  changes?: number;
+  ahead?: number;
+  behind?: number;
+  /** The case folder is a linked worktree, not the repository's main checkout. */
+  isWorktree?: boolean;
+  /** Linked worktrees the repository has (the main checkout not counted). */
+  worktrees?: number;
 }
 
 type Fail = ApiResponse<never>;
@@ -190,7 +224,7 @@ function liveLocalSessions(
 export function registerWorktreeRoutes(
   app: FastifyInstance,
   ctx: SessionPort,
-  deps: { git?: WorktreeGitRunner; dockerWorkspaces?: () => Promise<string[]> } = {}
+  deps: { git?: WorktreeGitRunner; dockerWorkspaces?: () => Promise<string[]>; statusGit?: GitRunner } = {}
 ): void {
   const dockerWorkspaces = deps.dockerWorkspaces ?? defaultDockerWorkspaces;
 
@@ -241,6 +275,50 @@ export function registerWorktreeRoutes(
         worktreesDir: managedWorktreesDir(repo.repoRoot),
         worktrees: rows,
         truncated: listed.truncated,
+      },
+    };
+  });
+
+  app.get('/api/cases/:name/git-summary', async (req, reply): Promise<ApiResponse<CaseGitSummary>> => {
+    const { name } = req.params as { name: string };
+    const folder = await resolveLocalCaseFolder(req, name);
+    if (!folder.ok) return failWith(reply, folder.code, folder.message);
+    const notRepo: ApiResponse<CaseGitSummary> = { success: true, data: { repo: false } };
+    // Never git over a folder a container can write (it would run hooks and filters on the host).
+    const dockerRoots = await Promise.all(
+      (await dockerWorkspaces()).filter(Boolean).map((p) => realpath(p).catch(() => p))
+    );
+    if (await isInsideAny(folder.casePath, dockerRoots)) return notRepo;
+    const git = deps.statusGit ?? runGit;
+    const status = await getGitWorkspaceStatus(folder.casePath, { git });
+    if (status.state !== 'ok') return notRepo;
+    // A home folder managed as a dotfiles repository is not this case's repository.
+    if (status.repoRoot) {
+      if (await isInsideAny(status.repoRoot, dockerRoots)) return notRepo;
+      if (await isUnrelatedAncestor(status.repoRoot, folder.casePath, homedir())) return notRepo;
+    }
+    let isWorktree = false;
+    let worktrees = 0;
+    try {
+      const list = parseWorktreeList(await git(folder.casePath, ['worktree', 'list', '--porcelain']));
+      worktrees = Math.max(0, list.length - 1);
+      const root = status.repoRoot ? await realpath(status.repoRoot).catch(() => status.repoRoot) : '';
+      const index = list.findIndex((wt) => wt.path === root || wt.path === status.repoRoot);
+      isWorktree = index > 0;
+    } catch {
+      // The chip still shows the branch and the changes.
+    }
+    return {
+      success: true,
+      data: {
+        repo: true,
+        branch: status.branch,
+        detached: status.detached,
+        changes: status.counts.uncommitted,
+        ahead: status.ahead,
+        behind: status.behind,
+        isWorktree,
+        worktrees,
       },
     };
   });
