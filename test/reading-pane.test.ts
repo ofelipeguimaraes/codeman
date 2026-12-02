@@ -74,8 +74,10 @@ describe('reading pane', () => {
       '',
     ];
     expect(read(screen).screen).toEqual(screen.slice(0, 3));
-    expect({ ...read(screen), screen: undefined }).toEqual({
+    expect(read(screen).screenRows).toEqual([0, 1, 2]);
+    expect({ ...read(screen), screen: undefined, screenRows: undefined }).toEqual({
       screen: undefined,
+      screenRows: undefined,
       working: '✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)',
       footer: [
         '⏵⏵ bypass permissions on (shift+tab to cycle)        4% until auto-compact',
@@ -86,7 +88,7 @@ describe('reading pane', () => {
     expect(read(['done.', '', rule, '❯ ', rule, '  ? for shortcuts']).working).toBe('');
     // No composer band (a dialog): the last two lines stand in for the footer.
     expect(read(['Do you want to proceed?', '❯ 1. Yes', '  2. No', '']).footer).toEqual(['❯ 1. Yes', '2. No']);
-    expect(read([])).toEqual({ working: '', footer: [], screen: [] });
+    expect(read([])).toEqual({ working: '', footer: [], screen: [], screenRows: [] });
   });
 
   it('lies over the live terminal, hidden until a skin asks for it, loaded after app.js', () => {
@@ -129,6 +131,10 @@ describe('reading pane: prompts', () => {
     });
     const path = '/home/u/proj/.codeman-uploads/paste-1796-ab12cd-shot.png';
     expect(split(`${path} what is in this picture?`)).toEqual({ text: 'what is in this picture?', uploads: [path] });
+    // Text typed right after the path with no space stays text.
+    expect(split(`${path}No canto superior`)).toEqual({ text: 'No canto superior', uploads: [path] });
+    const two = '/h/p/.codeman-uploads/paste-1-ab.png /h/p/.codeman-uploads/paste-2-cd-report.pdf';
+    expect(split(`${two} compare`)).toEqual({ text: 'compare', uploads: two.split(' ') });
     // A path that is not an upload stays text.
     expect(split('look at /home/u/proj/src/app.ts').uploads).toEqual([]);
   });
@@ -143,5 +149,15 @@ describe('reading pane: wiring', () => {
     expect(source).toContain('_uploadAndInsertImages(files, { insert: false, sessionId })');
     expect(source).toContain("getElementById('attachFileInput')?.getAttribute('accept')");
     expect(read('voice-input.js')).toContain('app.insertReadingPaneText?.(target, trimmed)');
+  });
+
+  it('keeps a per-session draft and follows the live card like a terminal', () => {
+    const src = read('reading-pane.js');
+    expect(src).toContain("READING_PANE_DRAFT_KEY = 'codeman:readingPaneDraft:'");
+    expect(src).toMatch(/_restoreReadingPaneDraft\(this\.activeSessionId\)/);
+    expect(src).toMatch(/_readingPaneStickToBottom = true/);
+    expect(src).toMatch(/_buildReadingPaneLiveRows/);
+    // Coloured runs are built with textContent, never markup.
+    expect(src).not.toMatch(/innerHTML\s*\+?=\s*[^;]*getChars/);
   });
 });

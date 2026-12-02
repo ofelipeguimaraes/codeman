@@ -57,15 +57,25 @@ const READING_PANE_SKINS = {
   'claude-like-dark': 'claude',
 };
 const READING_PANE_POLL_MS = 4000;
+/** While the session is idle the shown conversation is still re-read this often. */
+const READING_PANE_IDLE_POLL_MS = 15000;
+/** The composer shows at least this many lines and grows to this share of the window. */
+const READING_PANE_MIN_LINES = 2;
+const READING_PANE_MAX_SHARE = 0.25;
 const READING_PANE_DEBOUNCE_MS = 400;
 const READING_PANE_MAX_MESSAGES = 120;
 const READING_PANE_HIDDEN_KEY = 'codeman:readingPaneHidden';
+/** Per-session composer draft: `codeman:readingPaneDraft:<sessionId>`. */
+const READING_PANE_DRAFT_KEY = 'codeman:readingPaneDraft:';
 /** Lines of the CLI's screen the live card mirrors. */
 const READING_PANE_LIVE_LINES = 18;
 /** Rows of scrollback above the screen the live card may reach into. */
 const READING_PANE_LIVE_SCROLLBACK = 40;
 /** A prompt upload (image-input.js / paste-image route) named in a prompt's text. */
-const READING_PANE_UPLOAD_PATH = /(?:^|\s)(\/\S*\/\.codeman-uploads\/paste-[^\s/]+)(?=\s|$)/g;
+// The name ends at its own extension, so text typed right after it with no space
+// ("…paste-1-ab.pngNo canto…", a dictation app pasting behind the path) stays text.
+const READING_PANE_UPLOAD_PATH =
+  /(?:^|\s)(\/\S*?\/\.codeman-uploads\/paste-[^\s/]*?\.(?:png|jpe?g|gif|webp|bmp|heic|heif|mp4|webm|mov|m4v|ogv|pdf|docx|pptx|xlsx|zip|txt|md|csv|tsv|json|log|ya?ml|xml))(?![a-z0-9.])/g;
 /** Wrapper tags a CLI writes around pasted text (Claude Code's `<pasted_content id=…>`). */
 const READING_PANE_PASTE_TAG = /<\/?pasted_content\b[^>]*>/g;
 /** A horizontal rule in a CLI's chrome: a long run of box-drawing dashes. */
@@ -123,6 +133,7 @@ Object.assign(CodemanApp.prototype, {
     }
     pane.hidden = !show;
     if (show) {
+      this._takeTerminalDraft();
       this._growReadingPaneInput?.();
       this._readingPaneSignature = '';
       this._scheduleReadingPaneLoad(0);
@@ -136,6 +147,9 @@ Object.assign(CodemanApp.prototype, {
   /** Conversation <-> full terminal for this device (header button, the view's "Terminal", the pill). */
   toggleReadingPane() {
     const hide = !this._readingPaneHiddenByUser();
+    // One draft, two views: what is typed in the conversation moves onto the
+    // terminal's composer (no Enter), and the terminal's comes back on return.
+    if (hide) this._giveDraftToTerminal();
     try {
       if (hide) localStorage.setItem(READING_PANE_HIDDEN_KEY, '1');
       else localStorage.removeItem(READING_PANE_HIDDEN_KEY);
@@ -192,10 +206,17 @@ Object.assign(CodemanApp.prototype, {
 
   _startReadingPanePoll() {
     if (this._readingPanePollTimer) return;
+    // Every 4 s while the session works; every 15 s while it is idle, so the view
+    // never needs a manual reload (an answer written while a link was down, a turn
+    // driven from another device). A read identical to what is drawn changes nothing.
+    this._readingPaneLastRead = Date.now();
     this._readingPanePollTimer = setInterval(() => {
       if (!this._readingPaneVisible() || document.visibilityState === 'hidden') return;
       const session = this.sessions?.get(this.activeSessionId);
-      if (session && session.status === 'busy') this._loadReadingPane();
+      const busy = session?.status === 'busy';
+      if (busy || Date.now() - (this._readingPaneLastRead || 0) >= READING_PANE_IDLE_POLL_MS) {
+        this._loadReadingPane();
+      }
     }, READING_PANE_POLL_MS);
   },
 
@@ -209,6 +230,7 @@ Object.assign(CodemanApp.prototype, {
     const sessionId = this.activeSessionId;
     if (!sessionId || !this._readingPaneVisible() || this._readingPaneLoading) return;
     this._readingPaneLoading = true;
+    this._readingPaneLastRead = Date.now();
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/last-response?context=full`);
       const data = (await res.json())?.data ?? {};
@@ -272,7 +294,8 @@ Object.assign(CodemanApp.prototype, {
     for (const text of pending) column.appendChild(this._buildReadingPaneUserMessage(text, { queued: true }));
     body.replaceChildren(column, this._readingPaneLiveElement());
     this._bindResponseViewerInteractions(column);
-    if (!sameSession || nearBottom) body.scrollTop = body.scrollHeight;
+    if (!sameSession || nearBottom || this._readingPaneStickToBottom) body.scrollTop = body.scrollHeight;
+    this._readingPaneStickToBottom = false;
   },
 
   /**
@@ -381,7 +404,7 @@ Object.assign(CodemanApp.prototype, {
     const rows = (lines || []).map((l) => String(l ?? '').replace(/\s+$/, ''));
     let last = rows.length - 1;
     while (last >= 0 && !rows[last].trim()) last--;
-    if (last < 0) return { working: '', footer: [], screen: [] };
+    if (last < 0) return { working: '', footer: [], screen: [], screenRows: [] };
     const rules = [];
     for (let y = last; y >= Math.max(0, last - 30) && rules.length < 2; y--) {
       if (READING_PANE_RULE.test(rows[y])) rules.push(y);
@@ -413,12 +436,14 @@ Object.assign(CodemanApp.prototype, {
     let end = rules.length === 2 ? rules[1] - 1 : last;
     while (end >= 0 && !rows[end].trim()) end--;
     const screen = [];
+    const screenRows = [];
     for (let y = end; y >= 0 && screen.length < READING_PANE_LIVE_LINES; y--) {
       // One blank row is spacing; a run of them is an empty screen, not content.
       if (!rows[y].trim() && (!screen.length || !screen[0].trim())) continue;
       screen.unshift(rows[y]);
+      screenRows.unshift(y);
     }
-    return { working, footer: footer.map((l) => l.trim()).slice(0, 4), screen };
+    return { working, footer: footer.map((l) => l.trim()).slice(0, 4), screen, screenRows };
   },
 
   _terminalScreenLines() {
@@ -427,11 +452,83 @@ Object.assign(CodemanApp.prototype, {
     if (!buf) return [];
     const base = buf.baseY ?? 0;
     const from = Math.max(0, base - READING_PANE_LIVE_SCROLLBACK);
+    this._readingPaneLineBase = from;
     const lines = [];
     for (let y = from; y < base + (term.rows || 0); y++) {
       lines.push(buf.getLine(y)?.translateToString(true) ?? '');
     }
     return lines;
+  },
+
+  /** xterm's colour for palette index `i`, from the terminal's own theme for the first 16. */
+  _readingPanePaletteColor(i) {
+    if (i < 16) {
+      const theme = this.terminal?.options?.theme || {};
+      const names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
+      const name = i < 8 ? names[i] : `bright${names[i - 8][0].toUpperCase()}${names[i - 8].slice(1)}`;
+      return theme[name] || null;
+    }
+    if (i < 232) {
+      const v = [0, 95, 135, 175, 215, 255];
+      const n = i - 16;
+      return `rgb(${v[Math.floor(n / 36)]},${v[Math.floor(n / 6) % 6]},${v[n % 6]})`;
+    }
+    const g = 8 + (i - 232) * 10;
+    return `rgb(${g},${g},${g})`;
+  },
+
+  _readingPaneCellColor(cell, fg) {
+    if (fg ? cell.isFgDefault() : cell.isBgDefault()) return null;
+    const c = fg ? cell.getFgColor() : cell.getBgColor();
+    if (fg ? cell.isFgRGB() : cell.isBgRGB()) return `#${c.toString(16).padStart(6, '0')}`;
+    return this._readingPanePaletteColor(c);
+  },
+
+  /**
+   * The live card's rows, coloured like the terminal: each row is rebuilt from the
+   * xterm cells (foreground, background, bold, italic, dim, underline, inverse) as
+   * runs of spans, text through textContent only. Without a buffer (tests) the
+   * plain text is used.
+   */
+  _buildReadingPaneLiveRows(rowIndexes, fallback) {
+    const buf = this.terminal?.buffer?.active;
+    const base = this._readingPaneLineBase || 0;
+    const cell = buf?.getNullCell?.();
+    return rowIndexes.map((rowIndex, n) => {
+      const div = document.createElement('div');
+      div.className = 'rp-live-row';
+      const line = cell ? buf.getLine(base + rowIndex) : null;
+      if (!line) {
+        div.textContent = fallback[n] || '\u00a0';
+        return div;
+      }
+      let run = null;
+      let runKey = '';
+      let width = line.length;
+      while (width > 0 && !(line.getCell(width - 1, cell)?.getChars() || '').trim()) width--;
+      for (let x = 0; x < width; x++) {
+        line.getCell(x, cell);
+        if (cell.getWidth() === 0) continue;
+        let fg = this._readingPaneCellColor(cell, true);
+        let bg = this._readingPaneCellColor(cell, false);
+        if (cell.isInverse()) [fg, bg] = [bg || 'var(--rp-code-bg)', fg || 'var(--text)'];
+        const key = `${fg}|${bg}|${cell.isBold()}|${cell.isItalic()}|${cell.isDim()}|${cell.isUnderline()}`;
+        if (!run || key !== runKey) {
+          run = document.createElement('span');
+          if (fg) run.style.color = fg;
+          if (bg) run.style.backgroundColor = bg;
+          if (cell.isBold()) run.style.fontWeight = '700';
+          if (cell.isItalic()) run.style.fontStyle = 'italic';
+          if (cell.isDim()) run.style.opacity = '0.6';
+          if (cell.isUnderline()) run.style.textDecoration = 'underline';
+          div.appendChild(run);
+          runKey = key;
+        }
+        run.textContent += cell.getChars() || ' ';
+      }
+      if (!div.childNodes.length) div.textContent = '\u00a0';
+      return div;
+    });
   },
 
   /** The activity row and its card, kept across re-renders of the conversation. */
@@ -476,7 +573,7 @@ Object.assign(CodemanApp.prototype, {
     if (!footerEl) return;
     const live = this._readingPaneLiveElement();
     const session = this.sessions?.get(this.activeSessionId);
-    const { working, footer, screen } = this._readTerminalChrome(this._terminalScreenLines());
+    const { working, footer, screen, screenRows } = this._readTerminalChrome(this._terminalScreenLines());
     const waiting = this._readingPaneWaiting();
     const busy = !!working || session?.status === 'busy';
     const row = live.querySelector('.rp-activity');
@@ -500,8 +597,17 @@ Object.assign(CodemanApp.prototype, {
     live.querySelector('.rp-live-answer').hidden = !waiting;
     if (open) {
       const pre = live.querySelector('.rp-live-screen');
-      const textNow = screen.join('\n');
-      if (pre.textContent !== textNow) pre.textContent = textNow;
+      const key = screen.join('\n');
+      if (key !== this._readingPaneLiveKey || !pre.childNodes.length) {
+        // Follow the output like a terminal does: stay pinned to the bottom unless
+        // the user scrolled up to read.
+        const pinned = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24 || !this._readingPaneLiveKey;
+        this._readingPaneLiveKey = key;
+        pre.replaceChildren(...this._buildReadingPaneLiveRows(screenRows, screen));
+        if (pinned) pre.scrollTop = pre.scrollHeight;
+      }
+    } else {
+      this._readingPaneLiveKey = '';
     }
 
     const key = footer.join('\n');
@@ -549,15 +655,28 @@ Object.assign(CodemanApp.prototype, {
     const send = document.getElementById('readingPaneSend');
     if (!input || input.dataset.bound) return;
     input.dataset.bound = '1';
+    // Whole lines only, never a cut one: at least two, growing with the text up to a
+    // quarter of the window, then scrolling.
     const grow = () => {
       send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
       // Measured only while laid out: a hidden view reports scrollHeight 0.
       if (!input.offsetParent) return;
+      const line = parseFloat(getComputedStyle(input).lineHeight) || 24;
+      const maxLines = Math.max(
+        READING_PANE_MIN_LINES,
+        Math.floor((window.innerHeight * READING_PANE_MAX_SHARE) / line)
+      );
       input.style.height = 'auto';
-      input.style.height = `${Math.min(input.scrollHeight, 220)}px`;
+      const lines = Math.ceil(input.scrollHeight / line - 0.05);
+      const shown = Math.min(Math.max(lines, READING_PANE_MIN_LINES), maxLines);
+      input.style.height = `${shown * line}px`;
+      input.style.overflowY = lines > maxLines ? 'auto' : 'hidden';
     };
+    window.addEventListener('resize', () => grow());
     this._growReadingPaneInput = grow;
     input.addEventListener('input', grow);
+    // What is typed survives a reload or a tab switch, as the terminal's composer does.
+    input.addEventListener('input', () => this._saveReadingPaneDraft(this.activeSessionId));
     input.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
@@ -617,6 +736,7 @@ Object.assign(CodemanApp.prototype, {
     const paths = await this._uploadAndInsertImages(files, { insert: false, sessionId });
     if (!paths.length || sessionId !== this.activeSessionId) return;
     this._readingPaneAttachments = [...(this._readingPaneAttachments || []), ...paths];
+    this._saveReadingPaneDraft(sessionId);
     // Uploads return in selection order; when none failed, the picked names label them.
     if (paths.length === files.length) {
       this._readingPaneAttachmentNames ||= new Map();
@@ -647,6 +767,7 @@ Object.assign(CodemanApp.prototype, {
         remove.textContent = '×';
         remove.addEventListener('click', () => {
           this._readingPaneAttachments.splice(index, 1);
+          this._saveReadingPaneDraft(this.activeSessionId);
           this._renderReadingPaneAttachments();
           this._growReadingPaneInput?.();
         });
@@ -654,6 +775,160 @@ Object.assign(CodemanApp.prototype, {
         return chip;
       })
     );
+  },
+
+  /**
+   * The rows of the CLI's composer: between the two lowest rules of the screen.
+   * Pure over plain lines, so the test runs it; empty when there is no composer.
+   */
+  _readingPaneComposerRows(lines) {
+    const rows = (lines || []).map((l) => String(l ?? ''));
+    let last = rows.length - 1;
+    while (last >= 0 && !rows[last].trim()) last--;
+    const rules = [];
+    for (let y = last; y >= Math.max(0, last - 30) && rules.length < 2; y--) {
+      if (READING_PANE_RULE.test(rows[y])) rules.push(y);
+    }
+    if (rules.length < 2) return [];
+    const out = [];
+    for (let y = rules[1] + 1; y < rules[0]; y++) out.push(y);
+    return out;
+  },
+
+  /**
+   * What is typed on the terminal's composer and not yet sent, read off the xterm
+   * cells. Claude Code draws its prompt suggestion faint (SGR 2) with its first letter
+   * in the inverse cursor cell; both are skipped, so an empty composer reads as ''.
+   * Null when the composer cannot be read or holds a paste placeholder, which only
+   * the CLI can expand: that draft stays where it is.
+   */
+  _readTerminalComposerText() {
+    const lines = this._terminalScreenLines();
+    const rowIndexes = this._readingPaneComposerRows(lines);
+    const buf = this.terminal?.buffer?.active;
+    const cell = buf?.getNullCell?.();
+    if (!rowIndexes.length || !cell) return null;
+    const base = this._readingPaneLineBase || 0;
+    const out = [];
+    rowIndexes.forEach((rowIndex, n) => {
+      const line = buf.getLine(base + rowIndex);
+      if (!line) return;
+      let text = '';
+      for (let x = 0; x < line.length; x++) {
+        line.getCell(x, cell);
+        if (cell.getWidth() === 0 || cell.isDim()) continue;
+        if (cell.isInverse()) {
+          const next = line.getCell(x + 1, buf.getNullCell());
+          if (next?.isDim()) continue;
+        }
+        text += cell.getChars() || ' ';
+      }
+      text = text.replace(/\s+$/, '');
+      if (n === 0) text = text.replace(/^\s*[❯>›]\s?/, '');
+      else text = text.replace(/^ {2}/, '');
+      out.push(text);
+    });
+    const text = out.join('\n').trim();
+    if (/\[Pasted text #\d+/.test(text) || /\[Image #\d+\]/.test(text)) return null;
+    return text;
+  },
+
+  /** Raw bytes to the active pane (DEL, a paste without Enter); failures are dropped. */
+  _readingPaneRawInput(sessionId, input, useMux = false) {
+    return fetch(`/api/sessions/${encodeURIComponent(sessionId)}/input`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ input, useMux }),
+    }).catch(() => {});
+  },
+
+  /** Terminal -> conversation: adopt the composer's unsent text and empty the composer. */
+  _takeTerminalDraft() {
+    const sessionId = this.activeSessionId;
+    const input = document.getElementById('readingPaneInput');
+    if (!sessionId || !input || !this._readingPaneVisible()) return;
+    // The emptied composer takes a moment to repaint: never read it twice in a row.
+    if (Date.now() - (this._readingPaneTookAt || 0) < 3000) return;
+    let typed = '';
+    // A phone's local-echo text has not reached the pane yet: take it from the overlay.
+    const echo = this._localEchoOverlay?.pendingText || '';
+    if (echo) {
+      this._localEchoOverlay.clear();
+      typed = echo;
+    }
+    const onScreen = this._readTerminalComposerText();
+    if (onScreen) {
+      // DEL erases one character each and never interrupts or exits, so a few
+      // extra on an emptied composer do nothing. Ctrl+E first puts the caret at the end.
+      const count = [...onScreen].length + 8;
+      this._readingPaneTookAt = Date.now();
+      this._readingPaneRawInput(sessionId, `\x05${'\x7f'.repeat(count)}`);
+      typed = typed ? `${onScreen}${typed}` : onScreen;
+    }
+    if (!typed) return;
+    input.value = input.value.trim() ? `${input.value.replace(/\s+$/, '')} ${typed}` : typed;
+    this._saveReadingPaneDraft(sessionId);
+    this._growReadingPaneInput?.();
+  },
+
+  /** Conversation -> terminal: the unsent draft goes onto the composer, without Enter. */
+  _giveDraftToTerminal() {
+    const sessionId = this.activeSessionId;
+    const input = document.getElementById('readingPaneInput');
+    if (!sessionId || !input) return;
+    const files = this._readingPaneAttachments || [];
+    const text = [...files, input.value.trim()].filter(Boolean).join(' ');
+    if (!text) return;
+    // A paste with no carriage return is typed onto the composer and not submitted.
+    this._readingPaneRawInput(sessionId, text, true);
+    input.value = '';
+    this._readingPaneAttachments = [];
+    this._renderReadingPaneAttachments();
+    this._saveReadingPaneDraft(sessionId);
+  },
+
+  /** Per-session draft (text and attached paths) in localStorage, like the composer's own. */
+  _saveReadingPaneDraft(sessionId) {
+    if (!sessionId) return;
+    const input = document.getElementById('readingPaneInput');
+    const text = input?.value || '';
+    const files = this._readingPaneAttachments || [];
+    try {
+      const key = `${READING_PANE_DRAFT_KEY}${sessionId}`;
+      if (!text && !files.length) localStorage.removeItem(key);
+      else
+        localStorage.setItem(
+          key,
+          JSON.stringify({ text, files, names: [...(this._readingPaneAttachmentNames || [])] })
+        );
+    } catch {
+      /* quota or private mode: the draft lives for this page only */
+    }
+  },
+
+  _restoreReadingPaneDraft(sessionId) {
+    const input = document.getElementById('readingPaneInput');
+    let draft = null;
+    try {
+      draft = JSON.parse(localStorage.getItem(`${READING_PANE_DRAFT_KEY}${sessionId}`) || 'null');
+    } catch {
+      draft = null;
+    }
+    const files = Array.isArray(draft?.files) ? draft.files.filter((f) => typeof f === 'string') : [];
+    this._readingPaneAttachments = files;
+    if (Array.isArray(draft?.names)) {
+      this._readingPaneAttachmentNames ||= new Map();
+      for (const pair of draft.names) {
+        if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string') {
+          this._readingPaneAttachmentNames.set(pair[0], pair[1]);
+        }
+      }
+    }
+    if (input) {
+      input.value = typeof draft?.text === 'string' ? draft.text : '';
+      this._growReadingPaneInput?.();
+    }
+    this._renderReadingPaneAttachments();
   },
 
   /** Dictation for the active session lands in the composer while the view shows. */
@@ -677,6 +952,11 @@ Object.assign(CodemanApp.prototype, {
     this._readingPaneAttachments = [];
     this._renderReadingPaneAttachments();
     input.value = '';
+    this._saveReadingPaneDraft(sessionId);
+    // Sending always brings the view back to the end of the conversation, however
+    // far up it was scrolled, and keeps it there for the reads that follow.
+    this._readingPaneStickToBottom = true;
+    this._scrollReadingPaneToBottom();
     input.dispatchEvent(new Event('input'));
     try {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/input`, {
@@ -693,6 +973,7 @@ Object.assign(CodemanApp.prototype, {
     } catch (err) {
       input.value = typed;
       this._readingPaneAttachments = attached;
+      this._saveReadingPaneDraft(sessionId);
       this._renderReadingPaneAttachments();
       input.dispatchEvent(new Event('input'));
       this.showToast?.(`Could not send: ${err.message || err}`, 'error');
@@ -707,9 +988,13 @@ Object.assign(CodemanApp.prototype, {
     this._readingPaneFooterKey = null;
     this._readingPaneLiveOpen = false;
     this._readingPaneLiveAuto = false;
-    this._readingPaneAttachments = [];
-    this._renderReadingPaneAttachments();
+    this._restoreReadingPaneDraft(this.activeSessionId);
     this.refreshReadingPane();
+    // The tab's terminal is replayed after the switch: read its composer once it is drawn.
+    const sessionId = this.activeSessionId;
+    setTimeout(() => {
+      if (this.activeSessionId === sessionId) this._takeTerminalDraft();
+    }, 2000);
     this.onReadingPaneHooks(this.activeSessionId);
   },
 
@@ -733,6 +1018,10 @@ Object.assign(CodemanApp.prototype, {
     new MutationObserver(() => this.refreshReadingPane()).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-skin'],
+    });
+    // Coming back to the tab re-reads at once instead of waiting for the next tick.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this._scheduleReadingPaneLoad(0);
     });
     this.refreshReadingPane();
   },

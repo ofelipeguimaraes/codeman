@@ -24535,7 +24535,6 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   padding: 14px 12px 10px 14px;
 }
 .reading-pane-composer-box textarea {
-  flex: 1;
   border: 0;
   outline: none;
   resize: none;
@@ -24543,11 +24542,14 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   color: var(--text);
   font-family: var(--ui-font);
   font-size: 16px;
-  line-height: 1.5;
-  min-height: 24px;
-  max-height: 220px;
-  padding: 2px 6px;
+  /* A column flex item: never let flex sizing override the measured height
+     (flex: 1 in a column is basis 0, which left one cut-off line showing). */
+  flex: none;
+  line-height: 24px;
+  min-height: 48px;
+  padding: 0 6px;
   box-sizing: content-box;
+  overflow-y: hidden;
 }
 .reading-pane-composer-box textarea:focus,
 .reading-pane-composer-box textarea:focus-visible {
@@ -24784,6 +24786,28 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* The scrollbar shows only under the pointer: the card follows the output by itself. */
+.rp-live-screen {
+  scrollbar-width: none;
+}
+.rp-live-screen:hover {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-light) transparent;
+}
+.rp-live-screen::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+.rp-live-screen:hover::-webkit-scrollbar {
+  width: 8px;
+}
+.rp-live-screen:hover::-webkit-scrollbar-thumb {
+  background: var(--border-light);
+  border-radius: 4px;
+}
+.rp-live-row {
+  min-height: 1.45em;
+}
 .rp-live-answer {
   display: block;
   width: calc(100% - 24px);
@@ -24905,4 +24929,28 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 .rp-queued-tag {
   font: 12px/1.3 var(--ui-font);
   color: var(--text-muted);
+}
+
+/* The brand in the header, set the way the sites set theirs: a large, heavy
+   wordmark in the text colour (ChatGPT's system sans, Claude's serif). Whatever
+   the instance is named, its name is the wordmark. Phones keep the one letter. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header-brand .logo {
+  color: var(--text);
+  text-shadow: none;
+  filter: none;
+  line-height: 1;
+}
+html[data-skin^='chatgpt-like'] .header-brand .logo {
+  font: 650 1.3rem/1 var(--ui-font);
+  letter-spacing: -0.02em;
+}
+html[data-skin^='claude-like'] .header-brand .logo {
+  font: 500 1.55rem/1 var(--skin-serif, Georgia, serif);
+  letter-spacing: -0.015em;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header-brand .logo:hover {
+  color: var(--text);
+  text-shadow: none;
+  filter: none;
+  opacity: 0.8;
 }
