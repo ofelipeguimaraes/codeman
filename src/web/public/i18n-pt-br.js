@@ -2699,5 +2699,6 @@ window.CodemanPtBr = Object.freeze({
   'Using {name}': 'Usando {name}',
   'Used {name}': 'Usou {name}',
   'Message the agent': 'Mensagem para o agente',
+  'Jump to the end of the conversation': 'Ir para o fim da conversa',
   'Session status': 'Status da sessão',
 });

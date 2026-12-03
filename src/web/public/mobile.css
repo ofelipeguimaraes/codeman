@@ -723,6 +723,35 @@ html.mobile-init .file-browser-panel {
     height: 18px;
   }
 
+  #readingPaneEnd {
+    flex: 0 0 1px;
+  }
+
+  .reading-pane-composer {
+    position: relative;
+  }
+
+  .reading-pane-jump:not([hidden]) {
+    position: absolute;
+    inset-inline-end: 24px;
+    bottom: calc(100% + 8px);
+    z-index: 1;
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--border-light);
+    border-radius: 50%;
+    background: var(--rp-composer);
+    color: var(--text);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
+    cursor: pointer;
+  }
+
+  .reading-pane-jump:active {
+    background: var(--bg-hover);
+  }
+
   /* Hide header settings gear, lifecycle log, away digest, and session manager
      on mobile - settings moved to toolbar; the others are secondary /
      desktop-oriented controls that don't belong on the cramped phone header (the

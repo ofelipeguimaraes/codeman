@@ -223,6 +223,21 @@ Object.assign(CodemanApp.prototype, {
     if (body) requestAnimationFrame(() => (body.scrollTop = body.scrollHeight));
   },
 
+  _initReadingPaneJump() {
+    const body = document.getElementById('readingPaneBody');
+    const end = document.getElementById('readingPaneEnd');
+    const jump = document.getElementById('readingPaneJump');
+    if (!body || !end || !jump || typeof IntersectionObserver !== 'function') return;
+    const sync = () => {
+      const { scrollHeight, scrollTop, clientHeight } = body;
+      jump.toggleAttribute('hidden', !clientHeight || scrollHeight - scrollTop - clientHeight <= 2);
+    };
+    jump.addEventListener('click', () => this._scrollReadingPaneToBottom());
+    body.addEventListener('scroll', sync, { passive: true });
+    // The marker also triggers a check if content or the viewport changes without scrolling.
+    new IntersectionObserver(sync, { root: body }).observe(end);
+  },
+
   _readingPaneWaiting() {
     const hooks = this.pendingHooks?.get(this.activeSessionId);
     return !!hooks && (hooks.has('permission_prompt') || hooks.has('elicitation_dialog'));
@@ -348,7 +363,8 @@ Object.assign(CodemanApp.prototype, {
     // A subagent's conversation has its own activity row: the main one reads the MAIN terminal.
     const live = agentView ? this._readingPaneAgentLiveElement() : this._readingPaneLiveElement();
     live.setAttribute('data-i18n-skip', '');
-    body.replaceChildren(column, live);
+    const end = document.getElementById('readingPaneEnd');
+    body.replaceChildren(column, live, ...(end ? [end] : []));
     this._bindResponseViewerInteractions(column);
     if (!sameSession || nearBottom || this._readingPaneStickToBottom) body.scrollTop = body.scrollHeight;
     this._readingPaneStickToBottom = false;
@@ -1252,6 +1268,7 @@ Object.assign(CodemanApp.prototype, {
     if (this._readingPaneInit) return;
     this._readingPaneInit = true;
     this._initReadingPaneComposer();
+    this._initReadingPaneJump();
     // The skin is set on <html data-skin> by applySkin() (settings-ui.js) and by the
     // pre-paint script; following the attribute covers both without touching either.
     new MutationObserver(() => this.refreshReadingPane()).observe(document.documentElement, {

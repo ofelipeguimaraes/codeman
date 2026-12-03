@@ -873,6 +873,7 @@
     'Add URL…': '添加链接…',
     'Nothing running. Hit Run to start something.': '当前没有运行中的会话。点击“运行”开始。',
     'No past conversations yet': '尚无历史对话',
+    'Jump to the end of the conversation': '跳到对话末尾',
     'Loading…': '加载中…',
     // Status pills are deliberately NOT listed: they are single generic words
     // ("idle", "done", "error") that also appear as state strings elsewhere, so

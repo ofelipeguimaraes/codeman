@@ -523,8 +523,11 @@
             <span class="reading-pane-title">Conversation</span>
             <button type="button" class="reading-pane-btn reading-pane-btn--label" onclick="app.toggleReadingPane()" title="Show the full terminal" aria-label="Show the full terminal"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span>Terminal</span></button>
           </div>
-          <div class="reading-pane-body" id="readingPaneBody"></div>
+          <div class="reading-pane-body" id="readingPaneBody"><span id="readingPaneEnd" aria-hidden="true"></span></div>
           <div class="reading-pane-composer">
+            <button type="button" class="reading-pane-jump" id="readingPaneJump" aria-label="Jump to the end of the conversation" aria-controls="readingPaneBody" hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+            </button>
             <div class="rp-attachments" id="readingPaneAttachments" hidden></div>
             <div class="reading-pane-composer-box">
               <textarea id="readingPaneInput" rows="1" placeholder="Ask anything" aria-label="Message the agent" autocomplete="off" spellcheck="true"></textarea>
