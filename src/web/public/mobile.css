@@ -354,15 +354,36 @@ html.mobile-init .file-browser-panel {
   }
 }
 
-/* Keep the whole chip in the scroll layout so keyboard focus can still reveal it. */
-@media (width < 768px) {
-  .session-tabs-host .session-tab {
-    max-width: 100%;
-  }
+/* Edge fade for the phone's header tab strip (used in the block below).
+   Registered so the keyframes can interpolate them as lengths; @property is
+   only valid at the top level, hence out here. */
+@property --tab-strip-fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 
-  .header .session-tab.tab-outside-strip {
-    opacity: 0 !important;
-    pointer-events: none;
+@property --tab-strip-fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Driven by the strip's own scroll position, not by time: at the start only the
+   end edge fades, at the end only the start edge, and in between both. */
+@keyframes tab-strip-edge-fade {
+  0% {
+    --tab-strip-fade-start: 0px;
+    --tab-strip-fade-end: 28px;
+  }
+  10%,
+  90% {
+    --tab-strip-fade-start: 28px;
+    --tab-strip-fade-end: 28px;
+  }
+  100% {
+    --tab-strip-fade-start: 28px;
+    --tab-strip-fade-end: 0px;
   }
 }
 
@@ -745,11 +766,41 @@ html.mobile-init .file-browser-panel {
     scrollbar-width: none;
     max-height: 36px;
     gap: 6px;
-    padding: 0 2px;
+    padding: 0;
   }
 
   .session-tabs::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Fade the strip's edges while there is more to scroll to, so the tab that
+     does not fit dissolves into the edge instead of being cut mid-word against
+     the connection dot. Scroll-driven, no JS: the timeline is the strip's own
+     inline scroll (keyframes + registered properties above this block). A strip
+     that does not overflow has an INACTIVE timeline, so the animation applies
+     nothing and both widths stay at their registered 0px, which is no mask at
+     all. Browsers without scroll timelines skip the block and keep the hard
+     edge. Header only: in sidebar layout the same list scrolls vertically. */
+  @supports (animation-timeline: scroll()) {
+    .header .session-tabs {
+      -webkit-mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--tab-strip-fade-start),
+        #000 calc(100% - var(--tab-strip-fade-end)),
+        transparent
+      );
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--tab-strip-fade-start),
+        #000 calc(100% - var(--tab-strip-fade-end)),
+        transparent
+      );
+      /* The shorthand resets animation-timeline, so the timeline comes after. */
+      animation: tab-strip-edge-fade linear both;
+      animation-timeline: scroll(self inline);
+    }
   }
 
   /* Smaller tabs for mobile */
@@ -4325,12 +4376,12 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-setti
 
 /* Claude and ChatGPT skins, phones: the header strip clips its overflow and was
    exactly as tall as a tab, so an alert tab's thicker border and glow were cut at
-   the top, the bottom and the right end. Use negative vertical margins to
-   keep the header height while leaving the strip between its neighbors. */
+   the top, the bottom and the right end. Room around the tabs, taken back with
+   negative margins so the header keeps its height. */
 @media (max-width: 768px) {
   html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header .session-tabs {
     padding: 6px 12px 6px 4px;
-    margin-block: -6px;
+    margin: -6px -12px -6px -4px;
     height: auto;
     max-height: none;
   }

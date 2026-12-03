@@ -7638,7 +7638,6 @@ class CodemanApp {
     // Newly created tabs animate in; a re-render mid-cascade resumes them rather
     // than restarting, since this rebuild just destroyed the animating elements.
     this._applyTabEntrances?.();
-    this._observeHeaderTabEdges(container);
 
     // innerHTML was rebuilt wholesale, so the sidebar filter classes are gone —
     // re-apply them or filtered-out sessions flicker back on every SSE tick.
@@ -7649,22 +7648,6 @@ class CodemanApp {
     // underneath a render, and a solo window forces 'header' regardless.
     if (richRows) this._startSidebarRichClock();
     else this._stopSidebarRichClock();
-  }
-
-  _observeHeaderTabEdges(container) {
-    if (typeof IntersectionObserver !== 'function') return;
-    // Expand vertically so the observer tracks horizontal clipping only.
-    this._headerTabEdgeObserver ??= new IntersectionObserver(
-      (entries) => {
-        for (const { target, intersectionRatio } of entries) {
-          target.classList.toggle('tab-outside-strip', intersectionRatio < 1);
-        }
-      },
-      { root: container, rootMargin: '100px 0px', threshold: 1 }
-    );
-    this._headerTabEdgeObserver.disconnect();
-    if (container.parentElement?.id !== 'sessionTabsHost') return;
-    for (const tab of container.querySelectorAll('.session-tab')) this._headerTabEdgeObserver.observe(tab);
   }
 
   // Set up arrow key navigation for session tabs (accessibility)
