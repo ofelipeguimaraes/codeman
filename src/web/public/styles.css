@@ -683,6 +683,13 @@ body {
   flex-shrink: 0;
 }
 
+html.header-hide-name .header-brand > .logo,
+html.header-hide-name .header-brand:not(:has(> .btn-sidebar-toggle:not(.btn-sidebar-toggle--hidden))),
+html:not(.header-hide-name) #appSettingsModal .settings-home-link,
+body.solo-mode #appSettingsModal .settings-home-link {
+  display: none;
+}
+
 .logo {
   font-size: 0.85rem;
   font-weight: 700;

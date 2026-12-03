@@ -434,6 +434,7 @@
     // Display settings
     'Branding & Language': '品牌与语言',
     'Display Name': '显示名称',
+    'Show server name in the header': '在页眉显示服务器名称',
     'Interface Language': '界面语言',
     'Name shown in the browser UI and window title. Supports Unicode, including Chinese.':
       '显示在浏览器界面和窗口标题中的名称。支持 Unicode，包括中文。',

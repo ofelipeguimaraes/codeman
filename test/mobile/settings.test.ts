@@ -85,6 +85,32 @@ describe('Settings Modal', () => {
       await assertVisible(page, SELECTORS.SETTINGS_MOBILE);
     });
 
+    it('can hide the server name and restore it from device settings', async () => {
+      const brand = page.locator('.header-brand');
+      const settings = page.locator(SELECTORS.SETTINGS_MOBILE);
+      const toggle = page.locator('#appSettingsShowHeaderName');
+      const switchLabel = page.locator('label').filter({ has: toggle });
+      const save = page
+        .locator('#appSettingsModal .set-head-actions')
+        .getByRole('button', { name: 'Save', exact: true });
+      await assertVisible(page, '.header-brand .logo');
+
+      await settings.click();
+      await switchLabel.click();
+      await save.click();
+      await expect.poll(() => brand.isVisible()).toBe(false);
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect.poll(() => brand.isVisible()).toBe(false);
+      await settings.click();
+      expect(await toggle.isChecked()).toBe(false);
+      expect(await page.locator('.settings-home-link').isVisible()).toBe(true);
+
+      await switchLabel.click();
+      await save.click();
+      await expect.poll(() => brand.isVisible()).toBe(true);
+    });
+
     it('updates the mobile case button when changing from names to folder paths', async () => {
       const path = '~/projects/a-folder-with-a-long-name/monitor';
       await page.route('**/api/cases', (route) =>

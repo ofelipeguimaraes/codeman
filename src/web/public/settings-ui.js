@@ -521,6 +521,7 @@ Object.assign(CodemanApp.prototype, {
     // Load current settings
     const settings = this.loadAppSettingsFromStorage();
     document.getElementById('appSettingsDisplayName').value = settings.displayName || 'Codeman';
+    document.getElementById('appSettingsShowHeaderName').checked = settings.showHeaderName !== false;
     document.getElementById('appSettingsLanguage').value = window.CodemanI18n?.normalizeLanguage?.(settings.language) || 'en';
     this._renderFaviconPicker(settings);
     document.getElementById('appSettingsClaudeMdPath').value = settings.defaultClaudeMdPath || '';
@@ -3155,6 +3156,7 @@ Object.assign(CodemanApp.prototype, {
       displayName: window.CodemanI18n?.normalizeDisplayName(
         document.getElementById('appSettingsDisplayName').value
       ) || 'Codeman',
+      showHeaderName: document.getElementById('appSettingsShowHeaderName').checked,
       language: window.CodemanI18n?.normalizeLanguage(
         document.getElementById('appSettingsLanguage').value
       ) || 'en',
@@ -3497,6 +3499,7 @@ Object.assign(CodemanApp.prototype, {
       showPlanUsageLimits: _pul,
       showAttachmentsButton: _ahb,
       showFileViewerButton: _fvb,
+      showHeaderName: _shn,
       // Desktop-only header button, per-device, and absent from
       // SettingsUpdateSchema (.strict()) — sending it 400s the whole PUT
       // (moving it into displayKeys alone is not the strip; this is).
@@ -4897,6 +4900,8 @@ Object.assign(CodemanApp.prototype, {
     const settings = this.loadAppSettingsFromStorage();
     const defaults = this.getDefaultSettings();
 
+    document.documentElement.classList.toggle('header-hide-name', settings.showHeaderName === false);
+
     // Tab pop-out (open-in-new-window) button: opt-in (App Settings → Tab Bar,
     // default OFF, per-device). Mirrored as a class on <html>: styles.css hides
     // .tab-detach without it (a tab that is already detached keeps its icon as
@@ -5447,7 +5452,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _displaySettingKeySet() {
     const displayKeys = new Set([
-      'showFontControls', 'showSystemStats', 'showGpuStats', 'showCpuMhz', 'headerStatsStyle', 'planUsageMode', 'showTokenCount', 'showCost',
+      'showHeaderName', 'showFontControls', 'showSystemStats', 'showGpuStats', 'showCpuMhz', 'headerStatsStyle', 'planUsageMode', 'showTokenCount', 'showCost',
       'showLifecycleLog', 'showResponseViewer', 'showRedrawButton',
       'showMonitor', 'showProjectInsights', 'showFileBrowser', 'showSubagents',
       'subagentActiveTabOnly', 'tabTwoRows', 'showTabCliLogos', 'tabOrientation', 'tabRailWidth', 'tabRailDetail', 'tabRailSort', 'tabArrangement', 'tabStateOrder', 'sessionListLayout', 'sessionSidebarFontSize', 'localEchoEnabled', 'keyboardHoldsRows', 'cjkInputEnabled', 'cjkInputHoldUntilEnter', 'extendedKeyboardBar',
