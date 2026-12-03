@@ -399,6 +399,22 @@ describe('the tab "+" picker', () => {
     ]);
   });
 
+  it('distinguishes cases mapped to different folders in the same Docker container', () => {
+    const app = makeApp();
+    app.cases = [
+      ...CASES,
+      {
+        name: 'nested-box',
+        path: 'box:/srv/box/nested',
+        location: 'docker',
+        docker: { hostId: 'h1', container: 'box', containerWorkdir: '/srv/box/nested' },
+      },
+    ];
+    const session = app.sessions.get('c');
+    session.docker = { ...DOCKER_BOX, containerWorkdir: '/srv/box/nested/api' };
+    expect(app._tabCaseOf(session).name).toBe('nested-box');
+  });
+
   it('a tab whose folder is no case says so and opens nothing', () => {
     const app = makeApp();
     expect(openFrom(app, 'e')).toBe(false);

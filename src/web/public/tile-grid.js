@@ -2665,7 +2665,9 @@ Object.assign(CodemanApp.prototype, {
       }
       CjkInput.restoreDraft?.(sessionId);
     }
+    const changedSession = this.activeSessionId !== sessionId;
     this.activeSessionId = sessionId;
+    if (changedSession) this.syncCasePickerToSession?.();
     grid.focusedId = sessionId;
     // Moving focus off a zoomed tile restores the grid, as selecting another
     // pane does in tmux. An automatic zoom (the window cannot fit the tiles)

@@ -8844,10 +8844,10 @@ class CodemanApp {
    * gives a remote or Docker case a DISPLAY path (`user@host:/path`,
    * `container:/path`) with the raw values under `remote` / `docker`, while a
    * session carries its raw folder, so a path match alone misses those cases or
-   * lands on a local case at the same folder. A Docker session belongs to its
-   * container's case on its own engine host, a remote one to the case on its own
-   * host whose path encloses its own, a local one to the deepest case enclosing
-   * its folder (a display path never encloses one). Null when none fits.
+   * lands on a local case at the same folder. A Docker session belongs to the
+   * case enclosing its folder in its container on its own engine host, a remote
+   * one to the case on its own SSH host, and a local one to the deepest case
+   * enclosing its folder. Null when none fits.
    */
   _tabCaseOf(session) {
     if (!session) return null;
@@ -8864,11 +8864,16 @@ class CodemanApp {
       return best;
     };
     if (session.docker) {
-      const { hostId, containerName } = session.docker;
-      return (
-        cases.find((c) => c.location === 'docker' && c.docker?.hostId === hostId && c.docker?.container === containerName) ||
-        null
+      const { hostId, containerName, containerWorkdir } = session.docker;
+      const matches = cases.filter(
+        (c) => c.location === 'docker' && c.docker?.hostId === hostId && c.docker?.container === containerName
       );
+      const containingCase = deepestEnclosing(
+        (containerWorkdir || '').replace(/\/+$/, ''),
+        matches,
+        (c) => c.docker.containerWorkdir || c.docker.path
+      );
+      return containingCase || (matches.length === 1 ? matches[0] : null);
     }
     if (session.remote) {
       const { hostId, remotePath } = session.remote;
@@ -10389,10 +10394,12 @@ class CodemanApp {
     }
 
     // A session tab takes the stage back from any active web tab.
+    const returningFromWebview = Boolean(this.activeWebviewId);
     this._hideWebviewLayer?.();
 
     this._cleanupPreviousSession(sessionId, { keepCjkDraft: reloadingSameSession });
     this.activeSessionId = sessionId;
+    if (!reloadingSameSession || returningFromWebview) this.syncCasePickerToSession?.();
     this._activateFileBrowserSession?.(sessionId);
     if (typeof CjkInput !== 'undefined') CjkInput.restoreDraft?.(sessionId);
     this._syncHistoryReloadAction?.();

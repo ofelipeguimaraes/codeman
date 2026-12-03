@@ -559,8 +559,10 @@ Object.assign(CodemanApp.prototype, {
       } else {
         this._hideWebviewLayer();
         // Fall back to whatever session was last shown, or the welcome screen.
-        if (this.activeSessionId) this._updateActiveTabImmediate(this.activeSessionId);
-        else this.showWelcome?.();
+        if (this.activeSessionId) {
+          this.syncCasePickerToSession?.();
+          this._updateActiveTabImmediate(this.activeSessionId);
+        } else this.showWelcome?.();
       }
     }
   },

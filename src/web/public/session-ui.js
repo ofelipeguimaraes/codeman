@@ -707,6 +707,7 @@ Object.assign(CodemanApp.prototype, {
     const select = document.getElementById('quickStartCase');
     if (!select) return;
     select.value = caseName || '';
+    this._casePickerSelectionVersion = (this._casePickerSelectionVersion || 0) + 1;
     this.updateCasePickerInput(select.value);
     this.closeCasePicker();
     this.updateDirDisplayForCase(select.value);
@@ -721,6 +722,18 @@ Object.assign(CodemanApp.prototype, {
     if (save) {
       this.saveLastUsedCase(select.value);
     }
+  },
+
+  _activeSessionCaseName() {
+    return this._tabCaseOf?.(this.sessions?.get(this.activeSessionId))?.name;
+  },
+
+  syncCasePickerToSession() {
+    const caseName = this._activeSessionCaseName();
+    const select = document.getElementById('quickStartCase');
+    if (!caseName || !select || select.value === caseName) return;
+    this._closeCaseSettingsPopovers();
+    this.selectQuickStartCase(caseName, { save: false });
   },
 
   setupQuickStartCasePicker() {
@@ -800,6 +813,9 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async loadQuickStartCases(selectCaseName = null, settingsPromise = null) {
+    const sessionId = this.activeSessionId;
+    const hadSessionCase = Boolean(this._activeSessionCaseName());
+    const version = this._casePickerSelectionVersion;
     try {
       // Load settings to get lastUsedCase (reuse shared promise if provided)
       let lastUsedCase = null;
@@ -818,45 +834,32 @@ Object.assign(CodemanApp.prototype, {
       console.log('[loadQuickStartCases] Loaded cases:', cases.map(c => c.name), 'lastUsedCase:', lastUsedCase);
 
       const select = document.getElementById('quickStartCase');
+      const current = select.value;
+      const requested = sessionId === this.activeSessionId ? selectCaseName || (hadSessionCase ? current : '') : '';
+      const preferred = version === this._casePickerSelectionVersion ? requested : current;
 
       const options = this.getCasePickerOptions();
       this.renderQuickStartCaseSelectOptions(select, options);
       console.log('[loadQuickStartCases] Set options:', select.innerHTML.substring(0, 200));
 
-      // If a specific case was requested, select it
-      if (selectCaseName) {
-        select.value = selectCaseName;
-        this.updateDirDisplayForCase(selectCaseName);
-        this.updateMobileCaseLabel(selectCaseName);
-      } else if (lastUsedCase && cases.some(c => c.name === lastUsedCase)) {
-        // Use lastUsedCase if available and exists
-        select.value = lastUsedCase;
-        this.updateDirDisplayForCase(lastUsedCase);
-        this.updateMobileCaseLabel(lastUsedCase);
-      } else if (cases.length > 0) {
-        // Fallback to the first case (there is no default case: a session always runs in a chosen one)
-        const firstCase = cases[0];
-        select.value = firstCase.name;
-        this.updateDirDisplayForCase(firstCase.name);
-        this.updateMobileCaseLabel(firstCase.name);
+      // The session may have opened before its case list arrived. Preserve a
+      // live pick while refreshing a list for a case we already knew about.
+      select.value = [preferred, this._activeSessionCaseName(), current, lastUsedCase, cases[0]?.name]
+        .find((name) => name && cases.some((c) => c.name === name)) || '';
+      if (select.value) {
+        this.updateDirDisplayForCase(select.value);
       } else {
-        // No cases yet: nothing is selected and nothing can run until a case is linked or created
-        select.value = '';
         document.getElementById('dirDisplay').textContent = 'No case yet: link a project';
-        this.updateMobileCaseLabel('');
+        document.getElementById('dirInput').value = '';
       }
+      this.updateMobileCaseLabel(select.value);
       this.updateCasePickerInput(select.value);
       this.renderCasePickerList();
       this.closeCasePicker();
 
       // Only add event listener once (on first load)
       if (!select.dataset.listenerAdded) {
-        select.addEventListener('change', () => {
-          this.updateDirDisplayForCase(select.value);
-          this.saveLastUsedCase(select.value);
-          this.updateMobileCaseLabel(select.value);
-          this.updateCasePickerInput(select.value);
-        });
+        select.addEventListener('change', () => this.selectQuickStartCase(select.value));
         select.dataset.listenerAdded = 'true';
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') this._syncCaseStateFromServer();
@@ -871,17 +874,10 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  async updateDirDisplayForCase(caseName) {
-    try {
-      const res = await fetch(`/api/cases/${caseName}`);
-      const data = (await res.json()).data;
-      if (data.path) {
-        document.getElementById('dirDisplay').textContent = data.path;
-        document.getElementById('dirInput').value = data.path;
-      }
-    } catch (err) {
-      document.getElementById('dirDisplay').textContent = caseName;
-    }
+  updateDirDisplayForCase(caseName) {
+    const path = this.cases?.find((c) => c.name === caseName)?.path || '';
+    document.getElementById('dirDisplay').textContent = path || caseName;
+    document.getElementById('dirInput').value = path;
   },
 
   async saveLastUsedCase(caseName) {
@@ -2412,15 +2408,9 @@ Object.assign(CodemanApp.prototype, {
     return options.caseName || document.getElementById('quickStartCase')?.value || '';
   },
 
-  /**
-   * Re-reads the case list after a launch, keeping the toolbar on its own case.
-   * The no-argument reload would re-select the server's `lastUsedCase`, and a
-   * tab's "+" launching through quick-start sets that to the tab's case while the
-   * toolbar stays where it was, so every later launch (a worktree's, a plain Run,
-   * a group's "New session") would otherwise move the toolbar there.
-   */
+  /** A launch can create a case the picker has not loaded yet. */
   _reloadCasesAfterRun() {
-    this.loadQuickStartCases(document.getElementById('quickStartCase').value || null);
+    this.loadQuickStartCases();
   },
 
   async runClaude(options = {}) {
@@ -4007,7 +3997,11 @@ Object.assign(CodemanApp.prototype, {
       this._applyServerCaseSettings(server);
       const select = document.getElementById('quickStartCase');
       const last = server.lastPickedCase;
-      if (select && last && !this._ownPickNotStored && last !== select.value && this.cases?.some((c) => c.name === last)) {
+      // An active session owns the toolbar selection on this device.
+      if (
+        !this._activeSessionCaseName() && select && last && !this._ownPickNotStored && last !== select.value &&
+        this.cases?.some((c) => c.name === last)
+      ) {
         this._closeCaseSettingsPopovers();
         this.selectQuickStartCase(last, { save: false });
       }
@@ -5577,7 +5571,7 @@ Object.assign(CodemanApp.prototype, {
       }
       this.closeCreateCaseModal();
       this.showToast(`Attached to ${remoteSessionName} (detach on close)`, 'success');
-      this.activeSessionId = id;
+      await this._ensureCreatedSessionVisible(id, createData.data.session, createData.data.tabLayout);
       await this.selectSession(id);
       if (this.terminal && typeof this.terminal.focus === 'function') this.terminal.focus();
     } catch (err) {
@@ -6040,20 +6034,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   selectMobileCase(caseName) {
-    // Update the desktop select (source of truth)
-    const select = document.getElementById('quickStartCase');
-    select.value = caseName;
-
-    // Update mobile button label
-    this.updateMobileCaseLabel(caseName);
-
-    // Update directory display
-    this.updateDirDisplayForCase(caseName);
-
-    // Save as last used
-    this.saveLastUsedCase(caseName);
-
-    // Close the picker
+    this.selectQuickStartCase(caseName);
     this.closeMobileCasePicker();
 
     this.showToast(`Selected: ${caseName}`, 'success');
