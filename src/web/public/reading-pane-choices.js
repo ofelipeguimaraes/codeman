@@ -188,7 +188,7 @@ Object.assign(CodemanApp.prototype, {
       box = document.createElement('div');
       box.className = 'rp-choices';
       box.setAttribute('role', 'group');
-      box.setAttribute('aria-label', 'Answer the agent');
+      box.setAttribute('aria-label', this._rpT('Answer the agent'));
       const question = document.createElement('p');
       question.className = 'rp-choices-question';
       const list = document.createElement('div');
@@ -201,10 +201,18 @@ Object.assign(CodemanApp.prototype, {
     if (box.querySelector('.rp-choice-text') || this._rpChoiceSending) return true;
     const item = waiting ? this._readingPaneApprovalFor(sessionId) : null;
     const question = dialog.question || item?.message || '';
-    const key = JSON.stringify([sessionId, question, options.map((o) => [o.n, o.freeText ? '' : o.label])]);
+    const key = JSON.stringify([
+      sessionId,
+      question,
+      options.map((o) => [o.n, o.freeText ? '' : o.label]),
+      window.CodemanI18n?.language || '',
+    ]);
     if (key === this._rpChoicesKey) return true;
     this._rpChoicesKey = key;
-    box.querySelector('.rp-choices-question').textContent = question;
+    // The CLI's words, translated for display only: the answer re-reads the screen
+    // and matches the English labels (rpSameOption), never this text.
+    box.querySelector('.rp-choices-question').textContent = this._rpCliT(question);
+    box.dataset.question = question;
     box.querySelector('.rp-choices-question').hidden = !question;
     // Codex's panel adds a free-text "Other" that its note does not list.
     const shown = dialog.codexPending
@@ -223,16 +231,20 @@ Object.assign(CodemanApp.prototype, {
         // A free-text row reads as what it is, whatever was typed in it so far. A
         // label with a column of description ("Opus 5.5   For complex work") shows
         // the description muted under the name.
-        const [main, ...rest] = option.freeText ? ['Write my own answer…'] : option.label.split(/\s{2,}/);
-        label.textContent = main;
+        // The CLI's words are translated for display only, field by field.
+        const [main, ...rest] = option.freeText ? [this._rpT('Write my own answer…')] : option.label.split(/\s{2,}/);
+        label.textContent = option.freeText ? main : this._rpCliT(main);
         button.append(n, label);
         if (rest.length) {
           const detail = document.createElement('span');
           detail.className = 'rp-choice-detail';
-          detail.textContent = rest.join(' · ');
+          detail.textContent = rest
+            .flatMap((part) => part.split(' · '))
+            .map((part) => this._rpCliT(part))
+            .join(' · ');
           button.append(detail);
         }
-        button.title = option.freeText ? 'Write your own answer' : option.label;
+        button.title = option.freeText ? this._rpT('Write your own answer') : this._rpCliT(option.label);
         button.addEventListener('click', () =>
           option.freeText
             ? this._openReadingPaneChoiceText(button, sessionId, option)
@@ -251,17 +263,17 @@ Object.assign(CodemanApp.prototype, {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'rp-choice-input';
-    input.placeholder = 'Your answer';
-    input.setAttribute('aria-label', 'Your answer');
+    input.placeholder = this._rpT('Your answer');
+    input.setAttribute('aria-label', this._rpT('Your answer'));
     input.maxLength = 2000;
     const send = document.createElement('button');
     send.type = 'submit';
     send.className = 'rp-choice-send';
-    send.textContent = 'Send';
+    send.textContent = this._rpT('Send');
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'rp-choice-cancel';
-    cancel.textContent = 'Cancel';
+    cancel.textContent = this._rpT('Cancel');
     cancel.addEventListener('click', () => {
       this._rpChoicesKey = '';
       row.replaceWith(button);
@@ -307,11 +319,13 @@ Object.assign(CodemanApp.prototype, {
    */
   async answerReadingPaneChoice(sessionId, option, text) {
     if (this._rpChoiceSending) return;
-    const question = document.querySelector('#readingPane .rp-choices-question')?.textContent || '';
+    // The CLI's own question (the shown one may be translated): the model pick reads it.
+    const question = document.querySelector('#readingPane .rp-choices')?.dataset.question || '';
     this._rpChoiceSending = true;
     const box = document.querySelector('#readingPane .rp-choices');
     box?.classList.add('rp-choices--sending');
-    const fail = () => this.showToast?.('The question changed or was already answered. Look again.', 'warning');
+    const fail = () =>
+      this.showToast?.(this._rpT('The question changed or was already answered. Look again.'), 'warning');
     try {
       if (sessionId !== this.activeSessionId) return fail();
       let dialog = await this._waitReadingPaneDialog(

@@ -88,6 +88,34 @@ const READING_PANE_RULE = /[─━═]{12,}/;
 const READING_PANE_WORKING = /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏•]\s*\S.*(…|\.\.\.)|(esc|ctrl\+c) to interrupt/i;
 
 Object.assign(CodemanApp.prototype, {
+  // ── Copy ────────────────────────────────────────────────────────────────
+
+  /**
+   * Application copy for the view's surfaces the page translator skips (they hold the
+   * agent's own text: the conversation, the activity row, the subagent cards), so the
+   * copy is translated where it is written. `{name}` slots are filled from `vars`.
+   */
+  _rpT(source, vars = {}) {
+    if (typeof window.codemanT === 'function') return window.codemanT(source, vars);
+    return String(source).replace(/\{([a-zA-Z]\w*)\}/g, (match, key) => (key in vars ? String(vars[key]) : match));
+  },
+
+  /** A line the CLI drew (a dialog's question or option), worded for display only. */
+  _rpCliT(text) {
+    return window.CodemanI18n?.cliText ? window.CodemanI18n.cliText(text) : text;
+  },
+
+  /** `_readingPaneBackgroundWork()`'s English list ("2 shells, 1 monitor"), for display. */
+  _rpBackgroundT(work) {
+    return String(work || '')
+      .split(', ')
+      .map((part) => {
+        const m = part.match(/^(\d+) (.+)$/);
+        return m ? this._rpT(`{n} ${m[2]}`, { n: m[1] }) : part;
+      })
+      .join(', ');
+  },
+
   /** The site the current skin imitates ('chatgpt' | 'claude'), or '' for every other skin. */
   _readingPaneSkin() {
     const skin = document.documentElement.dataset.skin || '';
@@ -126,6 +154,7 @@ Object.assign(CodemanApp.prototype, {
     if (pill) pill.hidden = !(eligible && !show);
     pane.dataset.site = site || '';
     const input = document.getElementById('readingPaneInput');
+    // The page translator reads this attribute (a placeholder is not the user's text).
     if (input) input.placeholder = site === 'claude' ? 'Reply…' : 'Ask anything';
     this._hookReadingPaneTerminal();
     if (pane.hidden === !show) {
@@ -278,7 +307,7 @@ Object.assign(CodemanApp.prototype, {
             : 'What can I help with?';
     const signature = `${sessionId}\u0000${messages.length}\u0000${messages
       .map((m) => `${m.role}:${m.text.length}:${m.text.slice(-64)}`)
-      .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${emptyText}`;
+      .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
     if (signature === this._readingPaneSignature) return;
     const sameSession = this._readingPaneSessionId === sessionId;
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
@@ -295,7 +324,7 @@ Object.assign(CodemanApp.prototype, {
     } else {
       // The greeting is UI copy. Conversation text must stay as written.
       column.setAttribute('data-i18n-skip', '');
-      const agentLabel = this._getResponseViewerAgentLabel?.() || 'Assistant';
+      const agentLabel = this._getResponseViewerAgentLabel?.() || this._rpT('Assistant');
       let previous = null;
       for (const msg of messages) {
         const continuation =
@@ -352,7 +381,7 @@ Object.assign(CodemanApp.prototype, {
     if (queued) {
       const tag = document.createElement('div');
       tag.className = 'rp-queued-tag';
-      tag.textContent = 'Queued · sent when the agent finishes';
+      tag.textContent = this._rpT('Queued · sent when the agent finishes');
       row.appendChild(tag);
     }
     return row;
@@ -582,7 +611,7 @@ Object.assign(CodemanApp.prototype, {
     row.className = 'rp-activity';
     row.dataset.state = 'idle';
     row.setAttribute('aria-expanded', 'false');
-    row.title = 'Show what the agent is doing';
+    row.title = this._rpT('Show what the agent is doing');
     row.addEventListener('click', () => this.toggleReadingPaneLive());
     const dot = document.createElement('span');
     dot.className = 'rp-activity-dot';
@@ -600,7 +629,7 @@ Object.assign(CodemanApp.prototype, {
     const answer = document.createElement('button');
     answer.type = 'button';
     answer.className = 'rp-live-answer';
-    answer.textContent = 'Answer in the terminal';
+    answer.textContent = this._rpT('Answer in the terminal');
     answer.addEventListener('click', () => this.toggleReadingPane());
     card.append(screen, answer);
     wrap.append(row, card);
@@ -635,13 +664,14 @@ Object.assign(CodemanApp.prototype, {
     const label = live.querySelector('.rp-activity-text');
     if (waiting) {
       row.dataset.state = 'waiting';
-      label.textContent = 'Waiting for your answer';
+      label.textContent = this._rpT('Waiting for your answer');
     } else if (busy) {
       row.dataset.state = 'working';
-      label.textContent = working || 'Thinking…';
+      // The working line is the CLI's own, shown as it stands.
+      label.textContent = working || this._rpT('Thinking…');
     } else if (background) {
       row.dataset.state = 'background';
-      label.textContent = `Working in the background… (${background})`;
+      label.textContent = this._rpT('Working in the background… ({work})', { work: this._rpBackgroundT(background) });
     } else {
       row.dataset.state = 'idle';
     }
@@ -711,8 +741,9 @@ Object.assign(CodemanApp.prototype, {
     }
     // Until the CLI names its model (Codex does once the session goes idle), the chip
     // still opens the picker.
-    if (!model && session && session.mode !== 'shell') model = 'Model';
+    if (!model && session && session.mode !== 'shell') model = this._rpT('Model');
     chip.hidden = !model;
+    // A model name is the CLI's text: the span is skipped by the page translator.
     const name = chip.querySelector('.rp-model-name');
     if (name.textContent !== model) name.textContent = model;
   },
@@ -1183,7 +1214,7 @@ Object.assign(CodemanApp.prototype, {
       this._saveReadingPaneDraft(sessionId);
       this._renderReadingPaneAttachments();
       input.dispatchEvent(new Event('input'));
-      this.showToast?.(`Could not send: ${err.message || err}`, 'error');
+      this.showToast?.(this._rpT('Could not send: {error}', { error: err.message || err }), 'error');
     }
   },
 

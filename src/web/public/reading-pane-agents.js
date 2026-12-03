@@ -61,6 +61,38 @@ function rpAgentHash(text) {
   return h >>> 0;
 }
 
+/** The step sentences `_rpStepT()` translates whole, and the ones that carry a name. */
+const RP_STEP_FIXED = new Set([
+  'Running a command',
+  'Ran a command',
+  'Checking on a command',
+  'Checked on a command',
+  'Reading a file',
+  'Read a file',
+  'Editing a file',
+  'Edited a file',
+  'Writing a file',
+  'Wrote a file',
+  'Searching the code',
+  'Searched the code',
+  'Looking for files',
+  'Looked for files',
+  'Searching the web',
+  'Searched the web',
+  'Reading a web page',
+  'Read a web page',
+  'Asking a helper',
+  'Asked a helper',
+  'Planning the next steps',
+  'Updated the plan',
+  'Finished',
+  'Waiting',
+  'Working',
+  'Thinking about the next step',
+  'Getting started',
+]);
+const RP_STEP_WITH_NAME = /^(Reading|Read|Editing|Edited|Writing|Wrote|Using|Used) (.+)$/;
+
 function rpBaseName(path) {
   return typeof path === 'string' && path ? path.replace(/\/+$/, '').split('/').pop() : '';
 }
@@ -117,6 +149,22 @@ Object.assign(CodemanApp.prototype, {
         return say(`Using ${label}`, `Used ${label}`, input.description || '');
       }
     }
+  },
+
+  /**
+   * A step sentence from `_readingPaneStepWords()`/`_readingPaneAgentDoing()` in the
+   * page's language. Those stay English, because they are compared ("Getting started")
+   * and kept in the per-device store, so they are translated only where they are shown.
+   * A trailing "…" is kept; a file or tool name is filled into its slot untouched.
+   */
+  _rpStepT(text) {
+    const source = String(text || '');
+    const dots = source.endsWith('…') ? '…' : '';
+    const base = dots ? source.slice(0, -1) : source;
+    if (RP_STEP_FIXED.has(base)) return this._rpT(base) + dots;
+    const m = base.match(RP_STEP_WITH_NAME);
+    if (m) return this._rpT(`${m[1]} {name}`, { name: m[2] }) + dots;
+    return source;
   },
 
   /** What a live subagent is doing right now, in one sentence, from its newest events. */
@@ -484,7 +532,7 @@ Object.assign(CodemanApp.prototype, {
     const clear = reel.querySelector('.rp-agents-clear');
     const finished = agents.filter((a) => a.status === 'completed').length;
     clear.hidden = finished < 2;
-    clear.textContent = `Clear finished (${finished})`;
+    clear.textContent = this._rpT('Clear finished ({count})', { count: finished });
     reel.appendChild(clear);
     this._paintReadingPaneReel();
     this._followReadingPaneAgent();
@@ -521,8 +569,8 @@ Object.assign(CodemanApp.prototype, {
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'rp-agent-close';
-      close.setAttribute('aria-label', 'Remove this finished helper from the list');
-      close.title = 'Remove from the list (the helper already finished)';
+      close.setAttribute('aria-label', this._rpT('Remove this finished helper from the list'));
+      close.title = this._rpT('Remove from the list (the helper already finished)');
       close.textContent = '×';
       card.appendChild(close);
     }
@@ -536,10 +584,12 @@ Object.assign(CodemanApp.prototype, {
     card.dataset.state = busy ? 'working' : 'idle';
     card.classList.toggle('rp-agent-card--current', !viewing);
     card.setAttribute('aria-disabled', String(!viewing));
-    card.title = viewing ? 'Back to the main conversation' : 'The main conversation (shown)';
-    card.querySelector('.rp-agent-name').textContent = 'You';
-    card.querySelector('.rp-agent-doing').textContent = busy ? 'Working on it' : 'Waiting for your reply';
-    card.querySelector('.rp-agent-task').textContent = viewing ? '← Back to the conversation' : 'Main conversation';
+    card.title = this._rpT(viewing ? 'Back to the main conversation' : 'The main conversation (shown)');
+    card.querySelector('.rp-agent-name').textContent = this._rpT('You');
+    card.querySelector('.rp-agent-doing').textContent = this._rpT(busy ? 'Working on it' : 'Waiting for your reply');
+    card.querySelector('.rp-agent-task').textContent = viewing
+      ? `← ${this._rpT('Back to the conversation')}`
+      : this._rpT('Main conversation');
   },
 
   _fillReadingPaneAgentCard(card, agent) {
@@ -550,10 +600,14 @@ Object.assign(CodemanApp.prototype, {
     card.setAttribute('aria-disabled', String(viewing));
     card.setAttribute('aria-pressed', String(viewing));
     card.title = viewing
-      ? `${agent.name} (shown)`
-      : `See what ${agent.name} is doing${agent.task ? ': ' + agent.task : ''}`;
+      ? this._rpT('{name} (shown)', { name: agent.name })
+      : agent.task
+        ? this._rpT('See what {name} is doing: {task}', { name: agent.name, task: agent.task })
+        : this._rpT('See what {name} is doing', { name: agent.name });
     card.querySelector('.rp-agent-name').textContent = agent.name;
-    card.querySelector('.rp-agent-doing').textContent = agent.doing || (state === 'done' ? 'Finished' : 'Working');
+    card.querySelector('.rp-agent-doing').textContent = this._rpStepT(
+      agent.doing || (state === 'done' ? 'Finished' : 'Working')
+    );
     card.querySelector('.rp-agent-task').textContent = agent.task || '';
   },
 
@@ -714,7 +768,8 @@ Object.assign(CodemanApp.prototype, {
     pane?.classList.toggle('reading-pane--agent-view', !!agentId);
     const agent = agentId ? this._readingPaneAgentCardFor(agentId) : null;
     const title = pane?.querySelector('.reading-pane-title');
-    if (title) title.textContent = agent ? `${agent.name}${agent.task ? ' · ' + agent.task : ''}` : 'Conversation';
+    if (title)
+      title.textContent = agent ? `${agent.name}${agent.task ? ' · ' + agent.task : ''}` : this._rpT('Conversation');
     const composer = pane?.querySelector('.reading-pane-composer');
     let banner = document.getElementById('readingPaneAgentBanner');
     if (agentId && composer) {
@@ -727,14 +782,16 @@ Object.assign(CodemanApp.prototype, {
         const back = document.createElement('button');
         back.type = 'button';
         back.className = 'rp-agent-banner-back';
-        back.textContent = 'Back to the conversation';
+        back.textContent = this._rpT('Back to the conversation');
         back.addEventListener('click', () => this.showReadingPaneMain());
         banner.append(text, back);
         composer.prepend(banner);
       }
       const text = banner.querySelector('.rp-agent-banner-text');
-      text.textContent = `You are watching ${agent?.name || 'a helper'} · read only`;
-      text.title = 'A subagent takes no input: only the main agent talks to it.';
+      text.textContent = this._rpT('You are watching {name} · read only', {
+        name: agent?.name || this._rpT('a helper'),
+      });
+      text.title = this._rpT('A subagent takes no input: only the main agent talks to it.');
     } else {
       banner?.remove();
     }
@@ -766,7 +823,7 @@ Object.assign(CodemanApp.prototype, {
         }
       }
       if (!body?.success && !items.length) {
-        items.push({ role: 'assistant', text: 'This helper’s conversation is no longer available.' });
+        items.push({ role: 'assistant', text: this._rpT('This helper’s conversation is no longer available.') });
       }
       this._renderReadingPane(`${sessionId}#${agentId}`, items, [], { agentView: true });
       this._updateReadingPaneAgentLive(timeline, status);
@@ -793,7 +850,7 @@ Object.assign(CodemanApp.prototype, {
     mark.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
     label.className = 'rp-step-label';
-    label.textContent = step.done ? words.past : `${words.now}…`;
+    label.textContent = this._rpStepT(step.done ? words.past : `${words.now}…`);
     summary.append(mark, label);
     if (words.detail) {
       const detail = document.createElement('span');
@@ -825,7 +882,7 @@ Object.assign(CodemanApp.prototype, {
     row.className = 'rp-activity';
     row.dataset.state = 'working';
     row.setAttribute('aria-expanded', 'false');
-    row.title = 'Show the step under way';
+    row.title = this._rpT('Show the step under way');
     const dot = document.createElement('span');
     dot.className = 'rp-activity-dot';
     const text = document.createElement('span');
@@ -858,16 +915,18 @@ Object.assign(CodemanApp.prototype, {
     live.hidden = !working;
     if (!working) return;
     const words = current ? this._readingPaneStepWords(current.tool, current.input || {}) : null;
-    live.querySelector('.rp-activity-text').textContent = words ? `${words.now}…` : 'Thinking…';
+    live.querySelector('.rp-activity-text').textContent = words
+      ? this._rpStepT(`${words.now}…`)
+      : this._rpT('Thinking…');
     const last = current || steps[steps.length - 1];
     const lines = [];
     if (last?.input?.command) lines.push(`$ ${last.input.command}`);
     else if (last) {
       const w = this._readingPaneStepWords(last.tool, last.input || {});
-      lines.push(w.detail || w.now);
+      lines.push(w.detail || this._rpStepT(w.now));
     }
     if (last?.output) lines.push(last.output);
-    live.querySelector('.rp-live-screen').textContent = lines.join('\n') || 'Thinking…';
+    live.querySelector('.rp-live-screen').textContent = lines.join('\n') || this._rpT('Thinking…');
     live.querySelector('.rp-live-card').hidden = !this._rpAgentLiveOpen;
     live.querySelector('.rp-activity').setAttribute('aria-expanded', String(!!this._rpAgentLiveOpen));
   },

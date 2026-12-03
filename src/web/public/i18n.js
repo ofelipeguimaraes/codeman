@@ -2126,6 +2126,127 @@
     return null;
   }
 
+  // What the Claude Code and Codex model pickers print (measured on Claude Code 2.1.335
+  // and Codex's models cache, 2026-12-03), for the conversation view's answer buttons.
+  // DISPLAY ONLY: the answer path re-reads the screen and matches the CLI's own English
+  // labels, so nothing here may feed back into an option's label. Phrases are replaced
+  // where they stand (longest first); WORDS only when they are a whole label, so a
+  // model name such as "Max" inside another label is never touched.
+  const CLI_PHRASES_PT = [
+    [
+      'Switch between Claude models. Applies to this session and future Claude Code sessions. For other/previous model names, specify with --model.',
+      'Alterne entre os modelos do Claude. Vale para esta sessão e para as próximas sessões do Claude Code. Para outros modelos ou versões anteriores, use --model.',
+    ],
+    [
+      'Your pick is the default for new sessions. For other models, use --model.',
+      'Sua escolha vira o padrão das novas sessões. Para outros modelos, use --model.',
+    ],
+    [
+      'Fast mode is on (/fast). Switching models can turn it off.',
+      'O modo rápido está ligado (/fast). Trocar de modelo pode desligá-lo.',
+    ],
+    [
+      'Most capable for your hardest and longest-running tasks',
+      'O mais capaz, para as tarefas mais difíceis e demoradas',
+    ],
+    ['Maximum reasoning with automatic task delegation', 'Raciocínio máximo, com delegação automática de tarefas'],
+    [
+      'Balances speed and reasoning depth for everyday tasks',
+      'Equilibra velocidade e profundidade de raciocínio no dia a dia',
+    ],
+    ['Extra high reasoning depth for complex problems', 'Raciocínio extra-alto para problemas complexos'],
+    ['Maximum reasoning depth for the hardest problems', 'Raciocínio máximo para os problemas mais difíceis'],
+    ['Greater reasoning depth for complex problems', 'Raciocínio mais profundo para problemas complexos'],
+    ['Fast responses with lighter reasoning', 'Respostas rápidas, com raciocínio mais leve'],
+    ['Pick a quick auto mode or browse all models.', 'Escolha um modo automático rápido ou veja todos os modelos.'],
+    ['No additional models are available right now.', 'Nenhum outro modelo está disponível agora.'],
+    [
+      'Our most capable model for complex coding and professional work.',
+      'Nosso modelo mais capaz, para programação complexa e trabalho profissional.',
+    ],
+    [
+      'Previous generation model for complex coding and professional work.',
+      'Modelo da geração anterior, para programação complexa e trabalho profissional.',
+    ],
+    [
+      'Efficient model that excels at visual understanding and computer use.',
+      'Modelo eficiente, ótimo em compreensão visual e uso do computador.',
+    ],
+    [
+      'Previous generation model for coding and everyday work.',
+      'Modelo da geração anterior, para programação e trabalho do dia a dia.',
+    ],
+    [
+      'Fast, go-to model for coding and everyday work.',
+      'Modelo rápido e versátil, para programação e trabalho do dia a dia.',
+    ],
+    ['Legacy balanced model for agentic coding.', 'Modelo legado equilibrado, para programação com agentes.'],
+    ['Legacy model for coding and everyday work.', 'Modelo legado, para programação e trabalho do dia a dia.'],
+    ['Legacy fast model for simpler tasks.', 'Modelo legado rápido, para tarefas mais simples.'],
+    ['Fast and affordable model for easier tasks.', 'Modelo rápido e econômico, para tarefas mais fáceis.'],
+    ['Fast and affordable agentic coding model.', 'Modelo rápido e econômico de programação com agentes.'],
+    ['Automatic approval review model for Codex.', 'Modelo de revisão automática de aprovações do Codex.'],
+    ['For complex work and everyday tasks', 'Para trabalho complexo e tarefas do dia a dia'],
+    ['Best for everyday, complex tasks', 'Ideal para tarefas do dia a dia e complexas'],
+    ['best for everyday, complex tasks', 'ideal para tarefas do dia a dia e complexas'],
+    ['Most efficient for everyday tasks', 'O mais eficiente para tarefas do dia a dia'],
+    ['Most efficient for simpler tasks', 'O mais eficiente para tarefas mais simples'],
+    ['Most capable for ambitious work', 'O mais capaz, para trabalhos ambiciosos'],
+    ['Opus in plan mode, else Sonnet', 'Opus no modo de planejamento; nos demais, Sonnet'],
+    ['For your toughest challenges', 'Para os seus maiores desafios'],
+    ['Fastest for quick answers', 'O mais rápido, para respostas rápidas'],
+    ['Select Model and Effort', 'Selecionar modelo e esforço'],
+    ['Set by your organization', 'Definido pela sua organização'],
+    ['Default (recommended)', 'Padrão (recomendado)'],
+    ['with 1M context', 'com contexto de 1M'],
+    ['Custom Opus model', 'Modelo Opus personalizado'],
+    ['Custom model', 'Modelo personalizado'],
+    ['Select model', 'Selecionar modelo'],
+    ['Select Model', 'Selecionar modelo'],
+    ['All models', 'Todos os modelos'],
+    ['Type to search', 'Digite para pesquisar'],
+    ['Chat about this', 'Conversar sobre isto'],
+    ['No, go back', 'Não, voltar'],
+    ['(recommended)', '(recomendado)'],
+    ['(current)', '(atual)'],
+    ['(default)', '(padrão)'],
+  ];
+  const CLI_PATTERNS_PT = [
+    [/Use the default model \(currently ([^)]*)\)/g, 'Usar o modelo padrão (atualmente $1)'],
+    [/Select Reasoning Level for (\S.*)$/g, 'Selecionar nível de raciocínio para $1'],
+    [
+      /Choose a specific model and reasoning level \(current: ([^)]*)\)/g,
+      'Escolha um modelo e o nível de raciocínio (atual: $1)',
+    ],
+  ];
+  const CLI_WORDS_PT = {
+    Default: 'Padrão',
+    Minimal: 'Mínimo',
+    Low: 'Baixo',
+    Medium: 'Médio',
+    High: 'Alto',
+    'Extra high': 'Extra-alto',
+    Max: 'Máximo',
+    Maximum: 'Máximo',
+    Ultra: 'Ultra',
+    None: 'Nenhum',
+    Yes: 'Sim',
+    No: 'Não',
+  };
+
+  /** A line a CLI drew (a dialog's question, an option, its description), for display. */
+  function cliText(source) {
+    if (typeof source !== 'string' || !source || language !== 'pt-BR') return source;
+    const word = source.match(/^(.*?)(\s*\((?:recommended|current|default)\))?(\s*[✔✓])?$/);
+    if (word && Object.prototype.hasOwnProperty.call(CLI_WORDS_PT, word[1])) {
+      return CLI_WORDS_PT[word[1]] + cliText(word[2] || '') + (word[3] || '');
+    }
+    let out = source;
+    for (const [pattern, replacement] of CLI_PATTERNS_PT) out = out.replace(pattern, replacement);
+    for (const [en, pt] of CLI_PHRASES_PT) if (out.includes(en)) out = out.split(en).join(pt);
+    return out;
+  }
+
   function brand(source) {
     if (!source || displayName === DEFAULT_NAME) return source;
     return source.replace(/Codeman/g, displayName).replace(/codeman(?=:)/g, displayName);
@@ -2297,6 +2418,7 @@
 
   const api = Object.freeze({
     t,
+    cliText,
     configure,
     start,
     translateNode,
