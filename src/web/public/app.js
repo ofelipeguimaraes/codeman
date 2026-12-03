@@ -1030,13 +1030,23 @@ class CodemanApp {
     window.addEventListener('pagehide', () => this._persistReliableNow());
     // Tab group edits not yet confirmed by the server survive a reload.
     window.addEventListener('pagehide', () => this._persistPendingTabLayoutEdits());
+    // Let history navigation restore the scroller before revealing the session.
+    const revealTabOnResume = () => setTimeout(() => {
+      if (!document.hidden) this._revealActiveHeaderTab();
+    }, 0);
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) revealTabOnResume();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') this._persistReliableNow();
       // A background tab's timers are throttled, so the 5s watchdog may not
       // have run for minutes, and a wake/unlock is exactly when a stream
       // comes back zombie. Checking here is what makes recovery feel instant
       // instead of up to a full timeout late.
-      else this._checkSseStale();
+      else {
+        this._checkSseStale();
+        revealTabOnResume();
+      }
     });
 
     // Local echo overlay — DOM overlay positioned at the visible ❯ prompt
@@ -1294,6 +1304,13 @@ class CodemanApp {
     this.setupOnlineDetection();
     // Load server-stored settings (async, re-applies visibility after load)
     this.loadAppSettingsFromServer(settingsPromise).then(() => {
+      // The synced display name can narrow the strip after a session is
+      // restored. Keep that tab in view if it was in view before the change.
+      const activeTab = this.$('sessionTabsHost')?.querySelector('.session-tab.active[data-id]');
+      const tabRect = activeTab?.getBoundingClientRect();
+      const stripRect = activeTab?.closest('.session-tabs')?.getBoundingClientRect();
+      const keepActiveTabVisible = tabRect?.width && stripRect &&
+        tabRect.left >= stripRect.left - 1 && tabRect.right <= stripRect.right + 1;
       this.applyHeaderVisibilitySettings();
       this.applySkin();
       this.applyLocalization();
@@ -1305,6 +1322,7 @@ class CodemanApp {
       this.applyTabOrientation?.();
       this.applyMonitorVisibility();
       this.applyLineageLineSettings?.();
+      if (keepActiveTabVisible) this._revealActiveHeaderTab();
       // ultracodeFloatingWindows syncs from the server (non-display key), but on a
       // FRESH device the getLightState run snapshot can seed workflowRuns BEFORE this
       // async settings load resolves — so the floating-window gate read false then and
@@ -5416,6 +5434,7 @@ class CodemanApp {
       if (!tilesOpen) this._closeStoredTileGrid?.();
       this.activeSessionId = null;
       this._selectUrlSession();
+      this._revealActiveHeaderTab({ render: true });
       return;
     }
     // Not listed yet: its wait starts now that the list has loaded, and the
@@ -5464,6 +5483,7 @@ class CodemanApp {
         } else {
           this.selectSession(this.sessionOrder[0], { auto: true });
         }
+        this._revealActiveHeaderTab({ render: true });
       }
     }
   }
@@ -6654,11 +6674,9 @@ class CodemanApp {
     }
     const tabs = container.querySelectorAll('.session-tab[data-id]');
     for (const tab of tabs) {
-      if (tab.dataset.id === sessionId) {
-        tab.classList.add('active');
-      } else {
-        tab.classList.remove('active');
-      }
+      const isActive = tab.dataset.id === sessionId;
+      tab.classList.toggle('active', isActive);
+      tab.setAttribute('aria-selected', String(isActive));
     }
     this._syncTabTreeSelection(container);
     // The Focus shortcut of the selected tab is marked aria-current.
@@ -6674,6 +6692,16 @@ class CodemanApp {
     // Lineage lines draw only the SELECTED tab's family (session-lineage.js), so a
     // selection change is a redraw whenever any lineage exists at all.
     if (this._lineageTotalEdges > 0) this.updateConnectionLines();
+  }
+
+  _revealActiveHeaderTab({ render = false } = {}) {
+    if (!this.activeSessionId || this.activeWebviewId || this.isSoloWindow) return;
+    if (MobileDetection.getDeviceType() === 'desktop') return;
+    const strip = this.$('sessionTabs');
+    if (strip?.parentElement?.id !== 'sessionTabsHost') return;
+    // On open, settle before a background rebuild can interrupt a smooth scroll.
+    if (render) this.renderSessionTabs({ immediate: true });
+    this._scrollActiveTabIntoView(this.activeSessionId, 'auto');
   }
 
   /**
@@ -6958,10 +6986,9 @@ class CodemanApp {
         const loadState = this.terminalLoadStates.get(id);
 
         // Update active class
-        if (isActive && !tab.classList.contains('active')) {
-          tab.classList.add('active');
-        } else if (!isActive && tab.classList.contains('active')) {
-          tab.classList.remove('active');
+        if (isActive !== tab.classList.contains('active')) {
+          tab.classList.toggle('active', isActive);
+          tab.setAttribute('aria-selected', String(isActive));
         }
 
         tab.classList.toggle('tab-loading', !!loadState);

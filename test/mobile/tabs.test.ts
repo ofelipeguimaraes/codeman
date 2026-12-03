@@ -3,7 +3,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Page, BrowserContext } from 'playwright';
 import { SELECTORS, SWIPE, BODY_CLASSES, WAIT } from './helpers/constants.js';
 import { createTestServer, stopTestServer } from './helpers/server.js';
-import { createDevicePage, closeAllBrowsers } from './helpers/browser.js';
+import { createDeviceContext, createDevicePage, closeAllBrowsers } from './helpers/browser.js';
 import { swipe, swipeViaCDP, swipeViaSynthetic } from './helpers/touch-sim.js';
 import { assertHidden, assertVisible, getCSSProperty, getCSSNumericValue } from './helpers/assertions.js';
 import { REPRESENTATIVE_DEVICES } from './devices.js';
@@ -222,6 +222,58 @@ describe('Tab Navigation', () => {
         };
       })('${sessionId}')`) as Promise<{ scrollLeft: number; maxScroll: number; order: string[]; visible: boolean }>;
     }
+
+    it.each(['chromium', 'webkit'] as const)('keeps the restored session in view in %s', async (engine) => {
+      const context = await createDeviceContext(standardPhone, engine);
+      const sessionIds: string[] = [];
+      const settings = Promise.withResolvers<void>();
+      try {
+        for (let i = 1; i <= 8; i++) {
+          const response = await context.request.post(`${baseUrl}/api/sessions`, {
+            data: { mode: 'shell', name: `w${i}-mobile-project` },
+          });
+          const result = await response.json();
+          expect(result.success).toBe(true);
+          sessionIds.push(result.data.session.id);
+        }
+        const activeId = sessionIds[6];
+        const page = await context.newPage();
+        await page.addInitScript((id) => {
+          localStorage.setItem('codeman-active-session', id);
+          localStorage.setItem('codeman-app-settings-mobile', JSON.stringify({ displayName: 'L' }));
+        }, activeId);
+        await page.route('**/api/settings', async (route) => {
+          await settings.promise;
+          await route.fulfill({ json: { success: true, data: { displayName: 'Development Workbench' } } });
+        });
+        await page.route('**/api/sessions/*/shell', (route) => route.fulfill({ json: { success: true } }));
+        await page.route('**/sw.js*', (route) => route.abort());
+        await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+
+        const activeTab = page.locator(`#sessionTabs .session-tab.active[data-id="${activeId}"]`);
+        await expect.poll(() => activeTab.count(), { timeout: 10000 }).toBe(1);
+        await expect.poll(async () => (await stripState(page, activeId)).visible).toBe(true);
+
+        settings.resolve();
+        await expect.poll(() => page.locator('.header-brand .logo-text').textContent()).toBe('Development Workbench');
+        await expect.poll(async () => (await stripState(page, activeId)).visible).toBe(true);
+
+        await page.bringToFront();
+        await page.locator('#sessionTabs').evaluate((strip) => {
+          strip.scrollLeft = 0;
+        });
+        await expect.poll(async () => (await stripState(page, activeId)).scrollLeft).toBe(0);
+        await page.evaluate(() => {
+          window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+        });
+        await expect.poll(() => stripState(page, activeId), { timeout: 5000 }).toMatchObject({ visible: true });
+        expect(await activeTab.getAttribute('aria-selected')).toBe('true');
+      } finally {
+        settings.resolve();
+        await Promise.all(sessionIds.map((id) => context.request.delete(`${baseUrl}/api/sessions/${id}`)));
+        await context.close();
+      }
+    });
 
     it('reveals a rightmost tab that selection would otherwise leave off-screen', async () => {
       const { context, page } = await createDevicePage(standardPhone, baseUrl, 'chromium');
