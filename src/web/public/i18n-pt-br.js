@@ -1568,6 +1568,7 @@ window.CodemanPtBr = Object.freeze({
   'Plan Usage': 'Uso do plano',
   'Plan Usage Limits': 'Limites de Utilização do Plano',
   'Plan Usage shows': 'Exibição do uso do plano',
+  'No plan usage data available yet.': 'Ainda não há dados de uso do plano.',
   'Plan Wizard Agents': 'Agentes de Assistente de Planos',
   'Plan:': 'Plano:',
   'Play a short beep for critical events': 'Tocar um pequeno bip para eventos críticos',
@@ -2418,6 +2419,7 @@ window.CodemanPtBr = Object.freeze({
   'Use this suggestion instead': 'Usar esta sugestão em vez',
   'Use {model}': 'Usar o {model}',
   'Used (default)': 'Usado (por padrão)',
+  Used: 'Usado',
   'Used for execution tasks. Optimizer suggestions stay advisory.':
     'Usado para tarefas de execução. As sugestões do Otimizador permanecem alertas.',
   "Used for models whose size cannot be discovered. The model's whole window; the Claude floor check divides it by any stored slot count. Leave empty to let each CLI assume its own default.":

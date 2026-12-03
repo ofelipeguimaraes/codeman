@@ -3919,12 +3919,12 @@ class CodemanApp {
       pct(usage?.sevenDay) !== null ||
       pct(usage?.fableWeekly) !== null ||
       pct(usage?.monthly) !== null;
-    const labelled = [data, data.codex, data.copilot].filter(hasWindows).length > 1;
-    const row = (provider, usage, idle) => {
-      // hasWindows() gates the row, so a placeholder can only ever appear
-      // ALONGSIDE a real reading — a provider reporting nothing still renders
-      // nothing, never a row of em dashes.
-      if (!hasWindows(usage)) return '';
+    const providers = [
+      ['Claude', data, true],
+      ['Codex', data.codex, false],
+      ['Copilot', data.copilot, false],
+    ].filter(([, usage]) => hasWindows(usage));
+    const row = (provider, usage, idle, labelled) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
       const windows = [
         seg('5h', pct(usage?.fiveHour), idle),
@@ -3938,10 +3938,14 @@ class CodemanApp {
       const label = labelled ? `<span data-short="${short}" class="pu-provider">${provider}</span>` : '';
       return `<span class="pu-row">${label}<span class="pu-windows">${windows.join('<span class="pu-sep">·</span>')}</span></span>`;
     };
-    const rows = [row('Claude', data, true), row('Codex', data.codex, false), row('Copilot', data.copilot, false)].filter(
-      Boolean
-    );
-    chip.innerHTML = rows.length ? rows.join('') : '—';
+    const renderRows = (labelled) =>
+      providers.map(([provider, usage, idle]) => row(provider, usage, idle, labelled)).join('');
+    chip.innerHTML = renderRows(providers.length > 1) || '—';
+    const mobileRows = document.getElementById('mobilePlanUsageRows');
+    if (mobileRows) {
+      mobileRows.innerHTML = renderRows(true);
+      mobileRows.parentElement.dataset.usageMode = word;
+    }
     const resetStr = (w) => (w && w.resetAt ? new Date(w.resetAt).toLocaleString(globalThis.CodemanI18n?.formatLocale) : '—');
     const details = (provider, usage, idle) => {
       const lines = [];

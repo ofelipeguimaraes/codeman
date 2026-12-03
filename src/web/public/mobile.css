@@ -554,6 +554,147 @@ html.mobile-init .file-browser-panel {
     height: 12px;
   }
 
+  /* The plan counter takes one touch target and opens above the fixed header's
+     clipping boundary. The native popover handles tap-away and Escape. */
+  @supports selector(:popover-open) {
+    html:is([data-skin^="claude-like-"], [data-skin^="chatgpt-like-"]) body:not(.solo-mode) {
+      .header-plan-usage {
+        display: none !important;
+      }
+
+      .btn-icon-header.btn-mobile-plan-usage {
+        display: flex;
+        flex: 0 0 44px;
+        width: 44px;
+        height: 44px;
+        background: transparent;
+        color: var(--text-muted);
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      /* The usage button is the last control in .header-right. Cover just the
+         upper-right edge of its gauge so touches still reach the button. */
+      .header-right .connection-indicator {
+        position: absolute;
+        inset-block-start: calc(50% - 11px);
+        inset-inline-end: 5px;
+        z-index: 1;
+        pointer-events: none;
+      }
+
+      .header-right .connection-indicator .connection-dot {
+        width: 16px;
+        height: 16px;
+        border: 2px solid var(--bg-dark);
+        animation: connection-pulse 2s ease-in-out infinite;
+
+        @media (prefers-reduced-motion: reduce) {
+          animation: none;
+        }
+      }
+
+      .mobile-plan-usage:popover-open {
+        display: block;
+        inset: calc(var(--header-height) + var(--safe-area-top) + 6px) max(8px, var(--safe-area-right)) auto auto;
+        margin: 0;
+        width: min(320px, calc(100% - max(8px, var(--safe-area-left)) - max(8px, var(--safe-area-right))));
+        max-height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--safe-area-bottom) - 14px);
+        overflow: auto;
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--floating-bg);
+        color: var(--text);
+        box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+        font-size: 0.875rem;
+      }
+    }
+
+    .btn-mobile-plan-usage svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .mobile-plan-usage-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      color: var(--text-muted);
+    }
+
+    .mobile-plan-usage-head h2 {
+      margin: 0;
+      font-size: 1rem;
+      color: var(--text);
+    }
+
+    .mobile-plan-usage-used,
+    .mobile-plan-usage-remaining {
+      display: none;
+    }
+
+    .mobile-plan-usage:has(.pu-row)[data-usage-mode="used"] .mobile-plan-usage-used,
+    .mobile-plan-usage:has(.pu-row)[data-usage-mode="left"] .mobile-plan-usage-remaining {
+      display: inline;
+    }
+
+    .mobile-plan-usage-empty {
+      margin: 8px 0 0;
+      color: var(--text-muted);
+    }
+
+    .mobile-plan-usage-rows:not(:empty) + .mobile-plan-usage-empty {
+      display: none;
+    }
+
+    .mobile-plan-usage .pu-row {
+      display: grid;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .mobile-plan-usage .pu-provider,
+    .mobile-plan-usage .pu-val {
+      font-weight: 600;
+    }
+
+    .mobile-plan-usage .pu-windows {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+    }
+
+    .mobile-plan-usage .pu-win {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mobile-plan-usage :is(.pu-label, .pu-win-idle) {
+      color: var(--text-muted);
+    }
+
+    .mobile-plan-usage :is(.pu-ring, .pu-meter, .pu-sep) {
+      display: none;
+    }
+
+    .mobile-plan-usage .pu-green {
+      color: var(--green);
+    }
+
+    .mobile-plan-usage .pu-yellow {
+      color: var(--yellow);
+    }
+
+    .mobile-plan-usage .pu-red {
+      color: var(--red);
+    }
+  }
+
   /* Exception to the 26px shrink above: in sidebar layout this button is the
      ONLY way to open the session list — the strip it replaced is gone. A 26px
      target is below --touch-target-min (44px), which the 600-768px block

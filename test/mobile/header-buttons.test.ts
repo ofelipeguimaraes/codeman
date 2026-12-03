@@ -7,10 +7,10 @@
 //   2. The attachments button (COD-39) is OPT-IN — default-hidden everywhere, shown
 //      only when App Settings → Display → "Attachments Button" is enabled. It first
 //      shipped always-visible (mobile, then desktop), which is the regression here.
-import { describe, it, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { WebServer } from '../../src/web/server.js';
 import { createTestServer, stopTestServer } from './helpers/server.js';
-import { createDevicePage, closeAllBrowsers } from './helpers/browser.js';
+import { createDeviceContext, createDevicePage, closeAllBrowsers } from './helpers/browser.js';
 import { assertHidden, assertVisible } from './helpers/assertions.js';
 import { REPRESENTATIVE_DEVICES } from './devices.js';
 import { WAIT } from './helpers/constants.js';
@@ -54,5 +54,154 @@ describe('Header button visibility (E2E)', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(WAIT.PAGE_SETTLE);
     await assertVisible(page, '#attachmentsHistoryBtn');
+  });
+
+  it.each(['claude-like-light', 'claude-like-dark', 'chatgpt-like-light', 'chatgpt-like-dark'])(
+    'shows the plan usage counter in the phone header for %s',
+    async (skin) => {
+      const context = await createDeviceContext(REPRESENTATIVE_DEVICES['small-phone']);
+      try {
+        await context.addInitScript(
+          ({ skin, data }) => {
+            localStorage.setItem('codeman:skin', skin);
+            localStorage.setItem('codeman-app-settings-mobile', JSON.stringify({ skin, planUsageMode: 'remaining' }));
+            localStorage.setItem('codeman:planUsage', JSON.stringify({ t: Date.now(), data }));
+          },
+          {
+            skin,
+            data: {
+              fiveHour: { usedPercentage: 97 },
+              sevenDay: { usedPercentage: 40 },
+              fableWeekly: { usedPercentage: 20 },
+              codex: { sevenDay: { usedPercentage: 70 } },
+              copilot: { monthly: { usedPercentage: 15 } },
+            },
+          }
+        );
+        const page = await context.newPage();
+        await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => {
+          const { app } = window as Window & { app?: { _initGeneration: number } };
+          return (app?._initGeneration ?? 0) > 0;
+        });
+        const trigger = page.getByRole('button', { name: 'Plan Usage', exact: true });
+        const panel = page.getByRole('region', { name: 'Plan Usage', exact: true });
+        expect(await panel.isVisible()).toBe(false);
+
+        await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+        const dot = page.locator('#connectionDot.offline');
+        await dot.waitFor();
+        await page.locator('#offlineBanner').waitFor();
+        const badgeBounds = (await dot.boundingBox())!;
+        const buttonBounds = (await trigger.boundingBox())!;
+        expect(badgeBounds.width).toBe(16);
+        expect(badgeBounds.x).toBeGreaterThan(buttonBounds.x + buttonBounds.width / 2);
+        expect(badgeBounds.x + badgeBounds.width).toBeLessThanOrEqual(buttonBounds.x + buttonBounds.width);
+        expect(badgeBounds.y).toBeGreaterThanOrEqual(buttonBounds.y);
+        const badgeCenter = { x: badgeBounds.x + badgeBounds.width / 2, y: badgeBounds.y + badgeBounds.height / 2 };
+        expect(badgeCenter.y).toBeLessThan(buttonBounds.y + buttonBounds.height / 2);
+        const distanceToGauge = await trigger.locator('svg path').evaluate((element, center) => {
+          const path = element as SVGPathElement;
+          const transform = path.getScreenCTM()!;
+          const step = path.getTotalLength() / 64;
+          return Math.min(
+            ...Array.from({ length: 65 }, (_, index) => {
+              const point = path.getPointAtLength(index * step).matrixTransform(transform);
+              return Math.hypot(point.x - center.x, point.y - center.y);
+            })
+          );
+        }, badgeCenter);
+        expect(distanceToGauge).toBeGreaterThan(4);
+        expect(distanceToGauge).toBeLessThan(6);
+        expect(await dot.evaluate((el) => getComputedStyle(el).animationName)).toBe('connection-pulse');
+
+        const triggerAppearance = () =>
+          trigger.evaluate(async (el) => {
+            await Promise.allSettled(el.getAnimations().map((animation) => animation.finished));
+            const { backgroundColor, color } = getComputedStyle(el);
+            return { backgroundColor, color };
+          });
+        const closedAppearance = await triggerAppearance();
+        await page.touchscreen.tap(badgeCenter.x, badgeCenter.y);
+        await expect.poll(() => panel.isVisible()).toBe(true);
+        expect(await triggerAppearance()).toEqual(closedAppearance);
+        expect(await panel.locator('.pu-provider').allTextContents()).toEqual(['Claude', 'Codex', 'Copilot']);
+        expect(await panel.locator('.pu-val').allTextContents()).toEqual(['3%', '60%', '80%', '30%', '85%']);
+        expect(await panel.getByText('Remaining', { exact: true }).isVisible()).toBe(true);
+        expect(await page.locator('#planUsageChip').isVisible()).toBe(false);
+        const bounds = await panel.boundingBox();
+        expect(bounds!.x).toBeGreaterThanOrEqual(0);
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+        await page.touchscreen.tap(1, bounds!.y + bounds!.height + 5);
+        await expect.poll(() => panel.isVisible()).toBe(false);
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        expect(await dot.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+      } finally {
+        await context.close();
+      }
+    }
+  );
+
+  it('updates the open plan usage panel when the first reading arrives', async () => {
+    const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
+    try {
+      await context.addInitScript(() => {
+        localStorage.setItem('codeman-app-settings-mobile', JSON.stringify({ skin: 'claude-like-dark' }));
+      });
+      const page = await context.newPage();
+      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+      await page.locator('body.app-loaded').waitFor();
+      await page.getByRole('button', { name: 'Plan Usage', exact: true }).tap();
+      const panel = page.getByRole('region', { name: 'Plan Usage', exact: true });
+      const emptyState = panel.getByText('No plan usage data available yet.');
+      await expect.poll(() => emptyState.isVisible()).toBe(true);
+
+      await page.evaluate(() => {
+        const { app } = window as Window & {
+          app?: { _onSessionStatusTelemetry: (data: { codex: { fiveHour: { usedPercentage: number } } }) => void };
+        };
+        app!._onSessionStatusTelemetry({ codex: { fiveHour: { usedPercentage: 68 } } });
+      });
+      expect(await panel.getByText('Codex', { exact: true }).isVisible()).toBe(true);
+      expect(await panel.getByText('68%', { exact: true }).isVisible()).toBe(true);
+      expect(await panel.getByText('Used', { exact: true }).isVisible()).toBe(true);
+      expect(await emptyState.isVisible()).toBe(false);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it('keeps the existing header indicators on desktop and on other phone skins', async () => {
+    const phone = REPRESENTATIVE_DEVICES['standard-phone'];
+    const desktop = { ...phone, viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false };
+    for (const [device, skin] of [
+      [phone, 'daylight-blue'],
+      [desktop, 'chatgpt-like-dark'],
+    ] as const) {
+      const context = await createDeviceContext(device, 'chromium');
+      try {
+        await context.addInitScript(
+          ({ skin, isMobile }) => {
+            localStorage.setItem('codeman:skin', skin);
+            localStorage.setItem(
+              isMobile ? 'codeman-app-settings-mobile' : 'codeman-app-settings',
+              JSON.stringify({ skin })
+            );
+          },
+          { skin, isMobile: device.isMobile }
+        );
+        const page = await context.newPage();
+        await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+        await page.locator('body.app-loaded').waitFor();
+        expect(await page.locator('.btn-mobile-plan-usage').isVisible()).toBe(false);
+        expect(await page.locator('#planUsageChip').isVisible()).toBe(!device.isMobile);
+        await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+        expect(await page.locator('#connectionIndicator').isVisible()).toBe(true);
+      } finally {
+        await context.close();
+      }
+    }
   });
 });

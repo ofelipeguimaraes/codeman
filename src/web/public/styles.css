@@ -13771,6 +13771,11 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   display: none !important;
 }
 
+.btn-icon-header.btn-mobile-plan-usage,
+.mobile-plan-usage {
+  display: none;
+}
+
 .response-viewer {
   display: none;
   position: fixed;
