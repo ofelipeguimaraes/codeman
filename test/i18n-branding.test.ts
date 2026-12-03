@@ -93,6 +93,46 @@ describe('custom display name and browser localization', () => {
     dom.window.close();
   });
 
+  it('localizes empty conversations in both skins and preserves the transcript', async () => {
+    const pane = JSDOM.fragment(indexSource).querySelector('#readingPane')!;
+    const dom = makeDom(pane.outerHTML);
+    const { window } = dom;
+    const context = dom.getInternalVMContext();
+    vm.runInContext('window.CodemanApp = class CodemanApp {};', context);
+    const readingPaneSource = readFileSync(new URL('../src/web/public/reading-pane.js', import.meta.url), 'utf8');
+    vm.runInContext(readingPaneSource, context, { filename: 'reading-pane.js' });
+    const app = new window.CodemanApp();
+    app._bindResponseViewerInteractions = () => {};
+
+    const greeting = () => window.document.querySelector('.reading-pane-empty')?.textContent;
+    const flush = () => new Promise((resolve) => window.setTimeout(resolve, 0));
+    const api = window.CodemanI18n;
+    api.start();
+    api.configure({ language: 'pt-BR' });
+    window.document.documentElement.dataset.skin = 'claude-like-light';
+    app._renderReadingPane('session', []);
+    await flush();
+    expect(greeting()).toBe('Como posso ajudá-lo hoje?');
+    api.configure({ language: 'zh-CN' });
+    expect(greeting()).toBe('今天我能帮你做什么？');
+    api.configure({ language: 'en' });
+    expect(greeting()).toBe('How can I help you today?');
+
+    window.document.documentElement.dataset.skin = 'chatgpt-like-dark';
+    app._renderReadingPane('session', []);
+    expect(greeting()).toBe('What can I help with?');
+    api.configure({ language: 'pt-BR' });
+    expect(greeting()).toBe('Em que posso ajudar?');
+    api.configure({ language: 'zh-CN' });
+    expect(greeting()).toBe('有什么我可以帮你的吗？');
+
+    app._renderReadingPane('session', [{ role: 'user', text: 'What can I help with?' }]);
+    await flush();
+    expect(greeting()).toBeUndefined();
+    expect(window.document.querySelector('.reading-pane-bubble')?.textContent).toBe('What can I help with?');
+    dom.window.close();
+  });
+
   it('does not walk what a terminal renders: one check per mutation inside a skipped surface', async () => {
     const dom = makeDom('<div class="xterm"><div class="xterm-rows" id="rows"></div></div><div id="app"></div>');
     const { window } = dom;

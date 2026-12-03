@@ -268,9 +268,17 @@ Object.assign(CodemanApp.prototype, {
   _renderReadingPane(sessionId, messages, pending = [], { agentView = false } = {}) {
     const body = document.getElementById('readingPaneBody');
     if (!body) return;
+    const emptyText =
+      messages.length || pending.length
+        ? ''
+        : agentView
+          ? 'Nothing written yet'
+          : this._readingPaneSkin() === 'claude'
+            ? 'How can I help you today?'
+            : 'What can I help with?';
     const signature = `${sessionId}\u0000${messages.length}\u0000${messages
       .map((m) => `${m.role}:${m.text.length}:${m.text.slice(-64)}`)
-      .join('\u0001')}\u0000${pending.join('\u0001')}`;
+      .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${emptyText}`;
     if (signature === this._readingPaneSignature) return;
     const sameSession = this._readingPaneSessionId === sessionId;
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
@@ -279,16 +287,14 @@ Object.assign(CodemanApp.prototype, {
 
     const column = document.createElement('div');
     column.className = 'reading-pane-column';
-    if (!messages.length && !pending.length) {
+    if (emptyText) {
       const empty = document.createElement('div');
       empty.className = 'reading-pane-empty';
-      empty.textContent = agentView
-        ? 'Nothing written yet'
-        : this._readingPaneSkin() === 'claude'
-          ? 'How can I help you today?'
-          : 'What can I help with?';
+      empty.textContent = emptyText;
       column.appendChild(empty);
     } else {
+      // The greeting is UI copy. Conversation text must stay as written.
+      column.setAttribute('data-i18n-skip', '');
       const agentLabel = this._getResponseViewerAgentLabel?.() || 'Assistant';
       let previous = null;
       for (const msg of messages) {
@@ -311,8 +317,9 @@ Object.assign(CodemanApp.prototype, {
     // shows them above its composer.
     for (const text of pending) column.appendChild(this._buildReadingPaneUserMessage(text, { queued: true }));
     // A subagent's conversation has its own activity row: the main one reads the MAIN terminal.
-    if (agentView) body.replaceChildren(column, this._readingPaneAgentLiveElement());
-    else body.replaceChildren(column, this._readingPaneLiveElement());
+    const live = agentView ? this._readingPaneAgentLiveElement() : this._readingPaneLiveElement();
+    live.setAttribute('data-i18n-skip', '');
+    body.replaceChildren(column, live);
     this._bindResponseViewerInteractions(column);
     if (!sameSession || nearBottom || this._readingPaneStickToBottom) body.scrollTop = body.scrollHeight;
     this._readingPaneStickToBottom = false;
