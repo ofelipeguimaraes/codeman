@@ -223,6 +223,65 @@ describe('Tab Navigation', () => {
       })('${sessionId}')`) as Promise<{ scrollLeft: number; maxScroll: number; order: string[]; visible: boolean }>;
     }
 
+    it.each(['chromium', 'webkit'] as const)('draws only complete tabs on both edges in %s', async (engine) => {
+      let context: BrowserContext | undefined;
+      const sessionIds: string[] = [];
+      try {
+        for (let i = 1; i <= 8; i++) {
+          const response = await fetch(`${baseUrl}/api/sessions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'shell', name: `w${i}-project` }),
+          });
+          const result = await response.json();
+          expect(result.success).toBe(true);
+          sessionIds.push(result.data.session.id);
+        }
+        const devicePage = await createDevicePage(standardPhone, baseUrl, engine);
+        context = devicePage.context;
+        const page = devicePage.page;
+        await expect.poll(() => page.locator('#sessionTabs .session-tab').count(), { timeout: 10000 }).toBe(8);
+        await page.evaluate(`(() => {
+          document.documentElement.dataset.skin = 'claude-like-light';
+          document.querySelector('.header-brand .logo-text').textContent = 'Linux';
+        })()`);
+
+        const states = await page.locator('#sessionTabs').evaluate(async (strip) => {
+          const brand = document.querySelector('.header-brand')!.getBoundingClientRect();
+          const stripRect = strip.getBoundingClientRect();
+          const observations = [];
+          for (const fraction of [0, 0.21, 0.39, 0.57, 0.83, 1]) {
+            strip.scrollLeft = fraction * (strip.scrollWidth - strip.clientWidth);
+            await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+            const states = [...strip.querySelectorAll('.session-tab')].map((tab) => {
+              const rect = tab.getBoundingClientRect();
+              const drawn = getComputedStyle(tab).opacity !== '0';
+              return {
+                drawn,
+                clipped: rect.left < stripRect.left || rect.right > stripRect.right,
+                crossesLeft: rect.left < stripRect.left && rect.right > stripRect.left,
+                crossesRight: rect.left < stripRect.right && rect.right > stripRect.right,
+              };
+            });
+            observations.push(states);
+          }
+          return { observations, stripOverlapsBrand: stripRect.left < brand.right };
+        });
+
+        expect(states.stripOverlapsBrand).toBe(false);
+        expect(states.observations.map((tabs) => tabs.length)).toEqual([8, 8, 8, 8, 8, 8]);
+        const sampledTabs = states.observations.flat();
+        expect(sampledTabs.some((tab) => tab.crossesLeft)).toBe(true);
+        expect(sampledTabs.some((tab) => tab.crossesRight)).toBe(true);
+        expect(sampledTabs.filter((tab) => tab.drawn === tab.clipped)).toEqual([]);
+        expect(states.observations[0][0].drawn).toBe(true);
+        expect(states.observations.at(-1)?.at(-1)?.drawn).toBe(true);
+      } finally {
+        await context?.close();
+        await Promise.all(sessionIds.map((id) => fetch(`${baseUrl}/api/sessions/${id}`, { method: 'DELETE' })));
+      }
+    });
+
     it('reveals a rightmost tab that selection would otherwise leave off-screen', async () => {
       const { context, page } = await createDevicePage(standardPhone, baseUrl, 'chromium');
       try {
@@ -329,20 +388,24 @@ describe('Tab Navigation', () => {
         const startX = box.x + box.width * 0.85;
         const endX = box.x + box.width * 0.1;
 
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: startX, y }] });
-        for (let i = 1; i <= 10; i++) {
-          await cdp.send('Input.dispatchTouchEvent', {
-            type: 'touchMove',
-            touchPoints: [{ x: startX + ((endX - startX) * i) / 10, y }],
-          });
-          await page.waitForTimeout(16);
+        // Two drags cover the strip even when this browser gives synthetic touch no momentum.
+        for (let drag = 0; drag < 2; drag++) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: startX, y }] });
+          for (let i = 1; i <= 10; i++) {
+            await cdp.send('Input.dispatchTouchEvent', {
+              type: 'touchMove',
+              touchPoints: [{ x: startX + ((endX - startX) * i) / 10, y }],
+            });
+            await page.waitForTimeout(16);
+          }
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await page.waitForTimeout(400);
         }
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        await page.waitForTimeout(400);
 
         const after = await stripState(page, 'scroll-sess-5');
         expect(after.scrollLeft).toBeGreaterThan(0);
         expect(after.visible).toBe(true);
+        expect(await getCSSProperty(page, '.session-tab[data-id="scroll-sess-5"]', 'opacity')).toBe('1');
       } finally {
         await context.close();
       }
