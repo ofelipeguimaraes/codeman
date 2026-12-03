@@ -521,7 +521,7 @@ Object.assign(CodemanApp.prototype, {
     // Load current settings
     const settings = this.loadAppSettingsFromStorage();
     document.getElementById('appSettingsDisplayName').value = settings.displayName || 'Codeman';
-    document.getElementById('appSettingsShowHeaderName').checked = settings.showHeaderName !== false;
+    document.getElementById('appSettingsHeaderBrand').value = this._headerBrandMode(settings);
     document.getElementById('appSettingsLanguage').value = window.CodemanI18n?.normalizeLanguage?.(settings.language) || 'en';
     this._renderFaviconPicker(settings);
     document.getElementById('appSettingsClaudeMdPath').value = settings.defaultClaudeMdPath || '';
@@ -3156,7 +3156,7 @@ Object.assign(CodemanApp.prototype, {
       displayName: window.CodemanI18n?.normalizeDisplayName(
         document.getElementById('appSettingsDisplayName').value
       ) || 'Codeman',
-      showHeaderName: document.getElementById('appSettingsShowHeaderName').checked,
+      headerBrand: document.getElementById('appSettingsHeaderBrand').value,
       language: window.CodemanI18n?.normalizeLanguage(
         document.getElementById('appSettingsLanguage').value
       ) || 'en',
@@ -3499,7 +3499,7 @@ Object.assign(CodemanApp.prototype, {
       showPlanUsageLimits: _pul,
       showAttachmentsButton: _ahb,
       showFileViewerButton: _fvb,
-      showHeaderName: _shn,
+      headerBrand: _hb,
       // Desktop-only header button, per-device, and absent from
       // SettingsUpdateSchema (.strict()) — sending it 400s the whole PUT
       // (moving it into displayKeys alone is not the strip; this is).
@@ -4664,18 +4664,23 @@ Object.assign(CodemanApp.prototype, {
   },
 
   applyFavicon(settings = null) {
-    const ids = this._faviconIds(settings ?? this.loadAppSettingsFromStorage());
+    const prefs = settings ?? this.loadAppSettingsFromStorage();
+    const ids = this._faviconIds(prefs);
     const link = document.querySelector('link[rel="icon"]');
-    if (!ids || !link) return;
+    if (!link) return;
     // Remember the shipped icons once, so going back to the default restores them exactly.
-    if (!link.dataset.stockHref) link.dataset.stockHref = link.getAttribute('href') || '';
+    const existingHref = link.getAttribute('href') || '';
+    if (!link.dataset.stockHref) link.dataset.stockHref = existingHref;
+    // Keep the server-rendered icon until the synced settings have loaded.
+    const hasChoice = ids && (prefs.faviconIcon !== undefined || prefs.faviconColor !== undefined);
+    let href = existingHref;
+    if (hasChoice) href = ids.isDefault ? link.dataset.stockHref : this._faviconDataUrl(ids.icon, ids.palette);
+    if (existingHref !== href) link.setAttribute('href', href);
+    const headerIcon = document.getElementById('headerFavicon');
+    if (headerIcon && headerIcon.getAttribute('src') !== href) headerIcon.setAttribute('src', href);
     const touch = document.querySelector('link[rel="apple-touch-icon"]');
-    if (touch && !touch.dataset.stockHref) touch.dataset.stockHref = touch.getAttribute('href') || '';
-    // A server-rendered page already carries the chosen icon: the default pair is
-    // only restored when this page swapped it away earlier.
-    const href = ids.isDefault ? link.dataset.stockHref : this._faviconDataUrl(ids.icon, ids.palette);
-    if (link.getAttribute('href') !== href) link.setAttribute('href', href);
-    if (!touch) return;
+    if (!hasChoice || !touch) return;
+    if (!touch.dataset.stockHref) touch.dataset.stockHref = touch.getAttribute('href') || '';
     if (ids.isDefault) {
       if (touch.getAttribute('href') !== touch.dataset.stockHref) touch.setAttribute('href', touch.dataset.stockHref);
       return;
@@ -4896,11 +4901,17 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
+  _headerBrandMode(settings) {
+    const mode = settings.headerBrand;
+    if (mode === 'hidden' || mode === 'name' || mode === 'favicon') return mode;
+    return settings.showHeaderName === false ? 'hidden' : 'name';
+  },
+
   applyHeaderVisibilitySettings() {
     const settings = this.loadAppSettingsFromStorage();
     const defaults = this.getDefaultSettings();
 
-    document.documentElement.classList.toggle('header-hide-name', settings.showHeaderName === false);
+    document.documentElement.dataset.headerBrand = this._headerBrandMode(settings);
 
     // Tab pop-out (open-in-new-window) button: opt-in (App Settings → Tab Bar,
     // default OFF, per-device). Mirrored as a class on <html>: styles.css hides
@@ -5452,7 +5463,7 @@ Object.assign(CodemanApp.prototype, {
    */
   _displaySettingKeySet() {
     const displayKeys = new Set([
-      'showHeaderName', 'showFontControls', 'showSystemStats', 'showGpuStats', 'showCpuMhz', 'headerStatsStyle', 'planUsageMode', 'showTokenCount', 'showCost',
+      'headerBrand', 'showFontControls', 'showSystemStats', 'showGpuStats', 'showCpuMhz', 'headerStatsStyle', 'planUsageMode', 'showTokenCount', 'showCost',
       'showLifecycleLog', 'showResponseViewer', 'showRedrawButton',
       'showMonitor', 'showProjectInsights', 'showFileBrowser', 'showSubagents',
       'subagentActiveTabOnly', 'tabTwoRows', 'showTabCliLogos', 'tabOrientation', 'tabRailWidth', 'tabRailDetail', 'tabRailSort', 'tabArrangement', 'tabStateOrder', 'sessionListLayout', 'sessionSidebarFontSize', 'localEchoEnabled', 'keyboardHoldsRows', 'cjkInputEnabled', 'cjkInputHoldUntilEnter', 'extendedKeyboardBar',

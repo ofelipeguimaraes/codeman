@@ -85,30 +85,70 @@ describe('Settings Modal', () => {
       await assertVisible(page, SELECTORS.SETTINGS_MOBILE);
     });
 
-    it('can hide the server name and restore it from device settings', async () => {
+    it('can hide the server name, show the configured favicon, and restore the name', async () => {
       const brand = page.locator('.header-brand');
+      const name = brand.locator('.logo-text');
+      const favicon = brand.locator('#headerFavicon');
+      const tabIcon = page.locator('link[rel="icon"]');
       const settings = page.locator(SELECTORS.SETTINGS_MOBILE);
-      const toggle = page.locator('#appSettingsShowHeaderName');
-      const switchLabel = page.locator('label').filter({ has: toggle });
+      const mode = page.locator('#appSettingsHeaderBrand');
       const save = page
         .locator('#appSettingsModal .set-head-actions')
         .getByRole('button', { name: 'Save', exact: true });
-      await assertVisible(page, '.header-brand .logo');
+      const saveSettings = async () => {
+        const put = page.waitForResponse(
+          (response) => response.url().endsWith('/api/settings') && response.request().method() === 'PUT'
+        );
+        await save.click();
+        expect((await put).ok()).toBe(true);
+      };
+      await expect.poll(() => name.isVisible()).toBe(true);
+      expect(await favicon.isVisible()).toBe(false);
+      const stockHref = await tabIcon.getAttribute('href');
 
-      await settings.click();
-      await switchLabel.click();
-      await save.click();
-      await expect.poll(() => brand.isVisible()).toBe(false);
+      await page.evaluate(() => {
+        const key = 'codeman-app-settings-mobile';
+        const stored = JSON.parse(localStorage.getItem(key) || '{}');
+        stored.showHeaderName = false;
+        localStorage.setItem(key, JSON.stringify(stored));
+      });
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await expect.poll(() => brand.isVisible()).toBe(false);
       await settings.click();
-      expect(await toggle.isChecked()).toBe(false);
+      expect(await mode.inputValue()).toBe('hidden');
       expect(await page.locator('.settings-home-link').isVisible()).toBe(true);
 
-      await switchLabel.click();
-      await save.click();
-      await expect.poll(() => brand.isVisible()).toBe(true);
+      await mode.selectOption('favicon');
+      await page.locator('[data-favicon-id="buddy-sphere"]').click();
+      await saveSettings();
+      await expect.poll(() => favicon.isVisible()).toBe(true);
+      expect(await name.isVisible()).toBe(false);
+      const customHref = await tabIcon.getAttribute('href');
+      expect(customHref).not.toBe(stockHref);
+      expect(await favicon.getAttribute('src')).toBe(customHref);
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect.poll(() => favicon.getAttribute('src')).toBe(customHref);
+      await expect.poll(() => favicon.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+      await settings.click();
+      expect(await mode.inputValue()).toBe('favicon');
+
+      await page.locator('[data-favicon-id="bolt"]').click();
+      await saveSettings();
+      await expect.poll(() => favicon.getAttribute('src')).toBe(stockHref);
+      expect(await tabIcon.getAttribute('href')).toBe(stockHref);
+
+      await settings.click();
+      await mode.selectOption('name');
+      await saveSettings();
+      await expect.poll(() => name.isVisible()).toBe(true);
+      expect(await favicon.isVisible()).toBe(false);
+
+      await settings.click();
+      await mode.selectOption('hidden');
+      await saveSettings();
+      await expect.poll(() => brand.isVisible()).toBe(false);
     });
 
     it('updates the mobile case button when changing from names to folder paths', async () => {

@@ -683,9 +683,11 @@ body {
   flex-shrink: 0;
 }
 
-html.header-hide-name .header-brand > .logo,
-html.header-hide-name .header-brand:not(:has(> .btn-sidebar-toggle:not(.btn-sidebar-toggle--hidden))),
-html:not(.header-hide-name) #appSettingsModal .settings-home-link,
+html[data-header-brand="hidden"] .header-brand > .logo,
+html[data-header-brand="hidden"] .header-brand:not(:has(> .btn-sidebar-toggle:not(.btn-sidebar-toggle--hidden))),
+html:not([data-header-brand="hidden"]) #appSettingsModal .settings-home-link,
+html[data-header-brand="favicon"] .header-brand .logo-text,
+html:not([data-header-brand="favicon"]) .header-brand .logo-favicon,
 body.solo-mode #appSettingsModal .settings-home-link {
   display: none;
 }
@@ -699,9 +701,8 @@ body.solo-mode #appSettingsModal .settings-home-link {
   transition: color var(--transition-smooth), text-shadow var(--transition-smooth), filter var(--transition-smooth);
 }
 
-/* Single-letter brand shown only on phones (see mobile.css phone breakpoint) */
-.logo .logo-compact {
-  display: none;
+.logo-favicon {
+  vertical-align: middle;
 }
 
 .logo:hover {
@@ -25185,7 +25186,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 
 /* The brand in the header, set the way the sites set theirs: a large, heavy
    wordmark in the text colour (ChatGPT's system sans, Claude's serif). Whatever
-   the instance is named, its name is the wordmark. Phones keep the one letter. */
+   the instance is named, its name is the wordmark. */
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header-brand .logo {
   color: var(--text);
   text-shadow: none;

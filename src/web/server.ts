@@ -2033,8 +2033,8 @@ export class WebServer extends EventEmitter {
     const faviconSvg = resolveFaviconSvg(persistedSettings);
     if (faviconSvg) {
       const href = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
-      html = html.replace(/<link rel="icon" type="image\/svg\+xml" href="[^"]*">/, () => {
-        return `<link rel="icon" type="image/svg+xml" href="${href}">`;
+      html = html.replace(/<link rel="icon" type="image\/svg\+xml" href="([^"]*)">/, (_link, stockHref: string) => {
+        return `<link rel="icon" type="image/svg+xml" href="${href}" data-stock-href="${stockHref}">`;
       });
     }
     const faviconCatalogJson = escapeScriptJson(JSON.stringify(faviconCatalogPayload()));

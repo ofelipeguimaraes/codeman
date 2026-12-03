@@ -450,10 +450,6 @@ html.mobile-init .file-browser-panel {
     white-space: nowrap;
   }
 
-  .header-brand .logo .logo-compact {
-    display: none;
-  }
-
   /* Font controls - compact on phones, visibility controlled by JS */
   .header-font-controls {
     gap: 0.1rem;
