@@ -83,8 +83,8 @@ read `server.boundPort`. Never 3000.
 
 - **A theme skin.** A skin is four things kept in sync, and a static test checks the sync, so
   if the test passes your skin works.
-- **A language.** The i18n module is dependency-free, English is canonical, and Simplified
-  Chinese is a complete example to copy.
+- **A language.** The i18n module is dependency-free, English is canonical, and Brazilian
+  Portuguese is an example of adding a separate catalog. See the contributor guide for the locale registration points.
 - **Docs.** If you got stuck and then figured it out, the sentence that would have unstuck
   you is a pull request.
 - Anything labelled

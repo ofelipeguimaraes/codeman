@@ -73,7 +73,7 @@ Tests are tmux-safe by design: under vitest, the tmux layer becomes an in-memory
 These are well-fenced areas where a first PR is genuinely easy to get right:
 
 - **A new theme skin.** A skin is four things kept in sync: the `html[data-skin="…"]` token block in `styles.css`, the xterm ANSI palette in `terminal-ui.js`, the pre-paint allowlist and the settings picker (both in `index.html`). `test/skin-themes.test.ts` statically checks the sync, so if the test passes, your skin works.
-- **A new language.** `src/web/public/i18n.js` is dependency-free, English is the canonical source, and `zh-CN` is a complete example to copy. Add your language's entries and register it in `SUPPORTED_LANGUAGES`.
+- **A new language.** `src/web/public/i18n.js` is dependency-free, English is the canonical source, and `src/web/public/i18n-pt-br.js` is an example of a separate locale catalog. Register the locale in the translator, the early language bootstrap, and the settings picker. Add renderers for dynamic strings and include the catalog in the build asset list.
 - **Docs.** If you got stuck on something and then figured it out, the sentence that would have unstuck you is a PR.
 - Anything labeled [`good first issue`](https://github.com/Ark0N/Codeman/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
