@@ -2165,6 +2165,16 @@
     return true;
   }
 
+  // A text field's value is the user's, but its placeholder, title and label are the
+  // application's: judge a textarea's ATTRIBUTES by where the field sits, not by the
+  // field itself (the conversation view's "Reply…" stayed English otherwise).
+  function shouldSkipAttributes(element) {
+    if (element?.nodeType === Node.ELEMENT_NODE && element.tagName === 'TEXTAREA') {
+      return shouldSkip(element.parentElement || element);
+    }
+    return shouldSkip(element);
+  }
+
   function shouldSkipText(node) {
     const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
     return shouldSkip(node) || Boolean(element?.closest(USER_TEXT_SELECTOR));
@@ -2191,7 +2201,7 @@
   }
 
   function translateAttributes(element) {
-    if (shouldSkip(element) || element.matches('.history-item[title]')) return;
+    if (shouldSkipAttributes(element) || element.matches('.history-item[title]')) return;
     let states = attributeState.get(element);
     if (!states) states = new Map();
     for (const attribute of TRANSLATABLE_ATTRIBUTES) {
@@ -2266,9 +2276,13 @@
         // check per record instead of one per text node and attribute matters
         // for xterm's DOM renderer, which replaces rows every frame (the split
         // pane, every tile of the grid).
-        if (isSkippedRow(mutation.target) || shouldSkip(mutation.target)) continue;
+        if (isSkippedRow(mutation.target)) continue;
+        if (mutation.type === 'attributes') {
+          translateAttributes(mutation.target);
+          continue;
+        }
+        if (shouldSkip(mutation.target)) continue;
         if (mutation.type === 'characterData') translateNode(mutation.target);
-        if (mutation.type === 'attributes') translateAttributes(mutation.target);
         for (const added of mutation.addedNodes) translateNode(added);
       }
     });
