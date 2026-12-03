@@ -6062,8 +6062,8 @@ Object.assign(CodemanApp.prototype, {
   updateMobileCaseLabel(caseName) {
     const label = document.getElementById('mobileCaseName');
     if (label) {
-      // Let CSS handle truncation via text-overflow: ellipsis
-      label.textContent = caseName;
+      const selectedCase = this.cases?.find(c => c.name === caseName);
+      label.textContent = this.formatCasePickerLabel(selectedCase) || caseName;
     }
   },
 

@@ -6482,11 +6482,13 @@ html[data-skin="og"] .welcome-primary:hover {
   flex-shrink: 0;
 }
 
-.btn-toolbar.btn-case-mobile #mobileCaseName {
+.btn-toolbar.btn-case-mobile .mobile-case-label {
   max-width: 60px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Place the ellipsis at the start; the bdi keeps paths in reading order. */
+  direction: rtl;
 }
 
 /* Mobile voice input button - hidden on desktop */

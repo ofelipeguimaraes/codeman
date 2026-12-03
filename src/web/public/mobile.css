@@ -1431,11 +1431,8 @@ html.mobile-init .file-browser-panel {
     gap: 4px;
   }
 
-  .btn-toolbar.btn-case-mobile #mobileCaseName {
+  .btn-toolbar.btn-case-mobile .mobile-case-label {
     max-width: none;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* Mobile case settings gear button - next to Run */

@@ -85,6 +85,38 @@ describe('Settings Modal', () => {
       await assertVisible(page, SELECTORS.SETTINGS_MOBILE);
     });
 
+    it('updates the mobile case button when changing from names to folder paths', async () => {
+      const path = '~/projects/a-folder-with-a-long-name/monitor';
+      await page.route('**/api/cases', (route) =>
+        route.fulfill({
+          json: { success: true, data: [{ name: 'MonitorApp', path: path.replace('~', '/home/test') }] },
+        })
+      );
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const label = page.locator('#mobileCaseName');
+      await expect.poll(() => label.textContent()).toBe('MonitorApp');
+
+      await page.locator(SELECTORS.SETTINGS_MOBILE).click();
+      await page.locator('#appSettingsCasePickerLabel').selectOption('path');
+      await page
+        .locator('#appSettingsModal .set-head-actions')
+        .getByRole('button', { name: 'Save', exact: true })
+        .click();
+      await expect.poll(() => label.textContent()).toBe(path);
+      expect(
+        await page.locator('.mobile-case-label').evaluate((element) => ({
+          overflows: element.scrollWidth > element.clientWidth,
+          direction: getComputedStyle(element).direction,
+          textDirection: getComputedStyle(element.firstElementChild!).direction,
+        }))
+      ).toEqual({ overflows: true, direction: 'rtl', textDirection: 'ltr' });
+
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect.poll(() => label.textContent()).toBe(path);
+      await page.locator('.btn-case-mobile').click();
+      expect(await page.locator('#mobileCaseList .selected .mobile-case-item-name').textContent()).toBe(path);
+    });
+
     it('settings gear button is inside toolbar area', async () => {
       const gearBox = await page.locator(SELECTORS.SETTINGS_MOBILE).boundingBox();
       const toolbarBox = await page.locator(SELECTORS.TOOLBAR).boundingBox();

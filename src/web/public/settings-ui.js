@@ -4931,6 +4931,7 @@ Object.assign(CodemanApp.prototype, {
         this.renderQuickStartCaseSelectOptions?.(caseSelect, this.getCasePickerOptions?.() || []);
         caseSelect.value = previous;
         this.updateCasePickerInput?.(previous);
+        this.updateMobileCaseLabel?.(previous);
       }
     }
     const compactHeader = MobileDetection.getDeviceType() !== 'desktop';
