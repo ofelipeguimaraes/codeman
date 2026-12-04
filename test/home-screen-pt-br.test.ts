@@ -76,3 +76,31 @@ describe('home screens in Brazilian Portuguese', () => {
     expect(row.querySelector('[data-mo-fmt="ago"]')?.textContent).toBe('há 32 min');
   });
 });
+
+describe('phone overview row title', () => {
+  const build = (name: string) => {
+    const { app } = load();
+    (app as { formatRelativeTime: () => string }).formatRelativeTime = () => '1m ago';
+    return (app as { _buildMobileOverviewRow: (r: object) => HTMLElement })._buildMobileOverviewRow({
+      id: 's1',
+      name,
+      state: 'idle',
+      pill: 'idle',
+      mode: 'codex',
+      dir: '~/Projetos/x',
+      caseName: 'x',
+      createdAt: Date.now(),
+    });
+  };
+
+  it('shows the description alone when the session has one', () => {
+    const row = build('w1-devolucao-cury: Devolução Cury');
+    expect(row.querySelector('.mobile-overview-row-title')?.textContent).toBe('Devolução Cury');
+    expect(row.querySelector('.session-name')?.getAttribute('title')).toBe('w1-devolucao-cury: Devolução Cury');
+  });
+
+  it('shows the session name, without the case, when there is no description', () => {
+    const row = build('w1-codeman');
+    expect(row.querySelector('.mobile-overview-row-title')?.textContent).toBe('w1-codeman');
+  });
+});

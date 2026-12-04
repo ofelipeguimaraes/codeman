@@ -3345,11 +3345,6 @@ html.mobile-init .file-browser-panel {
     text-overflow: ellipsis;
   }
 
-  .mobile-overview-row-case {
-    color: var(--text-dim);
-    font-weight: 500;
-  }
-
   .mobile-overview-row-sub {
     display: block;
     font-size: 0.68rem;

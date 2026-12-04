@@ -71,6 +71,18 @@ const MOBILE_OVERVIEW_RUN_MODES = [
 const WATCHING_BADGE_TEXT = 'watching';
 const watchingBadgeTitle = (label) => homeT('Still running in the background:') + ' ' + label;
 
+/**
+ * A phone overview row's title: the description alone when the session has one
+ * (`w1-linkedin: LinkedIn` reads "LinkedIn", the form auto-naming and a rename with
+ * the tab prefix both leave), else the session name. The case is not repeated: the
+ * second line already shows the folder.
+ */
+function mobileOverviewRowTitle(name) {
+  const text = String(name || '');
+  const match = text.match(/^[^\s:]+:\s+(\S.*)$/);
+  return match ? match[1] : text;
+}
+
 /** A home-screen word in the page's language (i18n.js homeText: Brazilian Portuguese only). */
 function homeT(text) {
   return globalThis.CodemanI18n?.homeText ? globalThis.CodemanI18n.homeText(text) : text;
@@ -823,14 +835,9 @@ Object.assign(CodemanApp.prototype, {
     const name = document.createElement('span');
     // .session-name is in the i18n skip list: a session name is user content.
     name.className = 'session-name';
-    name.textContent = row.name;
+    name.textContent = mobileOverviewRowTitle(row.name);
+    if (name.textContent !== row.name) name.title = row.name;
     line1.appendChild(name);
-    if (row.caseName) {
-      const meta = document.createElement('span');
-      meta.className = 'mobile-overview-row-case case-name';
-      meta.textContent = ' · ' + row.caseName;
-      line1.appendChild(meta);
-    }
     body.appendChild(line1);
 
     const line2 = document.createElement('span');
