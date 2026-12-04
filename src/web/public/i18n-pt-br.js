@@ -1468,7 +1468,7 @@ window.CodemanPtBr = Object.freeze({
   'Open session lifecycle log': 'Abrir o registro do ciclo de vida da sessão',
   'Open session manager': 'Abrir o gerenciador de sessões',
   'Open sessions': 'Sessões abertas',
-  'Open tabs': 'Abrir abas',
+  'Open tabs': 'Abas abertas',
   'Open the digest to load recent activity': 'Abra o digest para carregar atividade recente',
   'Open the Tile in Its Own Window (Detach Tiles)': 'Abra a painel na sua própria janela (destaque as painéis)',
   'Open ultracode workflow agents': 'Abrir agentes de fluxo de trabalho ultracode',
