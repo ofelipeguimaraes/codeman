@@ -25950,11 +25950,78 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
   color: var(--accent);
   font-size: 0.68rem;
 }
+/* The badges belong to the phone's compact form (below); the desktop chip spells it out. */
+.case-git-mark,
+.case-git-count {
+  display: none;
+}
+/* Phones: a button the size of the Run button beside the case box, the git icon alone with a
+   check (or a mark) over its left corner and the worktree count over its right one. */
 @media (max-width: 768px) {
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]) {
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone:not([hidden]) {
+    display: inline-flex;
+    position: relative;
+    flex: none;
+    order: 2; /* the case button's slot (mobile.css), so it follows it in markup order */
+    justify-content: center;
+    gap: 0;
+    margin-left: 0;
+    padding: 0;
+    width: 34px;
+    min-width: 34px;
+    max-width: 34px;
+    height: 28px;
+    min-height: 28px;
+    overflow: visible;
+  }
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-icon {
+    width: 15px;
+    height: 15px;
+    color: var(--text);
+  }
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone :is(.case-git-branch, .case-git-dirty, .case-git-clean, .case-git-wt) {
     display: none;
   }
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone :is(.case-git-mark, .case-git-count) {
+    position: absolute;
+    top: -6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    border: 1.5px solid var(--bg);
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-mark {
+    left: -6px;
+  }
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-mark.is-clean {
+    background: #16a34a;
+  }
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-mark.is-dirty {
+    background: #d97706;
+  }
+  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-count {
+    right: -6px;
+    background: var(--accent);
+  }
 }
+/* The phone copy sits in the phone-only toolbar group; never on a wider screen. */
+@media (min-width: 769px) {
+  .case-git-chip--phone {
+    display: none !important;
+  }
+}
+
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]) {
   font-family: inherit;
   cursor: pointer;

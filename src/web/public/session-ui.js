@@ -480,6 +480,7 @@ Object.assign(CodemanApp.prototype, {
   async refreshCaseGitChip() {
     const chip = document.getElementById('caseGitChip');
     if (!chip) return;
+    const phoneChip = document.getElementById('caseGitChipMobile');
     if (!this._caseGitTimer && typeof setInterval === 'function' && this.loadAppSettingsFromStorage?.()?.showCaseGit === true) {
       this._caseGitTimer = setInterval(() => {
         if (!document.hidden) void this.refreshCaseGitChip();
@@ -490,8 +491,11 @@ Object.assign(CodemanApp.prototype, {
     const token = (this._caseGitToken = (this._caseGitToken || 0) + 1);
     const hide = () => {
       if (token !== this._caseGitToken) return;
-      chip.hidden = true;
-      chip.replaceChildren?.();
+      for (const el of [chip, phoneChip]) {
+        if (!el) continue;
+        el.hidden = true;
+        el.replaceChildren?.();
+      }
     };
     // Off unless App Settings → Bottom bar → Case git info is on (per device).
     const enabled = this.loadAppSettingsFromStorage?.()?.showCaseGit === true;
@@ -540,9 +544,30 @@ Object.assign(CodemanApp.prototype, {
         )
       );
     }
+    // The phone's compact form (mobile.css) shows only the icon with two badges over it: on the
+    // left a check when nothing is left to commit, push or pull, else a mark; on the right how
+    // many worktrees the repository has. The desktop hides both.
+    const ahead = Number(data.ahead) || 0;
+    const behind = Number(data.behind) || 0;
+    const settled = changes === 0 && ahead === 0 && behind === 0;
+    parts.push(part(`case-git-mark ${settled ? 'is-clean' : 'is-dirty'}`, settled ? '✓' : '!'));
+    const worktrees = Number(data.worktrees) || 0;
+    if (worktrees > 0) parts.push(part('case-git-count', String(worktrees)));
     chip.replaceChildren(...parts);
-    chip.title = `Git: ${branch}${changes ? `, ${changes} not committed` : ', clean'}. Click for details.`;
+    const pending = [];
+    if (changes) pending.push(`${changes} not committed`);
+    if (ahead) pending.push(`${ahead} not pushed`);
+    if (behind) pending.push(`${behind} to pull`);
+    if (worktrees) pending.push(`${worktrees} worktree${worktrees === 1 ? '' : 's'}`);
+    chip.title = `Git: ${branch}${pending.length ? `, ${pending.join(', ')}` : ', clean'}. Click for details.`;
+    chip.setAttribute('aria-label', chip.title);
     chip.hidden = false;
+    if (phoneChip) {
+      phoneChip.replaceChildren(...parts.map((node) => node.cloneNode(true)));
+      phoneChip.title = chip.title;
+      phoneChip.setAttribute('aria-label', chip.title);
+      phoneChip.hidden = false;
+    }
   },
 
   renderQuickStartCaseSelectOptions(select, options) {
