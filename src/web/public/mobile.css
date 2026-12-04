@@ -785,12 +785,12 @@ html.mobile-init .file-browser-panel {
 
     .mss-network {
       grid-column: 1 / -1;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 2px 8px;
-      padding: 6px 9px;
+      display: grid;
+      grid-template-columns: max-content minmax(0, 1fr);
+      align-items: center;
+      column-gap: 8px;
+      padding-block: 6px;
+      padding-inline: 9px 16px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--control-bg, transparent);
@@ -801,9 +801,13 @@ html.mobile-init .file-browser-panel {
     .mss-network-status {
       display: inline-flex;
       align-items: center;
+      justify-self: end;
+      min-inline-size: 0;
       gap: 6px;
       color: var(--network-status-color, var(--text));
       font-weight: 600;
+      overflow-wrap: anywhere;
+      text-align: end;
     }
 
     .mss-network-status::before {

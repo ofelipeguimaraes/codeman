@@ -146,6 +146,47 @@ describe('Header button visibility (E2E)', () => {
     }
   );
 
+  it('keeps Portuguese network statuses inset from the card edge on a small phone', async () => {
+    const context = await createDeviceContext(REPRESENTATIVE_DEVICES['small-phone']);
+    try {
+      await context.addInitScript(() => {
+        localStorage.setItem(
+          'codeman-app-settings-mobile',
+          JSON.stringify({
+            skin: 'claude-like-dark',
+            language: 'pt-BR',
+          })
+        );
+      });
+      const page = await context.newPage();
+      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+      await page.locator('body.app-loaded').waitFor();
+      await page.locator('.btn-mobile-plan-usage').tap();
+      const status = page.locator('#mobileNetworkStatus');
+      const rightInset = () =>
+        status.evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const cardRight = element.parentElement!.getBoundingClientRect().right;
+          return cardRight - range.getBoundingClientRect().right;
+        });
+
+      await expect.poll(() => status.textContent()).toBe('Conectado');
+      expect(await rightInset()).toBeGreaterThanOrEqual(16);
+      await page.evaluate(() => {
+        const { app } = window as Window & { app: { setConnectionStatus: (state: string) => void } };
+        app.setConnectionStatus('connecting');
+      });
+      await expect.poll(() => status.textContent()).toBe('Conectando…');
+      expect(await rightInset()).toBeGreaterThanOrEqual(16);
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+      await expect.poll(() => status.textContent()).toBe('Sem conexão de rede');
+      expect(await rightInset()).toBeGreaterThanOrEqual(16);
+    } finally {
+      await context.close();
+    }
+  });
+
   it('updates the open plan usage panel when the first reading arrives', async () => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
     try {
