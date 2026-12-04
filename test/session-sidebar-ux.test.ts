@@ -109,9 +109,10 @@ describe('watching badge on a rich session row', () => {
   it('words the tooltip exactly as the phone overview does', () => {
     // Both files build this sentence themselves, deliberately, so that a stale cached
     // module still renders a complete row. Substring-matching the prefix would let the
-    // two drift; the whole sentence is what has to agree.
+    // two drift; the whole sentence is what has to agree. The overview asks homeText()
+    // for the words (fork: Brazilian Portuguese home screens) and adds the label after them.
     const overview = readFileSync(resolve(publicDir, 'mobile-overview.js'), 'utf8');
-    expect(overview).toContain("'Still running in the background: ' + label");
+    expect(overview).toContain("homeT('Still running in the background:') + ' ' + label");
     expect(app).toContain('`Still running in the background: ${row.watching}`');
   });
 
