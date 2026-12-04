@@ -26082,3 +26082,11 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
     margin-right: auto;
   }
 }
+
+/* The conversation view shows its own mic and attach buttons in the composer, so the
+   bottom bar hides its copies while that view is on screen (reading-pane.js toggles
+   html.reading-pane-shown). Stop, settings and the case picker stay; on phones the
+   case button takes the room they leave. */
+html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-attach-mobile-wrap) {
+  display: none !important;
+}
