@@ -799,19 +799,17 @@ html.mobile-init .file-browser-panel {
     }
 
     .mss-network-status {
-      display: inline-flex;
+      display: flex;
       align-items: center;
-      justify-self: end;
+      justify-content: flex-end;
       min-inline-size: 0;
       gap: 6px;
       color: var(--network-status-color, var(--text));
       font-weight: 600;
-      overflow-wrap: anywhere;
       text-align: end;
     }
 
-    .mss-network-status::before {
-      content: '';
+    .mss-network-dot {
       flex: 0 0 7px;
       height: 7px;
       border-radius: 50%;

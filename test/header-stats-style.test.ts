@@ -209,7 +209,7 @@ describe('the parts the new styles draw', () => {
       Object.assign(app, { _connectionStatus: sse, activeSessionId: session, _wsState: ws });
       app._updateConnectionIndicator();
       expect(status.dataset.state).toBe(state);
-      expect(status.textContent).toBe(label);
+      expect(status.textContent?.trim()).toBe(label);
     };
 
     check('connecting', null, 'disconnected', 'connecting', 'Connecting…');
@@ -251,7 +251,7 @@ describe('the parts the new styles draw', () => {
       app._updateConnectionIndicator();
       expect(document.getElementById('connectionTileLabel')!.textContent).toBe('WS');
       expect(document.getElementById('connectionTileValue')!.textContent).toBe('已连接');
-      expect(document.getElementById('mobileNetworkStatus')!.textContent).toBe('已连接');
+      expect(document.getElementById('mobileNetworkText')!.textContent).toBe('已连接');
       // A switch back to English repaints it with nothing else happening: the
       // value span is data-i18n-skip, so only applyLocalization (settings-ui.js,
       // which every language change runs) can, and the same descriptor is not
@@ -268,7 +268,7 @@ describe('the parts the new styles draw', () => {
       app.applyLocalization();
       expect(window.CodemanI18n.language).toBe('en');
       expect(document.getElementById('connectionTileValue')!.textContent).toBe('live');
-      expect(document.getElementById('mobileNetworkStatus')!.textContent).toBe('Connected');
+      expect(document.getElementById('mobileNetworkText')!.textContent).toBe('Connected');
 
       // Every value word has its own Chinese, and none is a bare key.
       window.codemanT = zh.t;

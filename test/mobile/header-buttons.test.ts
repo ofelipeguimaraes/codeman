@@ -128,7 +128,7 @@ describe('Header button visibility (E2E)', () => {
         expect(await panel.locator('.pu-provider').allTextContents()).toEqual(['Claude', 'Codex', 'Copilot']);
         expect(await panel.locator('.pu-val').allTextContents()).toEqual(['3%', '60%', '80%', '30%', '85%']);
         expect(await panel.getByText('Remaining', { exact: true }).isVisible()).toBe(true);
-        expect(await panel.getByRole('status').textContent()).toBe('No network connection');
+        expect((await panel.getByRole('status').textContent())?.trim()).toBe('No network connection');
         expect(await page.locator('#planUsageChip').isVisible()).toBe(false);
         expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
         const bounds = await panel.boundingBox();
@@ -146,46 +146,58 @@ describe('Header button visibility (E2E)', () => {
     }
   );
 
-  it('keeps Portuguese network statuses inset from the card edge on a small phone', async () => {
-    const context = await createDeviceContext(REPRESENTATIVE_DEVICES['small-phone']);
-    try {
-      await context.addInitScript(() => {
-        localStorage.setItem(
-          'codeman-app-settings-mobile',
-          JSON.stringify({
-            skin: 'claude-like-dark',
-            language: 'pt-BR',
-          })
-        );
-      });
-      const page = await context.newPage();
-      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-      await page.locator('body.app-loaded').waitFor();
-      await page.locator('.btn-mobile-plan-usage').tap();
-      const status = page.locator('#mobileNetworkStatus');
-      const rightInset = () =>
-        status.evaluate((element) => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const cardRight = element.parentElement!.getBoundingClientRect().right;
-          return cardRight - range.getBoundingClientRect().right;
+  it.each(['small-phone', 'standard-phone'] as const)(
+    'fits Portuguese network statuses on one line on %s',
+    async (size) => {
+      const context = await createDeviceContext(REPRESENTATIVE_DEVICES[size]);
+      try {
+        await context.addInitScript(() => {
+          localStorage.setItem(
+            'codeman-app-settings-mobile',
+            JSON.stringify({
+              skin: 'claude-like-dark',
+              language: 'pt-BR',
+            })
+          );
         });
+        const page = await context.newPage();
+        await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+        await page.locator('body.app-loaded').waitFor();
+        await page.addStyleTag({ content: '.mss-network-status { font-size: 1rem; }' });
+        await page.locator('.btn-mobile-plan-usage').tap();
+        const status = page.locator('#mobileNetworkText');
+        const checkStatus = async (label: string) => {
+          await expect.poll(() => status.textContent()).toBe(label);
+          const bounds = await status.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            const text = range.getBoundingClientRect();
+            const cardRight = element.closest('.mss-network')!.getBoundingClientRect().right;
+            const dotRight = element.previousElementSibling!.getBoundingClientRect().right;
+            return {
+              lines: range.getClientRects().length,
+              inset: cardRight - text.right,
+              gap: text.left - dotRight,
+            };
+          });
+          expect(bounds.lines).toBe(1);
+          expect(bounds.inset).toBeGreaterThanOrEqual(16);
+          expect(bounds.gap).toBeCloseTo(6, 0);
+        };
 
-      await expect.poll(() => status.textContent()).toBe('Conectado');
-      expect(await rightInset()).toBeGreaterThanOrEqual(16);
-      await page.evaluate(() => {
-        const { app } = window as Window & { app: { setConnectionStatus: (state: string) => void } };
-        app.setConnectionStatus('connecting');
-      });
-      await expect.poll(() => status.textContent()).toBe('Conectando…');
-      expect(await rightInset()).toBeGreaterThanOrEqual(16);
-      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-      await expect.poll(() => status.textContent()).toBe('Sem conexão de rede');
-      expect(await rightInset()).toBeGreaterThanOrEqual(16);
-    } finally {
-      await context.close();
+        await checkStatus('Conectado');
+        await page.evaluate(() => {
+          const { app } = window as Window & { app: { setConnectionStatus: (state: string) => void } };
+          app.setConnectionStatus('reconnecting');
+        });
+        await checkStatus('Reconectando…');
+        await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+        await checkStatus('Sem conexão de rede');
+      } finally {
+        await context.close();
+      }
     }
-  });
+  );
 
   it('updates the open plan usage panel when the first reading arrives', async () => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
@@ -205,7 +217,7 @@ describe('Header button visibility (E2E)', () => {
       const panel = page.getByRole('region', { name: 'Plan Usage', exact: true });
       const emptyState = panel.getByText('No plan usage data available yet.');
       await expect.poll(() => emptyState.isVisible()).toBe(true);
-      await expect.poll(() => panel.getByRole('status').textContent()).toBe('Connected');
+      await expect.poll(() => panel.locator('#mobileNetworkText').textContent()).toBe('Connected');
       await panel.getByText('55%', { exact: true }).waitFor();
       await panel.getByText('84%', { exact: true }).waitFor();
       const readColors = () =>
@@ -245,10 +257,10 @@ describe('Header button visibility (E2E)', () => {
       expect(await emptyState.isVisible()).toBe(false);
 
       await context.setOffline(true);
-      await expect.poll(() => panel.getByRole('status').textContent()).toBe('No network connection');
+      await expect.poll(() => panel.locator('#mobileNetworkText').textContent()).toBe('No network connection');
       expect((await readColors()).actual.network).toBe(expected.memory);
       await context.setOffline(false);
-      await expect.poll(() => panel.getByRole('status').textContent()).toBe('Connected');
+      await expect.poll(() => panel.locator('#mobileNetworkText').textContent()).toBe('Connected');
     } finally {
       await context.close();
     }

@@ -4903,7 +4903,8 @@ class CodemanApp {
 
   _updateMobileNetworkStatus(dotClass) {
     const status = this.$('mobileNetworkStatus');
-    if (!status) return;
+    const value = this.$('mobileNetworkText');
+    if (!status || !value) return;
 
     // The phone panel reports the health of the event stream as well as the
     // terminal transport, including when Home has no WebSocket to report.
@@ -4929,7 +4930,7 @@ class CodemanApp {
     const key = `Network status: ${label}`;
     const translated = window.codemanT?.(key);
     const text = translated && translated !== key ? translated : label;
-    if (status.textContent !== text) status.textContent = text;
+    if (value.textContent !== text) value.textContent = text;
   }
 
   _updateConnectionIndicator() {
