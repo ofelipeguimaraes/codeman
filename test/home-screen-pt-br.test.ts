@@ -104,3 +104,14 @@ describe('phone overview row title', () => {
     expect(row.querySelector('.mobile-overview-row-title')?.textContent).toBe('w1-codeman');
   });
 });
+
+describe('desktop home rail', () => {
+  it('uses the same description rule as the phone overview', () => {
+    const source = readFileSync(new URL('../src/web/public/home-sessions.js', import.meta.url), 'utf8');
+    expect(source).toContain('name.textContent = mobileOverviewRowTitle(row.name);');
+  });
+
+  it('titles the open tabs list as a heading in Portuguese', () => {
+    expect(read('i18n-pt-br.js')).toContain("'Open tabs': 'Abas abertas',");
+  });
+});

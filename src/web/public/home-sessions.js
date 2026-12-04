@@ -459,7 +459,10 @@ Object.assign(CodemanApp.prototype, {
     const name = document.createElement('span');
     // .session-name is in the i18n skip list: a session name is user content.
     name.className = 'session-name';
-    name.textContent = row.name;
+    // The description alone when the session has one, else its name (the phone
+    // overview's rule, mobileOverviewRowTitle in mobile-overview.js). The row's
+    // tooltip keeps the full name.
+    name.textContent = mobileOverviewRowTitle(row.name);
     line1.appendChild(name);
     body.appendChild(line1);
 
