@@ -149,6 +149,11 @@ export interface CaseGitBranch {
   /** Seconds since the epoch of its last commit. */
   time: number;
   subject: string;
+  /** Commits not on its upstream, and on its upstream not here (as of the last fetch). */
+  ahead?: number;
+  behind?: number;
+  /** Its upstream branch no longer exists on the remote. */
+  gone?: boolean;
 }
 
 /** `GET /api/cases/:name/git-info`: the git chip's window. */
@@ -162,12 +167,22 @@ export interface CaseGitInfo extends CaseGitSummary {
   /** Remote names and fetch URLs, credentials redacted. */
   remotes?: Array<{ name: string; url: string }>;
   commits?: Array<{ hash: string; author: string; time: number; subject: string }>;
+  /** Commits on HEAD in the last ACTIVITY_DAYS days, newest first, capped: time (seconds), author, subject. */
+  activity?: Array<{ t: number; a: string; s: string }>;
+  /** Authors of those commits, most commits first. */
+  authors?: Array<{ name: string; count: number }>;
 }
 
 /** Most branches the window lists (newest first). */
 const GIT_INFO_MAX_BRANCHES = 50;
 /** Recent commits the window lists. */
-const GIT_INFO_MAX_COMMITS = 8;
+const GIT_INFO_MAX_COMMITS = 10;
+/** Days of commit activity the window charts. */
+const ACTIVITY_DAYS = 91;
+/** Most commit times read for the chart. */
+const ACTIVITY_MAX_COMMITS = 4000;
+/** Most authors listed. */
+const ACTIVITY_MAX_AUTHORS = 6;
 
 type Fail = ApiResponse<never>;
 
@@ -365,28 +380,39 @@ export function registerWorktreeRoutes(
         return '';
       }
     };
-    const [refs, remoteText, logText] = await Promise.all([
+    const [refs, remoteText, logText, activityText] = await Promise.all([
       safe([
         'for-each-ref',
         '--sort=-committerdate',
         `--count=${GIT_INFO_MAX_BRANCHES + 1}`,
-        '--format=%(refname:short)%1f%(HEAD)%1f%(upstream:short)%1f%(committerdate:unix)%1f%(contents:subject)',
+        '--format=%(refname:short)%1f%(HEAD)%1f%(upstream:short)%1f%(committerdate:unix)%1f%(upstream:track,nobracket)%1f%(contents:subject)',
         'refs/heads',
       ]),
       safe(['remote', '-v']),
       safe(['log', `--max-count=${GIT_INFO_MAX_COMMITS}`, '--format=%h%x1f%an%x1f%ct%x1f%s']),
+      safe([
+        'log',
+        `--max-count=${ACTIVITY_MAX_COMMITS}`,
+        `--since=${ACTIVITY_DAYS}.days.ago`,
+        '--format=%ct%x1f%an%x1f%s',
+      ]),
     ]);
     const branches: CaseGitBranch[] = refs
       .split('\n')
       .filter(Boolean)
       .map((line) => {
-        const [bname, head, upstream, time, subject] = line.split('\x1f');
+        const [bname, head, upstream, time, track, subject] = line.split('\x1f');
+        const ahead = /ahead (\d+)/.exec(track || '');
+        const behind = /behind (\d+)/.exec(track || '');
         return {
           name: bname,
           current: head === '*',
           upstream: upstream || null,
           time: Number(time) || 0,
           subject: (subject || '').slice(0, 200),
+          ahead: ahead ? Number(ahead[1]) : 0,
+          behind: behind ? Number(behind[1]) : 0,
+          gone: track === 'gone',
         };
       });
     const remotes: Array<{ name: string; url: string }> = [];
@@ -401,6 +427,21 @@ export function registerWorktreeRoutes(
         const [hash, author, time, subject] = line.split('\x1f');
         return { hash, author, time: Number(time) || 0, subject: (subject || '').slice(0, 200) };
       });
+    const activity: Array<{ t: number; a: string; s: string }> = [];
+    const authorCounts = new Map<string, number>();
+    for (const line of activityText.split('\n')) {
+      if (!line) continue;
+      const [time, author, subject] = line.split('\x1f');
+      const t = Number(time);
+      if (!t) continue;
+      const who = (author || '').slice(0, 100);
+      activity.push({ t, a: who, s: (subject || '').slice(0, 80) });
+      authorCounts.set(who, (authorCounts.get(who) || 0) + 1);
+    }
+    const authors = [...authorCounts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, ACTIVITY_MAX_AUTHORS)
+      .map(([n, count]) => ({ name: n, count }));
     return {
       success: true,
       data: {
@@ -419,6 +460,8 @@ export function registerWorktreeRoutes(
         })),
         remotes: remotes.slice(0, 20),
         commits,
+        activity,
+        authors,
       },
     };
   });
