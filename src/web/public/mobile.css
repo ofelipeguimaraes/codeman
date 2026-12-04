@@ -4690,6 +4690,16 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   border: 1px solid rgba(var(--accent-rgb), 0.28) !important;
   color: var(--accent) !important;
 }
+/* The return arrow before the word, then a space: the button widens for it. */
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-enter {
+  width: auto;
+  min-width: 54px;
+  gap: 5px;
+}
+html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .btn-enter-icon {
+  display: inline-block;
+  flex: none;
+}
 html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-enter:is(:hover, :active) {
   background: rgba(var(--accent-rgb), 0.18) !important;
   border-color: rgba(var(--accent-rgb), 0.42) !important;

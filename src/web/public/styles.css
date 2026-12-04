@@ -6330,6 +6330,9 @@ html[data-skin="og"] .welcome-primary:hover {
 .btn-toolbar.btn-enter {
   display: none;
 }
+.btn-enter-icon {
+  display: none;
+}
 
 .run-mode-sep {
   height: 1px;

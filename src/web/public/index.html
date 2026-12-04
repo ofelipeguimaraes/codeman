@@ -911,6 +911,8 @@
                dropdown there). Sends a bare Enter to the active session, the complement
                to the accessory bar's Esc. Hidden everywhere else — see styles.css. -->
           <button class="btn-toolbar btn-enter" onclick="app.sendEnterKey()" title="Send Enter">
+            <!-- The return arrow: shown before the word under the Claude and ChatGPT skins only. -->
+            <svg class="btn-enter-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 10 4 15 9 20"/><path d="M20 4v7a4 4 0 0 1-4 4H4"/></svg>
             Enter
           </button>
           <!-- Run Shell had a second, identical instance-count stepper here. The
