@@ -24764,10 +24764,6 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   background: var(--red);
   filter: brightness(1.08);
 }
-.rp-icon-btn.transcribing {
-  color: var(--red);
-  animation: rp-pulse 1s ease-in-out infinite;
-}
 @keyframes rp-mic-glow {
   0%,
   100% {
@@ -26089,4 +26085,53 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
    case button takes the room they leave. */
 html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-attach-mobile-wrap) {
   display: none !important;
+}
+
+/* A finished recording whose words are not on the screen yet (uploading, or queued
+   for a retry): the mic wears a gold-to-orange ring that turns around it until the
+   text lands (voice-input.js _paintVoiceProcessing). The ring is a conic gradient
+   cut down to the button's edge, and the gradient's angle turns, never the box, so
+   it follows a square button as well as a round one. */
+@property --voice-ring-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.voice-processing:not(.recording) {
+  position: relative;
+  color: #f5a524 !important;
+}
+.voice-processing:not(.recording)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  background: conic-gradient(
+    from var(--voice-ring-angle),
+    rgba(245, 165, 36, 0) 0deg,
+    #ffe08a 70deg,
+    #f5b82e 150deg,
+    #f08a1c 230deg,
+    #e8650f 300deg,
+    rgba(232, 101, 15, 0) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: voice-ring-turn 1.15s linear infinite;
+}
+.voice-processing:not(.recording) {
+  box-shadow: 0 0 10px rgba(245, 165, 36, 0.28);
+}
+@keyframes voice-ring-turn {
+  to {
+    --voice-ring-angle: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-processing:not(.recording)::after {
+    animation: none;
+  }
 }

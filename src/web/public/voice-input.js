@@ -687,6 +687,10 @@ const VoiceInput = {
   _webSpeechRestartTimer: null,
   _activeProvider: null, // 'claude' | 'deepgram' | 'groq' | 'webspeech' | null
   _groqSilenceTimer: null,
+  // A finished recording whose words have not reached the screen yet: the mic
+  // shows a turning gold ring until they do (_paintVoiceProcessing).
+  _voiceProcessing: false,
+  _buttonState: 'idle',
   _recordingStartedAt: 0, // timestamp when recording started
   _retryCount: 0, // consecutive Web Speech runs that ended empty right after starting
   _hasReceivedResult: false, // whether this native recognition run received speech
@@ -1024,6 +1028,7 @@ const VoiceInput = {
         this._groqSilenceTimer = null;
         this._stopLevelMeter();
         this._stopDurationTimer();
+        this._voiceProcessing = true;
         this._updateButtons('transcribing');
         this._showPreview('Saving recording…', 'groq');
         return this._saveGroqDraft({
@@ -1166,6 +1171,14 @@ const VoiceInput = {
     if (!owner) return;
     const drafts = await VoiceRecordingStore.list(owner);
     if (owner !== this._groqDraftOwner()) return;
+    // The mic keeps its processing ring while a recording of the shown session
+    // is still waiting for its words: uploading, or queued for a retry.
+    const activeId = globalThis.app?.activeSessionId;
+    this._setVoiceProcessing(drafts.some(draft =>
+      draft.sessionId === activeId &&
+      !this._groqDraftErrors?.has(draft.id) &&
+      !this._groqDraftDiscards?.has(draft.id)
+    ));
     const dialog = document.getElementById('voiceRecordingsDialog');
     if (dialog?.open) this._renderGroqDrafts(dialog, drafts);
 
@@ -1871,6 +1884,25 @@ const VoiceInput = {
       mobileToolbarBtn.classList.toggle('recording', isRecording);
       mobileToolbarBtn.setAttribute('aria-pressed', String(isRecording));
       mobileToolbarBtn.setAttribute('aria-label', label);
+    }
+    this._buttonState = state;
+    this._paintVoiceProcessing();
+  },
+
+  _setVoiceProcessing(on) {
+    this._voiceProcessing = !!on;
+    this._paintVoiceProcessing();
+  },
+
+  /** The turning ring on every mic while a recording is being turned into text. */
+  _paintVoiceProcessing() {
+    const on = this._buttonState !== 'recording' && (this._voiceProcessing || this._buttonState === 'transcribing');
+    for (const id of ['voiceInputBtn', 'readingPaneMic', 'voiceInputBtnMobile']) {
+      const btn = document.getElementById(id);
+      if (!btn) continue;
+      btn.classList.toggle('voice-processing', on);
+      if (on) btn.setAttribute('aria-busy', 'true');
+      else btn.removeAttribute('aria-busy');
     }
   },
 
