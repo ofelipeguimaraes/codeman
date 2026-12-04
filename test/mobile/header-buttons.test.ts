@@ -173,7 +173,7 @@ describe('Header button visibility (E2E)', () => {
     }
   });
 
-  it('keeps the existing header indicators on desktop and on other phone skins', async () => {
+  it('shows the usage button on every phone skin and keeps it off desktop', async () => {
     const phone = REPRESENTATIVE_DEVICES['standard-phone'];
     const desktop = { ...phone, viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false };
     for (const [device, skin] of [
@@ -195,7 +195,7 @@ describe('Header button visibility (E2E)', () => {
         const page = await context.newPage();
         await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
         await page.locator('body.app-loaded').waitFor();
-        expect(await page.locator('.btn-mobile-plan-usage').isVisible()).toBe(false);
+        expect(await page.locator('.btn-mobile-plan-usage').isVisible()).toBe(device.isMobile);
         expect(await page.locator('#planUsageChip').isVisible()).toBe(!device.isMobile);
         await page.evaluate(() => window.dispatchEvent(new Event('offline')));
         expect(await page.locator('#connectionIndicator').isVisible()).toBe(true);

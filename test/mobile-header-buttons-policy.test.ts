@@ -34,7 +34,7 @@ const PHONE_WIDTH = 393;
 // Its per-device setting still defaults off on a handheld. With the blanket phone
 // hide gone, that default and the startup hide are the whole lock, so both are
 // pinned below ("File Viewer on a phone: off until it is switched on").
-// Plan Usage uses a separate popover trigger scoped to the Claude and ChatGPT skins.
+// Plan Usage uses a separate popover trigger, on every skin (it also carries CPU and memory).
 const MOBILE_VISIBLE_ALLOWLIST = new Set<string>(['btn-file-viewer', 'btn-mobile-plan-usage']);
 
 // Buttons we expect to STAY hidden on phones — an explicit lock so a future edit

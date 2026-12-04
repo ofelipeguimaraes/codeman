@@ -555,9 +555,11 @@ html.mobile-init .file-browser-panel {
   }
 
   /* The plan counter takes one touch target and opens above the fixed header's
-     clipping boundary. The native popover handles tap-away and Escape. */
+     clipping boundary. The native popover handles tap-away and Escape. Every
+     skin gets it (owner decision 2026-12-03): the panel also carries CPU and
+     memory, which a phone shows nowhere else. */
   @supports selector(:popover-open) {
-    html:is([data-skin^="claude-like-"], [data-skin^="chatgpt-like-"]) body:not(.solo-mode) {
+    body:not(.solo-mode) {
       .header-plan-usage {
         display: none !important;
       }
