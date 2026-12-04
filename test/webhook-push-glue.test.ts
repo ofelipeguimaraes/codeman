@@ -66,6 +66,7 @@ beforeEach(() => {
  */
 async function headlessServer(cfg: Partial<WebhookConfig>) {
   await writeWebhookConfig(getDataDir(), { enabled: true, kind: 'ntfy', scope: 'attention', url: receiverUrl, ...cfg });
+  // The fork's title prefix ignores the hostname argument: it is the display name ("codeman" when none).
   const server = new WebServer(0, false, true, '127.0.0.1', 'box');
   (server as unknown as { pushStore: { getAll: () => never[] } }).pushStore = { getAll: () => [] };
   const notifier = (server as unknown as { webhookNotifier: WebhookNotifier }).webhookNotifier;
@@ -90,7 +91,7 @@ describe('sendPushNotifications -> webhook (the headless case)', () => {
     expect(got).toHaveLength(1);
     expect(got[0]).toEqual({
       url: '/codeman-topic',
-      title: 'codeman:box: Permission Required',
+      title: 'codeman: Permission Required',
       body: '[w1-app] Tool: Bash',
     });
     // Web Push had nobody to send to, and the webhook did not need it.
@@ -132,7 +133,7 @@ describe('sendPushNotifications -> webhook (the headless case)', () => {
     const all = await headlessServer({ scope: 'all' });
     await all.send('hook:stop', { sessionId: 's1', sessionName: 'w1-app' });
     expect(got).toHaveLength(1);
-    expect(got[0].title).toBe('codeman:box: Response Complete');
+    expect(got[0].title).toBe('codeman: Response Complete');
   });
 
   it('sends nothing while disabled, and nothing for an event Web Push does not carry', async () => {
