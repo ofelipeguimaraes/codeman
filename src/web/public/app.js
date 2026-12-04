@@ -10645,9 +10645,9 @@ class CodemanApp {
 
     this._cleanupPreviousSession(sessionId, { keepCjkDraft: reloadingSameSession });
     this.activeSessionId = sessionId;
-    if (!reloadingSameSession || returningFromWebview) this.syncCasePickerToSession?.();
     this._activateFileBrowserSession?.(sessionId);
     if (typeof CjkInput !== 'undefined') CjkInput.restoreDraft?.(sessionId);
+    if (!reloadingSameSession || returningFromWebview) this.syncCasePickerToSession?.();
     this._syncHistoryReloadAction?.();
     // A keyboard row hold belongs to the session it was taken for: release it here
     // if this one resizes instead (the geometry work below then fits it).
@@ -10697,7 +10697,7 @@ class CodemanApp {
     this.onEditHistoryActiveSession?.(sessionId);
     // The docked reading pane follows the active session too (reading-pane.js).
     this.onReadingPaneActiveSession?.(sessionId);
-    VoiceInput.resumeGroqDrafts?.();
+    if (typeof VoiceInput !== 'undefined') VoiceInput.resumeGroqDrafts?.();
     // The chat view follows the active session too, showing it or the terminal (chat-view.js).
     this.onChatViewActiveSession?.(sessionId);
 

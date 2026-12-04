@@ -2658,6 +2658,7 @@ Object.assign(CodemanApp.prototype, {
     // active at that moment: a Send on Enter draft typed for one tile must not
     // go to the next. Stash it for the tile left, show the one focused (also
     // the draft openTileGrid's cleanup stashed for the session it parked).
+    const changedSession = this.activeSessionId !== sessionId;
     if (typeof CjkInput !== 'undefined') {
       if (this.activeSessionId && this.activeSessionId !== sessionId) {
         // A tile closed from this tab is already gone from this.sessions and
@@ -2668,7 +2669,6 @@ Object.assign(CodemanApp.prototype, {
       }
       CjkInput.restoreDraft?.(sessionId);
     }
-    const changedSession = this.activeSessionId !== sessionId;
     this.activeSessionId = sessionId;
     if (changedSession) this.syncCasePickerToSession?.();
     grid.focusedId = sessionId;
