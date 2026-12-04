@@ -28,6 +28,7 @@ concurrency: ${{ github.workflow }}
 jobs:
   sync:
     name: Push docs/wiki to the wiki
+    if: ${{ github.event.repository.has_wiki == true }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
