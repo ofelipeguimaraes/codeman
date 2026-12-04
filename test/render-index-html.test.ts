@@ -270,6 +270,16 @@ describe('WebServer.renderIndexHtml', () => {
     }
   });
 
+  it('injects the chat view modes from the transcript capability, in solo windows too', async () => {
+    for (const solo of [undefined, 'sess-123']) {
+      const { server } = makeServer();
+      const html = await render(server, solo);
+      const match = html.match(/window\.__codemanChatViewModes=(\[[^<]*\]);/);
+      expect(match).not.toBeNull();
+      expect(JSON.parse(match![1])).toEqual(['claude']);
+    }
+  });
+
   it('escapes the solo id so it cannot break out of the inline <script>', async () => {
     const { server } = makeServer({});
     const html = await render(server, 'a</script><b>');
@@ -365,6 +375,7 @@ describe('WebServer.renderIndexHtml', () => {
       order: number;
       kind: string;
       external: boolean;
+      transcript?: string;
       enabled: boolean;
       available: boolean;
     }>;
@@ -373,6 +384,7 @@ describe('WebServer.renderIndexHtml', () => {
       label: 'Codex',
       kind: 'agent',
       external: true,
+      transcript: 'codex-rollout',
     });
     // claude is `kind: 'agent'` too; `external` is what keeps its Respawn/Ralph options visible.
     expect(catalog.find((entry) => entry.id === 'claude')).toMatchObject({ kind: 'agent', external: false });
@@ -380,7 +392,7 @@ describe('WebServer.renderIndexHtml', () => {
     expect(
       catalog.every((entry) =>
         Object.keys(entry).every((key) =>
-          ['id', 'label', 'shortBadge', 'order', 'kind', 'external', 'enabled', 'available'].includes(key)
+          ['id', 'label', 'shortBadge', 'order', 'kind', 'external', 'transcript', 'enabled', 'available'].includes(key)
         )
       )
     ).toBe(true);

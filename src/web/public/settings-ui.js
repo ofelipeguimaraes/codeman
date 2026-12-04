@@ -632,6 +632,8 @@ Object.assign(CodemanApp.prototype, {
     // in the template, so an unchecked box and a hidden button stay consistent).
     document.getElementById('appSettingsShowSessionButton').checked = settings.showSessionButton ?? defaults.showSessionButton ?? false;
     document.getElementById('appSettingsShowAwayDigestButton').checked = settings.showAwayDigestButton ?? defaults.showAwayDigestButton ?? false;
+    // Codex files (Response files button, sidebar file tabs, Dock): per-device, default OFF.
+    document.getElementById('appSettingsCodexFilePreviews').checked = settings.codexFilePreviewsEnabled ?? defaults.codexFilePreviewsEnabled ?? false;
     document.getElementById('appSettingsShowCronButton').checked = settings.showCronButton ?? defaults.showCronButton ?? false;
     document.getElementById('appSettingsShowGitStatus').checked = settings.showGitStatus ?? defaults.showGitStatus ?? false;
     document.getElementById('appSettingsShowInstanceCount').checked = settings.showInstanceCount !== false;
@@ -647,6 +649,9 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsGitFetchEnabled').checked = settings.gitFetchEnabled === true;
     document.getElementById('appSettingsGitFetchIntervalSeconds').value = settings.gitFetchIntervalSeconds ?? 300;
     document.getElementById('appSettingsShowEditHistory').checked = settings.showEditHistory ?? defaults.showEditHistory ?? false;
+    document.getElementById('appSettingsChatViewDefault').checked = settings.chatViewDefault === true;
+    // Absent means ON: the switch shows until this device turns it off.
+    document.getElementById('appSettingsShowChatViewSwitch').checked = settings.showChatViewSwitch === true;
     // Gesture control lives in the Input section (alongside Local Echo / CJK Input)
     // but is only available when the instance runs with CODEMAN_GESTURE=1 (server sets
     // window.__codemanGestureAvailable). Hide just this item otherwise so the toggle
@@ -3206,6 +3211,7 @@ Object.assign(CodemanApp.prototype, {
       spawnedTabsFollowParent: document.getElementById('appSettingsSpawnedTabsFollowParent').checked,
       showSessionButton: document.getElementById('appSettingsShowSessionButton').checked,
       showAwayDigestButton: document.getElementById('appSettingsShowAwayDigestButton').checked,
+      codexFilePreviewsEnabled: document.getElementById('appSettingsCodexFilePreviews').checked,
       showCronButton: document.getElementById('appSettingsShowCronButton').checked,
       showGitStatus: document.getElementById('appSettingsShowGitStatus').checked,
       showInstanceCount: document.getElementById('appSettingsShowInstanceCount').checked,
@@ -3224,6 +3230,8 @@ Object.assign(CodemanApp.prototype, {
         Math.max(30, parseInt(document.getElementById('appSettingsGitFetchIntervalSeconds').value, 10) || 300)
       ),
       showEditHistory: document.getElementById('appSettingsShowEditHistory').checked,
+      chatViewDefault: document.getElementById('appSettingsChatViewDefault').checked,
+      showChatViewSwitch: document.getElementById('appSettingsShowChatViewSwitch').checked,
       gestureControlEnabled: document.getElementById('appSettingsGestureControl').checked,
       subagentTrackingEnabled: document.getElementById('appSettingsSubagentTracking').checked,
       subagentActiveTabOnly: document.getElementById('appSettingsSubagentActiveTabOnly').checked,
@@ -3454,6 +3462,7 @@ Object.assign(CodemanApp.prototype, {
     this._updateTokensImmediate();  // Re-render token display (picks up showCost change)
     this.applyMonitorVisibility();
     this.renderApprovals?.();  // Approvals Inbox toggle (hide/show bell + drawer)
+    this._chatViewSync?.();  // Chat view default and the Chat / Terminal switch's visibility
     this.renderProjectInsightsPanel();  // Re-render to apply visibility setting
     this.updateSubagentWindowVisibility();  // Apply subagent window visibility setting
 
@@ -3541,6 +3550,8 @@ Object.assign(CodemanApp.prototype, {
       // SettingsUpdateSchema (.strict()), so sending them would 400 the PUT.
       showSessionButton: _ssb,
       showAwayDigestButton: _adb,
+      // Codex files extras (app.js _codexFilePreviewsEnabled): per-device, absent from the .strict() schema.
+      codexFilePreviewsEnabled: _cfp,
       showCronButton: _crb,
       // Per-device bottom-bar indicator, absent from SettingsUpdateSchema (.strict()): it must not reach the PUT.
       showGitStatus: _sgs,
@@ -3552,6 +3563,10 @@ Object.assign(CodemanApp.prototype, {
       gitStatusTimeoutSeconds: _gst2,
       // Per-device header button (edit-history-ui.js), likewise absent from the .strict() schema.
       showEditHistory: _seh,
+      // Which view a session opens in (chat-view.js): per-device, absent from the .strict() schema.
+      chatViewDefault: _cvd,
+      // Whether the Chat / Terminal switch shows (chat-view.js): per-device, absent from the .strict() schema.
+      showChatViewSwitch: _scvs,
       showTabDetachButton: _tdb,
       showTabNewButton: _tnb,
       // Detach Tiles: what a tile drag does is a property of this device's
@@ -4240,8 +4255,7 @@ Object.assign(CodemanApp.prototype, {
   /** Keep the launch surfaces in sync with Settings mutations without a reload. */
   _syncCliLaunchCatalog() {
     if (!Array.isArray(this._cliList) || this._cliList.length === 0) return;
-    // /api/clis rows carry no capabilities, so keep the served catalog's `external`
-    // (isExternalCliSession() reads it). A new custom CLI has none and falls back to `kind`.
+    // /api/clis rows carry no capabilities, so retain them from the served catalog.
     const previous = new Map(
       (Array.isArray(window.__codemanCliCatalog) ? window.__codemanCliCatalog : []).map((cli) => [cli.id, cli])
     );
@@ -4252,6 +4266,7 @@ Object.assign(CodemanApp.prototype, {
       order: cli.order,
       kind: cli.kind,
       external: previous.get(cli.id)?.external,
+      transcript: previous.get(cli.id)?.transcript,
       enabled: cli.enabled,
       available: cli.kind === 'shell' || (cli.enabled && cli.installed),
     }));
@@ -5097,6 +5112,15 @@ Object.assign(CodemanApp.prototype, {
       awayDigestBtn.classList.toggle('btn-away-digest--hidden', !showAwayDigestButton);
     }
 
+    // Codex files (Response files button, sidebar file tabs, Dock) — opt-in, hidden by default.
+    // Switching it off takes a docked preview back to floating. The Dock button follows the
+    // setting here too, not only when a preview opens: with a preview open, switching the setting
+    // off would otherwise leave a Dock button that does nothing, and on would show none.
+    this._syncResponseFilesButton?.();
+    const filePreviewDockBtn = document.getElementById('filePreviewDockBtn');
+    if (filePreviewDockBtn) filePreviewDockBtn.hidden = !this._codexFilePreviewsEnabled?.();
+    if (!this._codexFilePreviewsEnabled?.()) this._setFilePreviewDocked?.(false);
+
     // Cron button (footer toolbar) — opt-in, hidden by default. Same marker pattern.
     const showCronButton = settings.showCronButton ?? defaults.showCronButton ?? false;
     const cronBtn = document.querySelector('.btn-cron');
@@ -5473,7 +5497,7 @@ Object.assign(CodemanApp.prototype, {
       'terminalWheelLocalScrollback',
       'historyReloadAction',
       'autoCopySelection', 'copyStripMargin',
-      'showSessionButton', 'showAwayDigestButton', 'showCronButton', 'showGitStatus', 'gitStatusTree', 'gitStatusMaxRepos', 'gitStatusTimeoutSeconds', 'showEditHistory',
+      'showSessionButton', 'showAwayDigestButton', 'codexFilePreviewsEnabled', 'showCronButton', 'showGitStatus', 'gitStatusTree', 'gitStatusMaxRepos', 'gitStatusTimeoutSeconds', 'showEditHistory', 'chatViewDefault', 'showChatViewSwitch',
       'showTabDetachButton',
       'showTabNewButton',
       'mobileOverviewEnabled',

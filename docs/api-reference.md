@@ -59,10 +59,13 @@ payload return `{ "success": true, "data": {} }`.
 > to 600 s. Proxy operators and HTTP clients with a global read timeout need to know
 > that before pointing them at Codeman.
 
-⚠️ **A `401` is the one status that is not an envelope.** Authentication is rejected
+⚠️ **A `401` is not an envelope.** Authentication is rejected
 in a request hook, before any handler runs, and it replies with the bare string
-`Unauthorized` (`Unauthorized: hook secret required` on the hook path) plus
-`WWW-Authenticate: Basic realm="Codeman"`. There is no `success`, no `error`, and no
+`Unauthorized` plus `WWW-Authenticate: Basic realm="Codeman"` (on the hook path it is
+`Unauthorized: hook secret required`, without that header). With trusted-proxy sign-in on (experimental,
+see [Authentication](#authentication)) the same hook has more plain-text replies: a `401`
+without `WWW-Authenticate`, a `403` and a `503` for a refused proxy identity, and a `403`
+or `404` for a `/webview/` or `/html-view/` path without a live capability. There is no `success`, no `error`, and no
 `errorCode`, because the wrapping hook only wraps object payloads. So a client that
 pipes every response straight into a JSON parser dies with a parse error rather than
 reporting an auth failure, which is a confusing way to discover that a password is
@@ -601,6 +604,26 @@ request returns. The capture runs synchronous tmux calls on the server; the
 | `lines=<n>` | With `full=1` only: read at most `<n>` lines of tmux history above the visible frame. An integer of at least 1, clamped to the configured history limit; absent or malformed, the whole limit (100,000 lines by default), as before. When a bound below the configured limit left older lines in tmux (its `history_size` is deeper), `truncated` is true with `truncationReason: 'tail'`; a byte cap still reports `'capped'`. Without it a full capture reads all of that history before `tail` cuts it, so a client that keeps a fixed number of lines (the tile grid sends its xterm's scrollback plus its rows) should send it. |
 | `alt=recording` | With `full=1` only: if the pane is in the alternate screen (a nested tmux, where tmux keeps no history, or any full-screen app such as vim or less while it is open), answer with the visible frame over the byte recording instead (`source: 'mux-visible'`, `tail` applied as without `full=1`). Shells' automatic loads send it. |
 
+## Conversation reads for the chat view
+
+### `GET /api/v1/sessions/:id/last-response?context=full`
+
+With `context=full`, the response carries the whole conversation as `messages`. Each
+message read from a Claude transcript has `kind`, `label`, `role`, `text`, `turn` and,
+when known, `timestamp`. A prompt the user typed while Claude was working also carries
+`queued: true`. That reader also marks the turns that Codeman's prompt-cache
+keep-warm sent. The nudge prompt and the reply to it both carry `keepAlive: true`, so a
+client can leave them out as the chat view does. A prompt the user queued during that
+turn makes the turn theirs, and its later messages carry no flag.
+
+A full read of a Claude transcript also starts a transcript watcher when none runs for
+the session. A watcher normally starts at the session's first hook or statusline report,
+so a session picked up after a server restart has none until one of those arrives. The
+read starts one from the file it found, and the session's `transcript:*` events then flow
+mid-turn. After a `/clear`, a read moves a watcher it started itself to the conversation's
+new file. It never replaces or moves a watcher that a hook or a statusline report started,
+and it starts none for a remote SSH session, whose transcript is not on this host.
+
 ## Experimental bounded agent inspection and guarded input
 
 **Experimental:** `codeman agent inspect`, `stage` and `submit`, and their
@@ -892,18 +915,20 @@ Beyond images, the route also accepts documents a user hands an agent to read,
 admitted by the name's extension (the Content-Type a phone attaches to a `.md`
 or `.csv` is unreliable): the office formats `.pdf`, `.docx`, `.pptx`, `.xlsx`,
 `.zip` and the text family `.txt`, `.md`, `.csv`, `.tsv`, `.json`, `.log`,
-`.yaml`, `.yml`, `.xml`. A document is buffered under the same 50 MB image cap,
+`.yaml`, `.yml`, `.xml`, `.html`, `.htm`. A document is buffered under the same 50 MB image cap,
 its bytes are checked against the extension (a magic-number signature, or UTF-8
 with no NUL byte for text) and answered 415 on a mismatch (for text, an `error`
 saying the file is not UTF-8 text, or UTF-16 text when it opens with a UTF-16
 byte order mark, and to save it as UTF-8), and it is saved under
 a sanitized stem of its name, so `Q3 report.pdf` is findable as
 `paste-<ms>-<hex>-Q3-report.pdf`. A named type that is neither an image nor a
-document (a script, an HTML page, a `.sh`) is refused 400 `Unsupported file
+document (a script: `.sh`, `.py`, `.js`) is refused 400 `Unsupported file
 type`. That refusal is a scope choice, not a security property: `file-raw`
 already serves non-media text inert (`text/plain`, `nosniff`), so this just
-keeps the server from storing what it would serve or an agent could run, and
-html and svg are the ones deliberately kept out.
+keeps the server from storing what an agent could run. `.html` and `.htm` are
+admitted and stay inert: `file-raw` serves them as `application/octet-stream`
+with `nosniff`, and `html-view` refuses a page under a dot-directory such as
+`.codeman-uploads`. That leaves svg as the markup type still kept out.
 
 ## Listing a directory (`GET /api/v1/sessions/:id/files?lazy=1`)
 
@@ -1019,7 +1044,8 @@ by the owner's decision the page may load from and send requests to any host), `
 `Referrer-Policy: no-referrer` and `Access-Control-Allow-Origin: *`. A `Range`
 request is answered with `206` + `Content-Range` (`416` past the end), like
 `file-raw`. Every refusal is a plain-text `404 Not found`; with a password set, an
-unknown or revoked capability is the auth hook's `401` instead.
+unknown or revoked capability is the auth hook's `401` instead. With trusted-proxy sign-in
+on it is the hook's plain-text `404`, with no challenge.
 
 ## Session lineage (`parentSessionId`)
 
@@ -1941,6 +1967,24 @@ Optional HTTP Basic (`CODEMAN_USERNAME`/`CODEMAN_PASSWORD`) → opaque
 `401 UNAUTHORIZED`; rate-limited requests get `429 RATE_LIMITED`. See
 [`security-architecture.md`](security-architecture.md).
 
+**Trusted-proxy sign-in (experimental, multi-user mode, off unless a secret is
+configured).** An authenticating reverse proxy on the same host sends
+`X-Codeman-Proxy-Secret` and `X-Codeman-User` over loopback, and the request runs as that
+existing, enabled account. No cookie is issued, and `GET /api/me` reports
+`viaTrustedProxy: true`. The hook's refusals on this path are plain text, not envelopes:
+
+| Status | When |
+|---|---|
+| `401`, no `WWW-Authenticate` | the secret is wrong, or the request did not arrive over loopback |
+| `403` | the secret is right, but there is no username or no enabled account with that name |
+| `503` | the user store cannot be read |
+| `429` | too many wrong secrets from one address |
+
+With the feature on, a path under `/webview/` or `/html-view/` without a live capability is
+answered by the hook before any credential is looked at: plain-text `403` for a web tab,
+`404` for an HTML view, no challenge. See
+[`security-architecture.md` §10a](security-architecture.md).
+
 ## SSE event channel
 
 `GET /api/events` is a Server-Sent Events stream (`text/event-stream`); each
@@ -1949,6 +1993,13 @@ message is `event: <name>` + `data: <json>`. The event-name registry
 the stable contract — event names are not renamed without a major bump. An
 optional `?sessions=<id,...>` filter suppresses only the high-volume terminal
 stream; lifecycle/metadata events are delivered to all clients regardless.
+
+### `transcript:update` (the chat view's re-read)
+
+The server broadcasts `transcript:update` (`{ sessionId, timestamp }`) for a session whose
+transcript watcher runs, whenever new lines arrive in its transcript. It throttles the event
+to one per 750 ms per session. The first update after a quiet spell goes out at once, and a
+burst after it collapses into one trailing event.
 
 ### `sse:heartbeat` (liveness)
 

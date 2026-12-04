@@ -228,6 +228,21 @@
     // input like Click (单击).
     Tabs: '标签页',
     'Toggle Session Sidebar': '切换会话侧边栏',
+    // Chat view (chat-view.js) and its App Settings row.
+    'Toggle Chat / Terminal View': '切换聊天 / 终端视图',
+    Chat: '聊天',
+    'Open terminal': '打开终端',
+    Conversation: '对话',
+    'Session view': '会话视图',
+    'Show the conversation (Alt+Shift+C)': '显示对话 (Alt+Shift+C)',
+    'Show the terminal (Alt+Shift+C)': '显示终端 (Alt+Shift+C)',
+    'No messages yet.': '还没有消息。',
+    'Open Claude sessions in Chat view': '以聊天视图打开 Claude 会话',
+    "Show a session's conversation rendered as text instead of the terminal. Each session remembers its own choice, and Alt+Shift+C or the Chat / Terminal switch changes it. Not on phones.":
+      '以渲染后的文本显示会话的对话，代替终端。每个会话记住自己的选择，可用 Alt+Shift+C 或聊天 / 终端开关切换。手机上不可用。',
+    'Show the Chat / Terminal switch': '显示聊天 / 终端开关',
+    'Show the Chat / Terminal switch at the top right of a Claude session. Alt+Shift+C switches views without it. Not on phones.':
+      '在 Claude 会话右上角显示聊天 / 终端开关。没有它时，Alt+Shift+C 也能切换视图。手机上不可用。',
     'Copy Selection': '复制选中内容',
     'Copy Selection (interrupts when nothing is selected)': '复制选中内容（无选中内容时中断）',
     'Focus Tabs': '聚焦标签页',
@@ -247,6 +262,12 @@
     'No response yet — send a message in this session first.': '暂无回复，请先在此会话中发送一条消息。',
     'No full conversation history available for this session': '此会话没有可显示的完整对话历史',
     'Last Response': '最近一次回复',
+    'Response files': '回复中的文件',
+    'Open Codex response files': '打开 Codex 回复中的文件',
+    'Dock preview': '停靠预览',
+    'No previewable files in the latest response.': '最新回复中没有可预览的文件。',
+    'Unable to load response files': '无法加载回复中的文件',
+    'Discard unsaved changes?': '放弃未保存的更改？',
     More: '更多',
     'Copy Markdown': '复制 Markdown',
     'Copy response as Markdown': '将回复复制为 Markdown',
@@ -513,6 +534,9 @@
     'CPU MHz': 'CPU 频率',
     'Lifecycle Log': '生命周期日志',
     'Response Viewer': '回复查看器',
+    'Codex files': 'Codex 文件',
+    'Codex sessions: underlined file names and Codex sidebar file tabs open in the preview, a Response files header button, and a Dock control on file previews':
+      'Codex 会话：在预览中打开带下划线的文件名和 Codex 侧边栏文件标签、标题栏的回复中的文件按钮，以及文件预览上的停靠控件',
     'Attachments Button': '附件按钮',
     'Multi-monitor Button': '多显示器按钮',
     'Session Manager Button': '会话管理器按钮',
@@ -2048,13 +2072,13 @@
       (_m, name, why) =>
         `Opções de “${name}” salvas neste dispositivo até a próxima sincronização. Falha ao salvar no servidor: ${ptText(why)}`,
     ],
-    // A dialog read off a hook-less CLI's screen (src/web/screen-blocked.ts), as the
-    // notification drawer shows it. The CLI's label passes through.
+    // The notification drawer omits the final period used by the chat view.
     [
-      /^(.+) is waiting for your answer in the terminal$/,
-      (_m, cli) => `${cli} 正在终端中等待你的回答`,
-      (_m, cli) => `${cli} aguarda sua resposta no terminal`,
+      /^(.+) is waiting for your answer in the terminal(\.?)$/,
+      (_m, cli, dot) => `${cli} 正在终端中等待你的回答${dot ? '。' : ''}`,
+      (_m, cli, dot) => `${cli} aguarda sua resposta no terminal${dot}`,
     ],
+    [/^Show all \((\d+) lines?\)$/, (_m, n) => `显示全部（${n} 行）`, (_m, n) => `Mostrar tudo (${ptCount(n, 'linha', 'linhas')})`],
     [
       /^The agent exited \(signal (\d+)\)$/,
       (_m, signal) => `智能体已退出（信号 ${signal}）`,

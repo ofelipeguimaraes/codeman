@@ -142,6 +142,14 @@ File paths in a session are links. That works in two places:
   render as underlined monospace links. A Markdown link whose target is a path
   (`[report](/tmp/run/report.json)`, the way Codex cites files) opens the same way.
 
+In a Codex session, with the **Codex files** setting on (App Settings > Header & Panels,
+per device, off by default), clicking a file name Codex underlined opens it in Codeman's
+preview when it names a single supported file from the conversation; anything else goes to
+Codex as before. The same setting adds three more: a **Response files** header button that lists the files linked in
+the latest reply (desktop only), a file name in Codex's own sidebar opening the preview when it
+matches a single linked file, and a **Dock** button that, on a wide window with a single
+terminal, switches between a preview beside the terminal and a floating one.
+
 Clicking one opens it in the preview: images and PDFs render, video and audio play with a
 working scrub bar, documents convert, text shows inline, Markdown renders and HTML opens as a
 page. The exception is a plain text file (a log, `.txt`, `.json`, code) inside the workspace
@@ -254,14 +262,16 @@ Images (png, jpg, gif, webp, bmp, heic) are re-encoded on the device before they
 goes as is, so it keeps its frames), and HEIC from an iPhone is converted to JPEG. Videos (mp4, webm, mov, m4v, ogv) are stored as recorded,
 up to 1 GB each by default (`CODEMAN_MAX_PASTE_VIDEO_BYTES`); they stream to disk rather than
 through server memory. Documents are the office formats (pdf, docx, pptx, xlsx, zip) and the
-text family (txt, md, csv, tsv, json, log, yaml, yml, xml). Each is checked on the way in,
+text family (txt, md, csv, tsv, json, log, yaml, yml, xml, html, htm). Each is checked on the way in,
 against its file signature for the binary formats and against its encoding for text (UTF-8,
 no NUL bytes), so a script renamed to `.pdf` is refused while a `.txt` can hold any text at
 all. A text file in another encoding is refused with a message saying it is not UTF-8 (or that
 it is UTF-16, which Excel's "Unicode Text" and Notepad's "Unicode" produce); save it as UTF-8
-(in Excel, "CSV UTF-8") and attach it again. Files with script or page extensions (sh, py,
-js, html) are not accepted, since a prompt upload is something for the agent to read, not
-something for Codeman to store and serve. A document keeps a trimmed copy of its original
+(in Excel, "CSV UTF-8") and attach it again. HTML is accepted because AI tools write
+specifications and reports as HTML as often as Markdown; an attached page is stored for the
+agent to read (the File Viewer shows its source; Codeman never renders it as a page). Files with script
+extensions (sh, py, js) are not accepted, since a prompt upload is something for the agent to
+read, not something to run. A document keeps a trimmed copy of its original
 name, letters, digits, dot, dash and underscore with anything else turned into a dash, so
 `Q3 report.pdf` is findable as `paste-<time>-<id>-Q3-report.pdf`; a name made entirely of
 other characters saves without one. Uploads are refused for remote (SSH) sessions, whose

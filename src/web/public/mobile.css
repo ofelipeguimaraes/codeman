@@ -946,6 +946,9 @@ html.mobile-init .file-browser-panel {
   .btn-icon-header.btn-edit-history,
   /* Reading view: docks beside the terminal, a desktop layout (the pane itself needs 900px). */
   .btn-icon-header.btn-reading-pane,
+  /* Response files: the phone header keeps one opt-in button (File Viewer), so
+     this stays off phones even with the Codex files setting on. */
+  .btn-icon-header.btn-response-files,
   /* Approvals bell: phones answer from the overview's NEEDS YOU rows instead
      (inline approve/deny in mobile-overview.js); the bell would only crowd the
      header it was designed to stay out of. */

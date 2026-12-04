@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> &bull; <strong>简体中文</strong>
+  <a href="README.md">English</a> &bull; <strong>简体中文</strong> &bull; <a href="README.ja.md">日本語</a>
 </p>
 
 <p align="center">
@@ -762,6 +762,7 @@ Web UI 仍是主要界面；完整指南见 **[docs/tui.md](docs/tui.md)**（英
 | `Alt/Option+[` / `Alt/Option+]` | 上一个 / 下一个会话                                      |
 | `Alt/Option+1`–`Alt/Option+9`   | 切换到第 N 个标签（按物理键位，macOS Option 布局也适用） |
 | `Alt/Option+B`                  | 折叠 / 展开会话侧边栏（仅侧边栏布局）                     |
+| `Alt/Option+Shift+C`            | 在聊天视图和终端视图之间切换本地或 Docker 的 Claude 会话（手机上不可用；见 [Settings Reference](docs/wiki/Settings-Reference.md)） |
 | `Ctrl+Shift+{` / `Ctrl+Shift+}` | 将当前标签左移 / 右移                                    |
 | `Ctrl/Cmd+C`                    | 复制选中内容；未选中时中断代理                           |
 | `Ctrl+Shift+C`                  | 复制选中内容（永不中断）                                 |

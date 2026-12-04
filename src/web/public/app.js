@@ -293,6 +293,10 @@ const _SSE_HANDLER_MAP = [
   [SSE_EVENTS.TRANSCRIPT_TOOL_START, '_onReadingPaneTranscriptEvent'],
   [SSE_EVENTS.TRANSCRIPT_COMPLETE, '_onReadingPaneTranscriptEvent'],
 
+  // Chat view (chat-view.js): re-read the conversation as the transcript grows. Turn starts and
+  // ends reach it from _onSessionWorking / _onSessionIdle.
+  [SSE_EVENTS.TRANSCRIPT_UPDATE, '_onChatViewTranscriptUpdate'],
+
   // Tunnel
   [SSE_EVENTS.TUNNEL_STARTED, '_onTunnelStarted'],
   [SSE_EVENTS.TUNNEL_STOPPED, '_onTunnelStopped'],
@@ -538,6 +542,16 @@ const DEFAULT_SHORTCUTS = [
     // brackets are registry entries, and the registry claims Alt for KeyK and Slash only.
     bindings: [{ modifiers: ['alt'], key: 'b', code: 'KeyB' }],
     action: 'toggleSessionSidebar',
+  },
+  {
+    id: 'toggle-chat-view',
+    group: 'Session',
+    label: 'Toggle Chat / Terminal View',
+    // Alt+Shift+C: no browser binds it, and the xterm key handler swallows it only while the
+    // active session can show the chat view (shouldToggleChatViewFromShortcut), so elsewhere
+    // the chord still reaches the terminal.
+    bindings: [{ modifiers: ['alt', 'shift'], key: 'C', code: 'KeyC' }],
+    action: 'toggleChatView',
   },
   // Tile grid (tile-grid.js). Dispatched by tileShortcutFor()/runTileShortcut()
   // and deliberately absent from SHORTCUT_ACTIONS: each applies only in some
@@ -1184,6 +1198,8 @@ class CodemanApp {
     }
     this.renderSessionTabs();
     this.onReadingPaneHooks?.(sessionId);
+    // An open chat view shows a dialog the pane is waiting on (chat-view.js).
+    this.onChatViewHooksChanged?.(sessionId);
   }
 
   // ═══════════════════════════════════════════════════════════════
@@ -1458,6 +1474,7 @@ class CodemanApp {
 
       // Escape - close panels and modals (different logic: no preventDefault, no return)
       if (e.key === 'Escape') {
+        if (this._maybeCloseDockedFilePreviewOnEscape?.(e)) return;
         // An open group menu (or a grouped-rail drag) owns this Escape: close
         // just that, not every panel behind it.
         if (this._tabGroupMenu && this._tabGroupMenuKeydown) {
@@ -2470,6 +2487,8 @@ class CodemanApp {
     if (session.id === this.activeSessionId) this._reconcileKeyboardHold?.();
     // The agent moved into or out of a git worktree while the Files panel is open (#765).
     if (session.id === this.activeSessionId) this._followFileBrowserWorktree?.(session);
+    // A started or switched agent can change whether the chat view applies (chat-view.js).
+    if (session.id === this.activeSessionId) this._chatViewSync?.();
     // Update parentSessionName for any subagents belonging to this session
     // (fixes stale name display after session rename)
     this.updateSubagentParentNames(session.id);
@@ -2497,6 +2516,7 @@ class CodemanApp {
     // Dashboard: a detached session ended → clear its detached state/timers.
     if (this.detachedSessions.has(data.id)) this._redock(data.id);
     this._cleanupSessionData(data.id);
+    this._chatViewForget?.(data.id);
     // ⚠️ Skip the whole active-session handoff while THIS tab is closing that
     // session: closeSession() owns the follow-up selection and moves you to the
     // next tab, so acting here would race it and flash the welcome screen (or
@@ -2807,12 +2827,19 @@ class CodemanApp {
    * newline is the agent's line break, wrong for a file (the File Viewer passes
    * false), where a README hard-wrapped at 80 columns would break at every wrap.
    */
-  _renderMarkdown(text, { breaks = true } = {}) {
+  _renderMarkdown(text, { breaks = true, localFileLinks = false } = {}) {
     const src = text || '';
     if (typeof marked !== 'undefined' && marked.parse) {
       try {
         const prepared = this._preprocessAsciiArt(src);
-        let html = this._sanitizeHtml(marked.parse(prepared, { breaks, gfm: true }));
+        const options = { breaks, gfm: true };
+        if (localFileLinks) {
+          options.walkTokens = (token) => {
+            // Convert local URI destinations to inert path references before sanitizing.
+            if (token.type === 'link' && /^file:\/\/\/(?!\/)/i.test(token.href)) token.href = token.href.slice(7);
+          };
+        }
+        let html = this._sanitizeHtml(marked.parse(prepared, options));
         // Wrap tables in a horizontal-scroll container so they overflow gracefully
         // on mobile without collapsing into block-level cells.
         html = html.replace(/<table>/g, '<div class="rv-table-wrap"><table>')
@@ -3259,19 +3286,166 @@ class CodemanApp {
                         : 'Claude';
   }
 
-  async toggleResponseViewer() {
+  closeResponseViewer() {
+    this._responseViewerRequest = null;
+    const viewer = document.getElementById('responseViewer');
+    if (!viewer || !viewer.classList.contains('visible')) return false;
+    const backdrop = document.getElementById('responseViewerBackdrop');
+    viewer.classList.remove('visible');
+    if (backdrop) backdrop.classList.remove('visible');
+    const terminal = this._responseViewerReturnTerminal;
+    this._responseViewerReturnTerminal = null;
+    if (terminal && terminal.element?.isConnected !== false && this._shouldFocusTerminalForTabSwitch()) {
+      try {
+        terminal.focus();
+      } catch {
+        /* terminal may be detached mid-teardown */
+      }
+    }
+    return true;
+  }
+
+  _supportsCodexResponseFiles(sessionId) {
+    const mode = this.sessions?.get(sessionId)?.mode;
+    return window.__codemanCliCatalog?.find((entry) => entry.id === mode)?.transcript === 'codex-rollout';
+  }
+
+  /**
+   * Per-device opt-in (`codexFilePreviewsEnabled`, App Settings > Header buttons > Codex files),
+   * default OFF. It gates the three Codex file-preview extras together: the Response files header
+   * button, taking a click on a file tab in Codex's own sidebar (and the link suppression on those
+   * rows), and the Dock control on file previews. With it off none of them exists and sidebar clicks
+   * reach Codex as before.
+   */
+  _codexFilePreviewsEnabled() {
+    const settings = this.loadAppSettingsFromStorage?.() || {};
+    const defaults = this.getDefaultSettings?.() || {};
+    return (settings.codexFilePreviewsEnabled ?? defaults.codexFilePreviewsEnabled ?? false) === true;
+  }
+
+  /**
+   * The Response files button shows only with the setting on (its --hidden marker; phones keep it
+   * hidden via mobile.css regardless) AND in a session whose CLI publishes a Codex rollout
+   * transcript (the `hidden` attribute).
+   */
+  _syncResponseFilesButton() {
+    const button = document.getElementById('responseFilesBtn');
+    if (!button) return;
+    button.classList.toggle('btn-response-files--hidden', !this._codexFilePreviewsEnabled());
+    button.hidden = !this._supportsCodexResponseFiles(this.activeSessionId);
+  }
+
+  _findCodexResponseFile(messages, label, sessionId, sidebar = false) {
+    const [prefix, suffix, ...extra] = sidebar ? label.split('…') : [];
+    const abbreviated = Boolean(prefix && suffix && extra.length === 0);
+    const containsFilename = (text) => abbreviated ? text.includes(prefix) && text.includes(suffix) : text.includes(label);
+    let match = null;
+    for (const message of messages) {
+      const { text } = message;
+      if (message.role !== 'assistant' || typeof text !== 'string') continue;
+      if (sidebar && !containsFilename(text)) {
+        // Markdown destinations can URI-encode the filename. Leave Markdown
+        // escapes and HTML entities to the renderer when present.
+        const decoded = text.replace(/(?:%[\da-f]{2})+/gi, (escapes) => {
+          try {
+            return decodeURIComponent(escapes);
+          } catch {
+            return escapes;
+          }
+        });
+        if (!containsFilename(decoded) && !/\\[!-~]|&(?:#\w+|[a-z]+);/i.test(decoded)) continue;
+      } else if (!sidebar && !text.includes(label)) {
+        continue;
+      }
+      const rendered = document.createElement('template');
+      rendered.innerHTML = this._renderMarkdown(text, { localFileLinks: true });
+      const links = Array.from(rendered.content.querySelectorAll('a')).filter(
+        (link) => sidebar || link.textContent.trim() === label
+      );
+      if (!links.length) continue;
+
+      this._linkifyFilePaths(rendered.content);
+      for (const link of links) {
+        const path = this._resolveLinkedFilePath(link.dataset.path, sessionId);
+        if (sidebar) {
+          const basename = path.split('/').pop();
+          // Codex preserves both ends of a filename when it shortens the tab.
+          const matchesEnds =
+            abbreviated && basename.length > prefix.length + suffix.length &&
+            basename.startsWith(prefix) && basename.endsWith(suffix);
+          if (basename !== label && !matchesEnds) continue;
+        }
+        // Ambiguity includes web URLs and unsupported files with the same label.
+        if (!link.dataset.linkified || link.dataset.folder || !/^\/(?!\/)/.test(path) || !previewsInFileViewer(path)) {
+          return null;
+        }
+        if (match && match !== path) return null;
+        match = path;
+      }
+    }
+    return match;
+  }
+
+  _openResponseFile(path, sessionId) {
+    const discard = 'Discard unsaved changes?';
+    if (this.filePreviewEdit?.dirty && !confirm(window.codemanT?.(discard) || discard)) return;
+    return this.openFilePreview(path, sessionId, null, { dock: true });
+  }
+
+  _renderResponseFiles(body, responses, sessionId) {
+    const list = document.createElement('ul');
+    list.className = 'response-files-list';
+    const seen = new Set();
+    for (const response of responses) {
+      const rendered = document.createElement('template');
+      rendered.innerHTML = this._renderMarkdown(response, { localFileLinks: true });
+      this._linkifyFilePaths(rendered.content);
+      for (const link of rendered.content.querySelectorAll('a.rv-path')) {
+        if (link.dataset.folder) continue;
+        const path = this._resolveLinkedFilePath(link.dataset.path, sessionId);
+        if (!/^\/(?!\/)/.test(path) || !previewsInFileViewer(path) || seen.has(path)) continue;
+        seen.add(path);
+        const item = document.createElement('li');
+        // A button, not <a href="#">: under <base href> a middle-click on "#" opens the app root.
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'response-files-item';
+        action.textContent = link.textContent.trim() || path.split('/').pop();
+        action.title = path;
+        action.addEventListener('click', (event) => {
+          event.preventDefault();
+          this.closeResponseViewer();
+          this._openResponseFile(path, sessionId);
+        });
+        item.appendChild(action);
+        list.appendChild(item);
+      }
+    }
+    if (seen.size) body.replaceChildren(list);
+    else {
+      const empty = 'No previewable files in the latest response.';
+      body.textContent = window.codemanT?.(empty) || empty;
+    }
+  }
+
+  async toggleResponseViewer(filesOnly = false) {
     const viewer = document.getElementById('responseViewer');
     const backdrop = document.getElementById('responseViewerBackdrop');
     if (!viewer) return;
 
     const isOpen = viewer.classList.contains('visible');
-    if (isOpen) {
-      viewer.classList.remove('visible');
-      backdrop.classList.remove('visible');
+    if (isOpen && (viewer.dataset.filesOnly === 'true') === filesOnly) {
+      this.closeResponseViewer();
       return;
     }
 
     if (!this.activeSessionId) return;
+    const responseSessionId = this.activeSessionId;
+    const session = this.sessions?.get?.(responseSessionId);
+    if (filesOnly && !(this._codexFilePreviewsEnabled() && this._supportsCodexResponseFiles(responseSessionId))) return;
+    const returnTerminal = isOpen ? this._responseViewerReturnTerminal : this._focusedPane?.().terminal;
+    const request = Symbol('response-viewer');
+    this._responseViewerRequest = request;
     try {
       // Source 1: Transcript JSONL (best quality — clean structured text from Claude).
       // `context=turn` asks for the last ANSWERED turn as messages: a Claude
@@ -3280,8 +3454,10 @@ class CodemanApp {
       // rows before it. Readers that know no `turn` context (Codex, the pane
       // parser, an older server) answer with `text` only, and that path is
       // unchanged below.
-      const res = await fetch(`/api/sessions/${this.activeSessionId}/last-response?context=turn`);
+      const res = await fetch(`/api/sessions/${responseSessionId}/last-response?context=turn`);
+      if (filesOnly && !res.ok) throw new Error('Unable to load response files');
       const data = (await res.json())?.data ?? {};
+      if (this._responseViewerRequest !== request || this.activeSessionId !== responseSessionId) return;
       let lastResponse = data.text || '';
       const turnMessages = (Array.isArray(data.messages) ? data.messages : []).filter(
         (msg) => msg && msg.role === 'assistant' && typeof msg.text === 'string' && msg.text.trim()
@@ -3292,13 +3468,13 @@ class CodemanApp {
       // shell sessions have no transcript source at all; for TUI modes
       // (codex/opencode/gemini/antigravity) it yields repaint garbage, so a clear
       // placeholder beats a messy screen dump there.
-      const sessionMode = this.sessions.get(this.activeSessionId)?.mode || 'claude';
+      const sessionMode = session?.mode || 'claude';
       if (!lastResponse && (sessionMode === 'claude' || sessionMode === 'shell')) {
         // The no-param form is capped only by `terminalBufferMaxBytes` (32MB by
         // default), so it is the largest body the frontend asks for anywhere —
         // it gets the full-history budget, not the tail one.
         const termCapture = await this._fetchTerminalCapture(
-          `/api/sessions/${this.activeSessionId}/terminal`,
+          `/api/sessions/${responseSessionId}/terminal`,
           { full: true }
         );
         const termData = termCapture.json?.data ?? {};
@@ -3307,10 +3483,14 @@ class CodemanApp {
         }
       }
 
+      if (this._responseViewerRequest !== request || this.activeSessionId !== responseSessionId) return;
       this._responseViewerMarkdown = this._responseViewerMarkdownFrom(turnMessages) || lastResponse;
 
       const body = document.getElementById('responseViewerBody');
-      if (turnMessages.length > 0) {
+      if (filesOnly) {
+        const responses = turnMessages.length ? turnMessages.map((message) => message.text) : [lastResponse];
+        this._renderResponseFiles(body, responses, responseSessionId);
+      } else if (turnMessages.length > 0) {
         // The whole last turn, rendered exactly as the full view renders that
         // turn: one badge, then badge-less continuation segments. The same
         // numeric-`turn` gate as loadFullContext, never same-role adjacency.
@@ -3339,9 +3519,15 @@ class CodemanApp {
       // Reset state for fresh open
       const title = document.getElementById('responseViewerTitle');
       const moreBtn = document.getElementById('responseViewerMore');
-      if (title) title.textContent = 'Last Response';
-      if (moreBtn) { moreBtn.style.display = ''; moreBtn.textContent = 'More'; }
+      viewer.dataset.filesOnly = String(filesOnly);
+      const titleText = filesOnly ? 'Response files' : 'Last Response';
+      if (title) title.textContent = window.codemanT?.(titleText) || titleText;
+      if (moreBtn) {
+        moreBtn.style.display = '';
+        moreBtn.textContent = window.codemanT?.('More') || 'More';
+      }
 
+      this._responseViewerReturnTerminal = returnTerminal;
       viewer.classList.add('visible');
       backdrop.classList.add('visible');
       // A multi-row turn opens at its NEWEST text, matching loadFullContext's
@@ -3349,9 +3535,13 @@ class CodemanApp {
       // brief view was a single card holding the last row; with the whole turn
       // rendered, the top is the turn's first narration line and the answer the
       // eye button exists to show can be several screens down.
-      body.scrollTop = turnMessages.length > 1 ? body.scrollHeight : 0;
+      body.scrollTop = !filesOnly && turnMessages.length > 1 ? body.scrollHeight : 0;
     } catch (err) {
       console.error('Failed to load response:', err);
+      if (filesOnly && this._responseViewerRequest === request && this.activeSessionId === responseSessionId) {
+        const message = 'Unable to load response files';
+        this.showToast(window.codemanT?.(message) || message, 'error');
+      }
     }
   }
 
@@ -3750,6 +3940,7 @@ class CodemanApp {
     // not after Codeman's own keep-alive turn, which edits nothing.
     if (!data.keepAlive) this.onEditHistorySessionIdle?.(data.id);
     if (!data.keepAlive) this.onReadingPaneSessionEvent?.(data.id);
+    this.onChatViewTurnEvent?.(data.id, true, data.keepAlive);
     // Start stuck detection timer (only if no respawn running). Not at the end of Codeman's
     // own keep-alive turn (`keepAlive`): the session has been waiting since the last real
     // turn, whose timer is still running or has already fired.
@@ -3781,6 +3972,7 @@ class CodemanApp {
       this.sendPendingCtrlL(data.id);
       if (data.id === this.activeSessionId) this._updateLocalEchoState();
     }
+    this.onChatViewTurnEvent?.(data.id, false, data.keepAlive);
     // Clear stuck detection timer, unless this is Codeman's own keep-alive turn, which is
     // no sign of life from the agent's side.
     const timer = data.keepAlive ? null : this.idleTimers.get(data.id);
@@ -5350,6 +5542,8 @@ class CodemanApp {
       }
     });
     VoiceInput.resumeGroqDrafts?.();
+    // The chat view's per-device choices of sessions that are gone (chat-view.js).
+    this._chatViewPruneModes?.(new Set(data.sessions.map((s) => s.id)));
 
     // Server is source of truth for open sessions — don't resurrect stale tabs
     // from localStorage (would show phantom "ended" tabs when a session was closed
@@ -5513,6 +5707,9 @@ class CodemanApp {
         // The fresh session record may no longer qualify for a keyboard row hold.
         this._reconcileKeyboardHold?.();
         void this._onSessionNeedsRefresh({ id: restoreId });
+        // The transcript events sent during the outage are lost, so the chat view re-reads the
+        // conversation now (a no-op while Chat is not showing).
+        this._chatViewReload?.({ immediate: true });
         // The split pane's second terminal reconnects on its own backoff (up to
         // 10 s between tries); the server is back now, so skip the wait. A no-op
         // while its socket is open, stopped for good, or destroyed.
@@ -6699,6 +6896,7 @@ class CodemanApp {
   // ═══════════════════════════════════════════════════════════════
 
   renderSessionTabs({ immediate = false } = {}) {
+    this._syncResponseFilesButton();
     // Don't re-render while user is typing in the inline rename input
     if (this._inlineRenameActive) return;
     if (immediate) {
@@ -10500,6 +10698,8 @@ class CodemanApp {
     // The docked reading pane follows the active session too (reading-pane.js).
     this.onReadingPaneActiveSession?.(sessionId);
     VoiceInput.resumeGroqDrafts?.();
+    // The chat view follows the active session too, showing it or the terminal (chat-view.js).
+    this.onChatViewActiveSession?.(sessionId);
 
     // Restore flushed offset AND text IMMEDIATELY so backspace/typing work during
     // the async buffer load.  Without this, the offset is 0 during the
@@ -11740,6 +11940,7 @@ class CodemanApp {
       moveActiveTabLeft: () => this.moveActiveTabLeft(),
       moveActiveTabRight: () => this.moveActiveTabRight(),
       toggleSessionSidebar: () => this.toggleSessionSidebar(),
+      toggleChatView: () => this.toggleChatView?.(),
     };
   }
 

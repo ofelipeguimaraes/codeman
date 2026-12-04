@@ -63,10 +63,19 @@ non-updatable. See [Running As A Service](Running-As-A-Service).
 
 Chips for every optional header control, with a live preview of the resulting header:
 
-Run, Font Size, System Stats, Redraw Terminal, Response Viewer, Away Digest, Session
+Run, Font Size, System Stats, Redraw Terminal, Response Viewer, Codex files, Away Digest, Session
 Manager, Attachments, Edit history, File Viewer, Multi-monitor, Split, Tiles, Plan Usage, Lifecycle Log, Monitor,
 Project Insights, File Browser, Subagents, Approvals Inbox, Read My Mind, Ultracode Agents,
 Ultracode Windows, Cron.
+
+**Codex files** (off by default, per device) switches on four extras for Codex sessions, together:
+a click on a file name Codex underlined in the pane opening that file in the preview when it names a
+single supported file from the conversation (off, the click goes to Codex), a **Response files** header button that lists the previewable files linked in the latest reply
+(desktop only: phones keep File Viewer as their one header button, even with this on), a click on a
+file name in Codex's own sidebar opening that file in the preview when it matches a single linked
+file (off, the click goes to Codex), and a **Dock** button on file previews that, on a window 1180px
+or wider with a single terminal, docks the preview beside the terminal. With it off none of the four
+exists, and every click in a Codex pane goes to Codex as before.
 
 **Host readings** (opt-in, both off by default and per device): **GPU Stats** adds three items after CPU and MEM: GPU load, graphics memory and the GPU clock,
 and **CPU MHz** adds the live CPU clock. Both sets of items live inside **System Stats**, so they show only
@@ -114,7 +123,21 @@ images it produced. Claude sessions, local and remote (SSH). Nothing is read unt
 stores those diffs (secrets included) under `~/.codeman/edit-history/`; see
 [Working With Files](Working-With-Files#edit-history).
 
-Most default to off. The stock desktop header is system stats, File Viewer, Tiles, and the gear.
+Under **Panels**, **Open Claude sessions in Chat view** (per device, off by default, never on
+phones) picks the view a Claude session opens in. The chat view draws the session's conversation
+as text, over the terminal. To type, switch to the Terminal view. The terminal keeps running underneath, so switching
+views never resizes it. The chat view applies to local and Docker Claude sessions in the main
+view. Remote (SSH) and adopted sessions keep the terminal, and so do the tiles of the tile grid
+and the second pane of a split. Each session remembers its own choice in this browser: press
+`Alt+Shift+C`, or use the Chat / Terminal switch at the terminal's top right, to change it.
+Another browser or device opens the same session in its own default until you choose there too.
+This setting decides only where a session with no choice of its own starts.
+
+**Show the Chat / Terminal switch** (per device, off by default, never on phones) shows that switch
+at the top right of a Claude session. Turn it on to switch views with a click. Without it, each
+session keeps the view it had, and `Alt+Shift+C` still switches views.
+
+Most header chips default to off. The stock desktop header is system stats, File Viewer, Tiles, and the gear.
 **Header Stats Style** picks how the system stats and plan usage are drawn: *Compact*
 (default; two pills with a ring beside every value), *Tiles* (label over value with a bar underneath) or *As before* (the bars and the `5H · 7D` chip). Desktop only, per device.
 New header controls never appear on phones. Split is desktop-only regardless of this
@@ -301,6 +324,9 @@ Some things are configured before the server starts, not in the UI:
 | `CODEMAN_INSTANCE`                  | Scopes the data directory and tmux socket together. Required for a second instance. |
 | `CODEMAN_MULTIUSER`                 | Enables multi-user mode.                                                |
 | `CODEMAN_GROQ_API_KEY_FILE` / `GROQ_API_KEY` | Private file containing the Groq API key or the key in the service environment. |
+| `CODEMAN_TRUSTED_PROXY_SECRET_FILE` | Experimental, multi-user only. A file (mode 600) holding the secret that lets an authenticating reverse proxy on the same host sign people in (single sign-on). A setup that cannot be used stops the start. See [Multi-User Mode](Multi-User-Mode#single-sign-on-through-a-reverse-proxy). |
+| `CODEMAN_TRUSTED_PROXY_SECRET`      | The same secret given directly. Both variables are read once at startup and then removed from the environment, so sessions don't inherit them; the file variant is preferred. |
+| `CODEMAN_TRUSTED_PROXY_USER_HEADER` | Header that proxy puts the Codeman username in. `X-Codeman-User` by default; only an `X-…` header or `Remote-User` is accepted. |
 | `CODEMAN_GESTURE`                   | Makes gesture control available to be enabled.                          |
 | `CODEMAN_DOCKER_BRIDGE_HOOKS`       | Lets in-container hooks reach the host on a loopback bind.              |
 | `CODEMAN_FILE_PICKER_ROOTS`         | Extra roots for the path picker.                                        |

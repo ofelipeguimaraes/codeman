@@ -187,6 +187,7 @@ import {
 import {
   CleanupManager,
   KeyedDebouncer,
+  KeyedThrottle,
   StaleExpirationMap,
   startEventLoopMonitor,
   isSafePushEndpoint,
@@ -223,6 +224,7 @@ import {
   sendLostWebviewFramePage,
 } from './middleware/auth.js';
 import { isMultiUserMode } from '../config/multiuser.js';
+import { getTrustedProxyConfig, initTrustedProxySecret, trustedProxyConfigError } from '../config/trusted-proxy.js';
 import { bootstrapInitialAdmin, findUser, hasUsers, resolveClaudeModeForUsername } from '../user-store.js';
 import { installRouteErrorHandler } from './route-error-handler.js';
 import { installEmptyApiPostParser } from './request-body-parser.js';
@@ -289,6 +291,8 @@ const SSE_CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CODEX_USAGE_POLL_INTERVAL_MS = 5 * 60_000;
 // Read Claude limits directly from Anthropic as well as from the live statusline.
 const CLAUDE_USAGE_POLL_INTERVAL_MS = 2 * 60_000;
+/** Longest a session's `transcript:update` broadcast waits behind the one before it. */
+const TRANSCRIPT_UPDATE_THROTTLE_MS = 750;
 // Copilot's quota is read over the network from GitHub, and a monthly figure moves slowly.
 const COPILOT_USAGE_POLL_INTERVAL_MS = 10 * 60_000;
 
@@ -439,6 +443,13 @@ export class WebServer extends EventEmitter {
   private respawnTimers: Map<string, { timer: NodeJS.Timeout; endAt: number; startedAt: number }> = new Map();
   private runSummaryTrackers: Map<string, RunSummaryTracker> = new Map();
   private transcriptWatchers: Map<string, TranscriptWatcher> = new Map();
+  /**
+   * Per-session throttle for the `transcript:update` broadcast: the first update in a quiet
+   * period goes out at once, and a burst after it collapses into one trailing event per
+   * TRANSCRIPT_UPDATE_THROTTLE_MS. A busy turn writes several lines a second, and every SSE
+   * client gets every broadcast.
+   */
+  private readonly transcriptUpdateThrottle = new KeyedThrottle(TRANSCRIPT_UPDATE_THROTTLE_MS);
   // Store session listener references for explicit cleanup (prevents memory leaks)
   private sessionListenerRefs: Map<string, SessionListenerRefs> = new Map();
   private scheduledRuns: Map<string, ScheduledRun> = new Map();
@@ -597,6 +608,7 @@ export class WebServer extends EventEmitter {
   private hookSecretFailures: StaleExpirationMap<string, number> | null = null;
   private userFailures: StaleExpirationMap<string, number> | null = null;
   private userIpFailures: StaleExpirationMap<string, number> | null = null;
+  private proxySecretFailures: StaleExpirationMap<string, number> | null = null;
   private pushStore: PushSubscriptionStore = new PushSubscriptionStore();
   /** ntfy / Slack / Discord / generic webhook for the push events; config in webhook.json (0600). */
   private webhookNotifier = new WebhookNotifier(() => readWebhookConfig(getDataDir()), webviewFetch);
@@ -1132,6 +1144,7 @@ export class WebServer extends EventEmitter {
       this.hookSecretFailures = authState.hookSecretFailures;
       this.userFailures = authState.userFailures;
       this.userIpFailures = authState.userIpFailures;
+      this.proxySecretFailures = authState.proxySecretFailures;
     }
 
     // Bodyless API POSTs may arrive as empty chunked streams through a proxy.
@@ -1510,6 +1523,9 @@ export class WebServer extends EventEmitter {
    * Creates a new watcher or updates an existing one with the new transcript path.
    */
   private startTranscriptWatcher(sessionId: string, transcriptPath: string): void {
+    // Cleanup stops the watcher before it removes the session from the map. A hook, statusline
+    // report or full read that lands in between must not start a watcher that nothing would stop.
+    if (this.cleaningUp.has(sessionId)) return;
     let watcher = this.transcriptWatchers.get(sessionId);
 
     if (!watcher) {
@@ -1534,6 +1550,10 @@ export class WebServer extends EventEmitter {
 
       watcher.on('transcript:tool_start', (toolName: string) => {
         this.broadcast(SseEvent.TranscriptToolStart, { sessionId, toolName, timestamp: Date.now() });
+      });
+
+      watcher.on('transcript:update', () => {
+        this.broadcastTranscriptUpdate(sessionId);
       });
 
       watcher.on('transcript:tool_end', (toolName: string, isError: boolean) => {
@@ -1563,8 +1583,9 @@ export class WebServer extends EventEmitter {
   /**
    * Read My Mind intent capture: fold one transcript user prompt into the
    * case's intent profile (docs/readmymind-plan.md). Opt-in via
-   * `readMyMindEnabled` (default OFF) and claude-only; the mode gate is
-   * belt-and-braces since only hook-fed sessions have a transcript watcher.
+   * `readMyMindEnabled` (default OFF) and claude-only. The mode gate is needed:
+   * a transcript watcher is started by hook reports, statusline reports and a
+   * full transcript read (the chat view), not only for hook-fed Claude sessions.
    */
   private async captureIntentPrompt(sessionId: string, text: string): Promise<void> {
     const session = this.sessions.get(sessionId);
@@ -1581,10 +1602,18 @@ export class WebServer extends EventEmitter {
     }
   }
 
+  /** Broadcast `transcript:update` for a session, throttled (see `transcriptUpdateThrottle`). */
+  private broadcastTranscriptUpdate(sessionId: string): void {
+    this.transcriptUpdateThrottle.fire(sessionId, () => {
+      this.broadcast(SseEvent.TranscriptUpdate, { sessionId, timestamp: Date.now() });
+    });
+  }
+
   /**
    * Stop the transcript watcher for a session.
    */
   private stopTranscriptWatcher(sessionId: string): void {
+    this.transcriptUpdateThrottle.cancelKey(sessionId);
     const watcher = this.transcriptWatchers.get(sessionId);
     if (watcher) {
       watcher.removeAllListeners(); // Prevent memory leaks from attached listeners
@@ -2141,6 +2170,7 @@ export class WebServer extends EventEmitter {
           order: entry.order,
           kind: entry.kind,
           external: entry.capabilities.external,
+          transcript: entry.capabilities.transcript,
           enabled,
           available: enabled && installed,
         };
@@ -2206,6 +2236,17 @@ export class WebServer extends EventEmitter {
     html = html.replace(
       '</head>',
       () => `<script>window.__codemanTranscriptPageKeys=${JSON.stringify(pageKeyClis)};</script>\n</head>`
+    );
+    // Which run modes the chat view can show (chat-view.js): the CLIs whose conversation Codeman
+    // reads from a Claude-format transcript, read off the `transcript` capability, never an id
+    // list here. Disabled entries are kept (`listClis`), like the wheel map below: disabling a CLI
+    // never ends its running sessions. Ids only, so JSON.stringify alone is enough.
+    const chatViewClis = listClis()
+      .filter((entry) => entry.capabilities.transcript === 'claude-jsonl')
+      .map((entry) => entry.id);
+    html = html.replace(
+      '</head>',
+      () => `<script>window.__codemanChatViewModes=${JSON.stringify(chatViewClis)};</script>\n</head>`
     );
     // Which run modes keep their PTY rows under a phone keyboard (inline renderers,
     // the `keyboardHold` capability; `_keyboardHoldEligible` in terminal-ui.js). Same
@@ -3539,6 +3580,14 @@ export class WebServer extends EventEmitter {
   }
 
   async start(): Promise<void> {
+    // Trusted reverse-proxy sign-in (opt-in): read the secret now, which also removes it
+    // and the file path from process.env, and refuse to start on a configured setup that
+    // can't be used, so a typo never falls back silently to password sign-in. Not skipped
+    // in test mode: the refusal itself is under test.
+    initTrustedProxySecret();
+    const proxyConfigError = trustedProxyConfigError(isMultiUserMode());
+    if (proxyConfigError) throw new Error(proxyConfigError);
+
     // Multi-user first boot: create the initial admin from CODEMAN_USERNAME/PASSWORD
     // if there are no users yet, else refuse to start (there would be no way in).
     if (isMultiUserMode() && !this.testMode) {
@@ -3728,6 +3777,17 @@ export class WebServer extends EventEmitter {
         console.warn(palette.warn('     • keep this bind and accept the risk: --allow-unauthenticated-network'));
         console.warn(palette.muted('   See docs/security-architecture.md for details.\n'));
       }
+    }
+
+    // Trusted reverse-proxy sign-in (opt-in): say when it is on. An unusable setup never
+    // gets here (refused at the top of start()).
+    const proxyConfig = getTrustedProxyConfig(isMultiUserMode());
+    if (proxyConfig) {
+      console.log(
+        palette.muted(
+          `Trusted-proxy sign-in enabled (experimental): loopback requests with the proxy secret sign in as the account named in ${proxyConfig.userHeader}.`
+        )
+      );
     }
 
     // Set API URL for child processes (MCP server, spawned sessions)
@@ -4929,6 +4989,7 @@ export class WebServer extends EventEmitter {
     this.respawnTimers.clear();
     this.runSummaryTrackers.clear();
     this.transcriptWatchers.clear();
+    this.transcriptUpdateThrottle.dispose();
     await this.editHistorySync.flushAll().catch((err) => {
       console.warn('[EditHistory] Saving on shutdown failed:', getErrorMessage(err));
     });
@@ -4958,6 +5019,10 @@ export class WebServer extends EventEmitter {
     if (this.userIpFailures) {
       this.userIpFailures.dispose();
       this.userIpFailures = null;
+    }
+    if (this.proxySecretFailures) {
+      this.proxySecretFailures.dispose();
+      this.proxySecretFailures = null;
     }
     this.activePlanOrchestrators.clear();
     this.cleaningUp.clear();
