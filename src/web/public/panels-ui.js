@@ -6836,15 +6836,16 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Read CPU and memory as soon as the phone's usage panel opens, instead of
-   * leaving it on `--` until the next 2 s tick. Wired once.
+   * Refresh the phone's system readings as soon as its usage panel opens.
    */
   _wireMobileSystemStats() {
     const panel = document.getElementById('mobilePlanUsage');
     if (!panel || this._mobileSystemStatsWired) return;
     this._mobileSystemStatsWired = true;
     panel.addEventListener('toggle', (event) => {
-      if (event.newState === 'open') this.fetchSystemStats();
+      if (event.newState !== 'open') return;
+      this._updateConnectionIndicator();
+      this.fetchSystemStats();
     });
   },
 

@@ -4901,6 +4901,37 @@ class CodemanApp {
     return translated && translated !== key ? translated : value;
   }
 
+  _updateMobileNetworkStatus(dotClass) {
+    const status = this.$('mobileNetworkStatus');
+    if (!status) return;
+
+    // The phone panel reports the health of the event stream as well as the
+    // terminal transport, including when Home has no WebSocket to report.
+    let state, label;
+    if (dotClass === 'connection-dot offline') {
+      state = 'offline';
+      label = 'No network connection';
+    } else if (this._connectionStatus === 'connecting') {
+      state = 'connecting';
+      label = 'Connecting…';
+    } else if (this._connectionStatus !== 'connected' || dotClass === 'connection-dot reconnecting') {
+      state = 'reconnecting';
+      label = 'Reconnecting…';
+    } else if (dotClass === 'connection-dot fallback') {
+      state = 'fallback';
+      label = 'HTTP fallback';
+    } else {
+      state = 'connected';
+      label = 'Connected';
+    }
+
+    status.dataset.state = state;
+    const key = `Network status: ${label}`;
+    const translated = window.codemanT?.(key);
+    const text = translated && translated !== key ? translated : label;
+    if (status.textContent !== text) status.textContent = text;
+  }
+
   _updateConnectionIndicator() {
     const indicator = this.$('connectionIndicator');
     const dot = this.$('connectionDot');
@@ -4937,9 +4968,16 @@ class CodemanApp {
     // writes when nothing changed (COD-136) — the compute above is DOM-free.
     const next = this._computeConnectionDescriptor(pending);
     const prev = this._lastIndicatorDescriptor;
-    // The tile's value word is written in the UI language, so a language
-    // switch counts as a change too.
+    // Both the tile and the phone panel follow the UI language.
     const language = window.CodemanI18n?.language || 'en';
+    if (
+      prev?.dotClass !== next.dotClass ||
+      this._lastIndicatorSseStatus !== this._connectionStatus ||
+      language !== this._lastIndicatorLanguage
+    ) {
+      this._lastIndicatorSseStatus = this._connectionStatus;
+      this._updateMobileNetworkStatus(next.dotClass);
+    }
     if (
       prev &&
       language === this._lastIndicatorLanguage &&

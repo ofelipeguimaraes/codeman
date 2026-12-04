@@ -1276,6 +1276,11 @@ window.CodemanPtBr = Object.freeze({
   'Needs you at the bottom': 'Aguardando sua ação por último',
   'Needs you on top (default)': 'Aguardando sua ação primeiro (padrão)',
   Network: 'Rede',
+  'Network status: Connected': 'Conectado',
+  'Network status: Connecting…': 'Conectando…',
+  'Network status: HTTP fallback': 'Modo alternativo (HTTP)',
+  'Network status: No network connection': 'Sem conexão de rede',
+  'Network status: Reconnecting…': 'Reconectando…',
   Never: 'Nunca',
   'Never send both — some servers hang indefinitely.':
     'Nunca envie as duas coisas — alguns servidores ficam suspensos indefinidamente.',

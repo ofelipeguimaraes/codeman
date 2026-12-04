@@ -128,7 +128,9 @@ describe('Header button visibility (E2E)', () => {
         expect(await panel.locator('.pu-provider').allTextContents()).toEqual(['Claude', 'Codex', 'Copilot']);
         expect(await panel.locator('.pu-val').allTextContents()).toEqual(['3%', '60%', '80%', '30%', '85%']);
         expect(await panel.getByText('Remaining', { exact: true }).isVisible()).toBe(true);
+        expect(await panel.getByRole('status').textContent()).toBe('No network connection');
         expect(await page.locator('#planUsageChip').isVisible()).toBe(false);
+        expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
         const bounds = await panel.boundingBox();
         expect(bounds!.x).toBeGreaterThanOrEqual(0);
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -157,6 +159,7 @@ describe('Header button visibility (E2E)', () => {
       const panel = page.getByRole('region', { name: 'Plan Usage', exact: true });
       const emptyState = panel.getByText('No plan usage data available yet.');
       await expect.poll(() => emptyState.isVisible()).toBe(true);
+      await expect.poll(() => panel.getByRole('status').textContent()).toBe('Connected');
 
       await page.evaluate(() => {
         const { app } = window as Window & {
@@ -168,6 +171,11 @@ describe('Header button visibility (E2E)', () => {
       expect(await panel.getByText('68%', { exact: true }).isVisible()).toBe(true);
       expect(await panel.getByText('Used', { exact: true }).isVisible()).toBe(true);
       expect(await emptyState.isVisible()).toBe(false);
+
+      await context.setOffline(true);
+      await expect.poll(() => panel.getByRole('status').textContent()).toBe('No network connection');
+      await context.setOffline(false);
+      await expect.poll(() => panel.getByRole('status').textContent()).toBe('Connected');
     } finally {
       await context.close();
     }

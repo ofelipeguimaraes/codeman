@@ -201,6 +201,28 @@ describe('the parts the new styles draw', () => {
     expect(document.getElementById('connectionTileValue')!.className).toBe('connection-tile-value connected');
   });
 
+  it('updates the phone network readout when either SSE or the active terminal loses its connection', () => {
+    const app = makeApp();
+    app.isOnline = true;
+    const status = document.getElementById('mobileNetworkStatus')!;
+    const check = (sse: string, session: string | null, ws: string, state: string, label: string) => {
+      Object.assign(app, { _connectionStatus: sse, activeSessionId: session, _wsState: ws });
+      app._updateConnectionIndicator();
+      expect(status.dataset.state).toBe(state);
+      expect(status.textContent).toBe(label);
+    };
+
+    check('connecting', null, 'disconnected', 'connecting', 'Connecting…');
+    check('connected', null, 'disconnected', 'connected', 'Connected');
+    check('connected', 'session', 'connected', 'connected', 'Connected');
+    check('reconnecting', 'session', 'connected', 'reconnecting', 'Reconnecting…');
+    expect(document.getElementById('connectionText')!.textContent).toBe('WS');
+    check('connected', 'session', 'reconnecting', 'reconnecting', 'Reconnecting…');
+    check('connected', 'session', 'fallback', 'fallback', 'HTTP fallback');
+    app.isOnline = false;
+    check('offline', 'session', 'fallback', 'offline', 'No network connection');
+  });
+
   it('writes the value word in the UI language, from scoped keys, and follows a language switch', () => {
     const translator = (language: string) => {
       const dom = new JSDOM('<!doctype html><html><body></body></html>', {
@@ -219,6 +241,7 @@ describe('the parts the new styles draw', () => {
       window.codemanT = zh.t;
       window.CodemanI18n = { language: 'zh-CN' };
       const app = makeApp();
+      app._connectionStatus = 'connected';
       app._computeConnectionDescriptor = () => ({
         display: 'flex',
         dotClass: 'connection-dot connected',
@@ -228,6 +251,7 @@ describe('the parts the new styles draw', () => {
       app._updateConnectionIndicator();
       expect(document.getElementById('connectionTileLabel')!.textContent).toBe('WS');
       expect(document.getElementById('connectionTileValue')!.textContent).toBe('已连接');
+      expect(document.getElementById('mobileNetworkStatus')!.textContent).toBe('已连接');
       // A switch back to English repaints it with nothing else happening: the
       // value span is data-i18n-skip, so only applyLocalization (settings-ui.js,
       // which every language change runs) can, and the same descriptor is not
@@ -244,6 +268,7 @@ describe('the parts the new styles draw', () => {
       app.applyLocalization();
       expect(window.CodemanI18n.language).toBe('en');
       expect(document.getElementById('connectionTileValue')!.textContent).toBe('live');
+      expect(document.getElementById('mobileNetworkStatus')!.textContent).toBe('Connected');
 
       // Every value word has its own Chinese, and none is a bare key.
       window.codemanT = zh.t;

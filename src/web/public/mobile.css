@@ -602,7 +602,7 @@ html.mobile-init .file-browser-panel {
         width: min(320px, calc(100% - max(8px, var(--safe-area-left)) - max(8px, var(--safe-area-right))));
         max-height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--safe-area-bottom) - 14px);
         overflow: auto;
-        padding: 14px;
+        padding: 12px;
         border: 1px solid var(--border);
         border-radius: 12px;
         background: var(--floating-bg);
@@ -653,8 +653,8 @@ html.mobile-init .file-browser-panel {
     .mobile-plan-usage .pu-row {
       display: grid;
       gap: 6px;
-      margin-top: 10px;
-      padding-top: 10px;
+      margin-top: 8px;
+      padding-top: 8px;
       border-top: 1px solid var(--border);
     }
 
@@ -693,7 +693,7 @@ html.mobile-init .file-browser-panel {
     .mobile-plan-usage .mss-items {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      gap: 6px;
     }
 
     .mobile-plan-usage .pu-win,
@@ -707,7 +707,7 @@ html.mobile-init .file-browser-panel {
       align-items: center;
       column-gap: 9px;
       row-gap: 1px;
-      padding: 9px 10px 10px;
+      padding: 7px 9px;
       border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--control-bg, transparent);
@@ -746,7 +746,7 @@ html.mobile-init .file-browser-panel {
       grid-area: meter;
       display: block;
       height: 4px;
-      margin-top: 8px;
+      margin-top: 5px;
       border-radius: 2px;
       overflow: hidden;
       background: var(--control-border-hover, var(--border));
@@ -770,8 +770,8 @@ html.mobile-init .file-browser-panel {
     }
 
     .mobile-system-stats {
-      margin-top: 12px;
-      padding-top: 12px;
+      margin-top: 8px;
+      padding-top: 8px;
       border-top: 1px solid var(--border);
     }
 
@@ -781,6 +781,49 @@ html.mobile-init .file-browser-panel {
       font-size: inherit;
       font-weight: 600;
       color: var(--text);
+    }
+
+    .mss-network {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 2px 8px;
+      padding: 6px 9px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--control-bg, transparent);
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+
+    .mss-network-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .mss-network-status::before {
+      content: '';
+      flex: 0 0 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--network-status-color, var(--text-muted));
+    }
+
+    .mss-network-status[data-state="connected"] {
+      --network-status-color: var(--green);
+    }
+
+    .mss-network-status:is([data-state="connecting"], [data-state="reconnecting"], [data-state="fallback"]) {
+      --network-status-color: var(--yellow);
+    }
+
+    .mss-network-status[data-state="offline"] {
+      --network-status-color: var(--red);
     }
 
     .mobile-plan-usage .mss-ring,
