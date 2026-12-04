@@ -170,12 +170,21 @@ describe('selectSession acknowledgement gate', () => {
     // "every page load clears the user's yellow tab".
     it.each([
       ['boot restore, stored session', 'this.selectSession(restoreId, { auto: true });'],
-      ['boot restore, first tab fallback', 'this.selectSession(this.sessionOrder[0], { auto: true });'],
       ['solo window opening its target', 'this.selectSession(this.soloSessionId, { auto: true });'],
       ['fallback after the active session is removed', 'this.selectSession(nextSessionId, { auto: true });'],
       ['a #session=<id> link from another page', 'this.selectSession(id, { auto: true, leaveTiles: true });'],
     ])('%s passes auto: true', (_label, call) => {
       expect(APP_SOURCE).toContain(call);
+    });
+
+    it('boot restore with no remembered tab opens Home, never the first tab', () => {
+      // Owner decision 2026-12-03: entering the app without a tab to return to
+      // lands on the home screen instead of whichever tab happens to be first.
+      expect(APP_SOURCE).not.toContain('this.selectSession(this.sessionOrder[0], { auto: true });');
+      const restore = APP_SOURCE.indexOf('this.selectSession(restoreId, { auto: true });');
+      expect(restore).toBeGreaterThan(-1);
+      const fallback = APP_SOURCE.slice(restore, restore + 600);
+      expect(fallback).toContain('this.showWelcome();');
     });
 
     it('keyboard tab switching stays user-initiated', () => {

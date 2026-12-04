@@ -294,10 +294,11 @@ describe('page load with a stored open grid', () => {
 
   it('a window too narrow for the grid keeps the single view (the stored grid waits)', () => {
     storeGrid({ ids: IDS, focused: 's-a' });
+    localStore.set('codeman-active-session', 's-a');
     windowStub.innerWidth = 1100;
     const app = pageLoad(IDS);
     expect(app._tileGrid?.open ?? false).toBe(false);
-    expect(app.selectSession).toHaveBeenCalled();
+    expect(app.selectSession).toHaveBeenCalledWith('s-a', { auto: true });
     expect(stored().open).toBe(true);
   });
 
@@ -317,9 +318,29 @@ describe('page load with a stored open grid', () => {
     ['not an object', '[1,2]'],
   ])('ignores a stored value that is %s', (_label, raw) => {
     localStore.set(KEY, raw);
+    localStore.set('codeman-active-session', 's-a');
     const app = pageLoad(IDS);
     expect(app._tileGrid?.open ?? false).toBe(false);
-    expect(app.selectSession).toHaveBeenCalled();
+    expect(app.selectSession).toHaveBeenCalledWith('s-a', { auto: true });
+  });
+
+  it('with no grid and no remembered tab, the page opens on Home, never the first tab', () => {
+    const app = pageLoad(IDS, (a) => {
+      a.showWelcome = vi.fn();
+    });
+    expect(app.selectSession).not.toHaveBeenCalled();
+    expect(app.showWelcome).toHaveBeenCalled();
+    expect(app.activeSessionId).toBeNull();
+  });
+
+  it('a remembered tab that is gone also opens on Home', () => {
+    localStore.set('codeman-active-session', 's-gone');
+    const app = pageLoad(IDS, (a) => {
+      a.showWelcome = vi.fn();
+    });
+    expect(app.selectSession).not.toHaveBeenCalled();
+    expect(app.showWelcome).toHaveBeenCalled();
+    expect(localStore.has('codeman-active-session')).toBe(false);
   });
 
   it('a #session= link on load wins, and the grid stays remembered, closed', () => {

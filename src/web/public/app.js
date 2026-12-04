@@ -5453,7 +5453,10 @@ class CodemanApp {
     if (this.sessionOrder.length === 0) {
       this.activeSessionId = null;
     } else {
-      // Priority: current active > localStorage > first session
+      // Priority: current active > localStorage > the home screen. Never the
+      // first tab (owner decision 2026-12-03): no remembered tab means the user
+      // was on Home (goHome() forgets it) or that tab is gone, and Home is the
+      // honest answer for both, also on an SSE reconnect while Home is up.
       let restoreId = previousActiveId;
       if (!restoreId || !this.sessions.has(restoreId)) {
         try { restoreId = localStorage.getItem('codeman-active-session'); } catch {}
@@ -5484,10 +5487,13 @@ class CodemanApp {
         // actually tapped (see the userInitiated note in selectSession).
         if (restoreId && this.sessions.has(restoreId)) {
           this.selectSession(restoreId, { auto: true });
+          this._revealActiveHeaderTab({ render: true });
         } else {
-          this.selectSession(this.sessionOrder[0], { auto: true });
+          try { localStorage.removeItem('codeman-active-session'); } catch {}
+          this.terminal.clear();
+          this.showWelcome();
+          this.renderSessionTabs();
         }
-        this._revealActiveHeaderTab({ render: true });
       }
     }
   }
