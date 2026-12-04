@@ -268,6 +268,28 @@
           </div>
           <div class="mobile-plan-usage-rows" id="mobilePlanUsageRows"></div>
           <p class="mobile-plan-usage-empty">No plan usage data available yet.</p>
+          <!-- CPU and memory of the server, read only while this panel is open
+               (fetchSystemStats in panels-ui.js). Own classes, not .pu-*: the
+               plan rows above are counted by their .pu-val. -->
+          <div class="mobile-system-stats" id="mobileSystemStats">
+            <h3 class="mobile-system-stats-title">System</h3>
+            <div class="mss-items">
+              <div class="mss-item">
+                <span class="mss-ring" id="mobileStatCpuRing" aria-hidden="true"></span>
+                <span class="mss-label">CPU</span>
+                <span class="mss-val" id="mobileStatCpu">--%</span>
+                <span class="mss-detail" id="mobileStatCpuDetail"></span>
+                <span class="mss-meter" aria-hidden="true"><i id="mobileStatCpuBar"></i></span>
+              </div>
+              <div class="mss-item">
+                <span class="mss-ring" id="mobileStatMemRing" aria-hidden="true"></span>
+                <span class="mss-label">MEM</span>
+                <span class="mss-val" id="mobileStatMem">--%</span>
+                <span class="mss-detail" id="mobileStatMemDetail"></span>
+                <span class="mss-meter" aria-hidden="true"><i id="mobileStatMemBar"></i></span>
+              </div>
+            </div>
+          </div>
         </section>
       </div>
     </header>

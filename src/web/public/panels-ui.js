@@ -6742,9 +6742,11 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async fetchSystemStats() {
-    // Skip polling when system stats display is hidden
+    // Skip polling when nothing shows the readings: the desktop header pill is
+    // hidden (always, off the desktop) and the phone's usage panel is closed.
     const statsEl = document.getElementById('headerSystemStats');
-    if (!statsEl || statsEl.style.display === 'none') return;
+    const headerShown = !!statsEl && statsEl.style.display !== 'none';
+    if (!headerShown && !this._mobileSystemStatsOpen()) return;
     // One request at a time: the poll fires every 2 s, and a slow answer (a cold WSL sampler, a hung
     // server) must not pile up requests behind it.
     if (this._systemStatsPending) return;
@@ -6815,6 +6817,68 @@ Object.assign(CodemanApp.prototype, {
 
     // After the MEM block, so nothing in the optional readings can stop MEM updating.
     this._updateHostSensors(stats);
+    this._updateMobileSystemStats(stats);
+  },
+
+  /**
+   * Whether the phone header's usage panel (#mobilePlanUsage, a native popover)
+   * is open. Only then does a phone poll CPU and memory: the desktop pill that
+   * gates the poll everywhere else is never shown off the desktop.
+   */
+  _mobileSystemStatsOpen() {
+    const panel = document.getElementById('mobilePlanUsage');
+    if (!panel) return false;
+    try {
+      return panel.matches(':popover-open');
+    } catch {
+      return false; // a browser without popovers never shows the panel either
+    }
+  },
+
+  /**
+   * Read CPU and memory as soon as the phone's usage panel opens, instead of
+   * leaving it on `--` until the next 2 s tick. Wired once.
+   */
+  _wireMobileSystemStats() {
+    const panel = document.getElementById('mobilePlanUsage');
+    if (!panel || this._mobileSystemStatsWired) return;
+    this._mobileSystemStatsWired = true;
+    panel.addEventListener('toggle', (event) => {
+      if (event.newState === 'open') this.fetchSystemStats();
+    });
+  },
+
+  /**
+   * The phone panel's CPU and MEM cards: a ring and a bar filled to the share
+   * in use (accent, red above 80% like the desktop pill), the share as the
+   * value and, for memory, the amount in use out of the total.
+   */
+  _updateMobileSystemStats(stats) {
+    const card = (ring, value, bar, percent, text, detailId, detail) => {
+      this._setStatRing(ring, percent);
+      const n = Number(percent);
+      const fill = Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n))) : 0;
+      const valueEl = this.$(value);
+      if (valueEl) {
+        valueEl.textContent = text;
+        valueEl.classList.toggle('high', fill > 80);
+      }
+      const barEl = this.$(bar);
+      if (barEl) {
+        barEl.style.width = `${fill}%`;
+        barEl.classList.toggle('high', fill > 80);
+      }
+      const detailEl = this.$(detailId);
+      if (detailEl) detailEl.textContent = detail;
+    };
+    const cpu = Number(stats?.cpu);
+    if (Number.isFinite(cpu)) card('mobileStatCpuRing', 'mobileStatCpu', 'mobileStatCpuBar', cpu, `${Math.round(cpu)}%`, 'mobileStatCpuDetail', '');
+    const mem = stats?.memory;
+    if (mem && Number.isFinite(Number(mem.percent))) {
+      const gb = (mb) => (Number(mb) / 1024).toFixed(1);
+      const detail = Number(mem.totalMB) > 0 ? `${gb(mem.usedMB)} / ${gb(mem.totalMB)} GB` : '';
+      card('mobileStatMemRing', 'mobileStatMem', 'mobileStatMemBar', mem.percent, `${Math.round(Number(mem.percent))}%`, 'mobileStatMemDetail', detail);
+    }
   },
 
   /**

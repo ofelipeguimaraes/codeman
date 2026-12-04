@@ -1300,6 +1300,7 @@ class CodemanApp {
       addKeyboardTapFix(document.querySelector('.welcome-overlay'));
     }
     // System stats polling deferred until sessions exist (started in handleInit/session:created)
+    this._wireMobileSystemStats?.();
     // Setup online/offline detection
     this.setupOnlineDetection();
     // Load server-stored settings (async, re-applies visibility after load)

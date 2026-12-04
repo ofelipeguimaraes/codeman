@@ -1077,6 +1077,7 @@
     'Plan:': '计划：',
     'Plan Usage Limits': '套餐使用限制',
     'Plan Usage': '套餐用量',
+    System: '系统',
     'No plan usage data available yet.': '暂无套餐用量数据。',
     Used: '已用',
     Remaining: '剩余',

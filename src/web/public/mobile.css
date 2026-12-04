@@ -678,8 +678,135 @@ html.mobile-init .file-browser-panel {
       color: var(--text-muted);
     }
 
-    .mobile-plan-usage :is(.pu-ring, .pu-meter, .pu-sep) {
+    .mobile-plan-usage .pu-sep {
       display: none;
+    }
+
+    /* Every reading in the panel is a card, as on the desktop header: a ring,
+       the label over the value, and a bar along the bottom. Plan windows keep
+       their green, yellow or red; CPU and MEM the accent, red above 80%. The
+       plan cards are .pu-win, the system cards .mss-item (the plan rows are
+       counted by .pu-val, so the two never share a value class). */
+    .mobile-plan-usage .pu-windows,
+    .mobile-plan-usage .mss-items {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .mobile-plan-usage .pu-win,
+    .mobile-plan-usage .mss-item {
+      display: grid;
+      grid-template-columns: 30px minmax(0, 1fr);
+      grid-template-areas:
+        "ring label"
+        "ring value"
+        "meter meter";
+      align-items: center;
+      column-gap: 9px;
+      row-gap: 1px;
+      padding: 9px 10px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--control-bg, transparent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mobile-plan-usage .pu-win .pu-ring,
+    .mobile-plan-usage .mss-ring {
+      grid-area: ring;
+      display: block;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: conic-gradient(currentColor calc(var(--pu, 0) * 1%), var(--control-border-hover, var(--border)) 0);
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+      mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+    }
+
+    .mobile-plan-usage .pu-win .pu-label,
+    .mobile-plan-usage .mss-label {
+      grid-area: label;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .mobile-plan-usage .pu-win .pu-val,
+    .mobile-plan-usage .mss-val {
+      grid-area: value;
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    .mobile-plan-usage .pu-win .pu-meter,
+    .mobile-plan-usage .mss-meter {
+      grid-area: meter;
+      display: block;
+      height: 4px;
+      margin-top: 8px;
+      border-radius: 2px;
+      overflow: hidden;
+      background: var(--control-border-hover, var(--border));
+    }
+
+    .mobile-plan-usage :is(.pu-meter, .mss-meter) > i {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: currentColor;
+      transition: width 0.3s ease;
+
+      @media (prefers-reduced-motion: reduce) {
+        transition: none;
+      }
+    }
+
+    /* The idle 5h window keeps its slot, dimmed, with an empty ring and bar. */
+    .mobile-plan-usage .pu-win-idle .pu-val {
+      color: var(--text-muted);
+    }
+
+    .mobile-system-stats {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Reads like the provider names above it (Claude, Codex). */
+    .mobile-system-stats-title {
+      margin: 0 0 6px;
+      font-size: inherit;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .mobile-plan-usage .mss-ring,
+    .mobile-plan-usage .mss-meter {
+      color: var(--accent);
+    }
+
+    .mobile-plan-usage .mss-ring.high,
+    .mobile-plan-usage .mss-meter:has(> i.high),
+    .mobile-plan-usage .mss-val.high {
+      color: var(--red);
+    }
+
+    /* The memory amount sits under the bar, small, so both cards keep one height. */
+    .mobile-plan-usage .mss-item {
+      grid-template-areas:
+        "ring label"
+        "ring value"
+        "meter meter"
+        "detail detail";
+    }
+
+    .mobile-plan-usage .mss-detail {
+      grid-area: detail;
+      min-height: 1.3em;
+      margin-top: 4px;
+      font-size: 0.7rem;
+      color: var(--text-muted);
     }
 
     .mobile-plan-usage .pu-green {
