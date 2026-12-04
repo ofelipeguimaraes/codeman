@@ -320,9 +320,10 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * The git chip's window: the case's repository read only (GET /api/cases/:name/git-info):
-   * status, branches, worktrees, remotes and recent commits. Everything git supplies goes in
-   * through textContent.
+   * The git chip's window: the case's repository read only (GET /api/cases/:name/git-info),
+   * drawn as a dashboard: a hero card with the branch and its state, number tiles, a 30-day
+   * commit chart, who committed, then branches, worktrees, a commit timeline and remotes.
+   * Everything git supplies goes in through textContent; the SVG markup is constant.
    */
   async openCaseGitWindow() {
     const modal = document.getElementById('caseGitModal');
@@ -346,6 +347,40 @@ Object.assign(CodemanApp.prototype, {
       if (mins < 60 * 24) return `${Math.round(mins / 60)} h ago`;
       return `${Math.round(mins / 1440)} d ago`;
     };
+    const ICONS = {
+      branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/>',
+      edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+      up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+      down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+      tree: '<path d="M12 22v-6"/><path d="M12 16c-4 0-7-2.5-7-6 0-2.5 1.6-4.4 3.5-5.2C9.2 2.6 10.5 2 12 2s2.8.6 3.5 2.8C17.4 5.6 19 7.5 19 10c0 3.5-3 6-7 6Z"/>',
+      box: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+      cloud: '<path d="M17.5 19a4.5 4.5 0 0 0 .5-9 6 6 0 0 0-11.6 1.6A3.8 3.8 0 0 0 7 19Z"/>',
+      check: '<path d="M20 6 9 17l-5-5"/>',
+      folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    };
+    const icon = (key, cls = 'cg-icon') => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('class', cls);
+      svg.setAttribute('aria-hidden', 'true');
+      svg.innerHTML = ICONS[key];
+      return svg;
+    };
+    // A stable hue per name, so a branch or an author keeps its colour between openings.
+    const hue = (text) => {
+      let h = 0;
+      for (const ch of String(text)) h = (h * 31 + ch.codePointAt(0)) % 360;
+      return h;
+    };
+    const tinted = (node, text) => {
+      node.style.setProperty('--cg-h', String(hue(text)));
+      return node;
+    };
+    const initials = (who) => {
+      const parts = String(who || '?').trim().split(/[\s._-]+/).filter(Boolean);
+      return ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+    };
+    const shortPath = (p) => String(p || '').replace(/^\/(?:home|Users)\/[^/]+/, '~');
     body.replaceChildren(el('div', 'case-git-loading', 'Reading the repository…'));
     document.getElementById('caseGitModalTitle').replaceChildren(userText(el('span', '', name)));
     modal.classList.add('active');
@@ -367,77 +402,430 @@ Object.assign(CodemanApp.prototype, {
       body.replaceChildren(el('div', 'case-git-loading', 'This case folder is not a git repository.'));
       return;
     }
-    const section = (title, rows, emptyText) => {
-      const box = el('section', 'case-git-section');
-      box.append(el('h4', '', title));
-      if (!rows.length) box.append(el('div', 'case-git-empty', emptyText));
-      else {
-        const list = el('ul', 'case-git-list');
-        list.append(...rows);
-        box.append(list);
+    const changes = Number(data.changes) || 0;
+    const ahead = Number(data.ahead) || 0;
+    const behind = Number(data.behind) || 0;
+    const worktreeCount = Math.max(0, (data.worktreeList?.length || 1) - 1);
+    const stashes = Number(data.stashes) || 0;
+
+    // ── Hero: the branch, where it tracks, and one headline for its state.
+    let tone = 'clean';
+    let headline = data.upstream ? 'All synced' : 'Clean';
+    if (data.detached) {
+      tone = 'warn';
+      headline = 'Detached HEAD';
+    } else if (changes) {
+      tone = 'dirty';
+      headline = 'Changes not committed';
+    } else if (ahead && behind) {
+      tone = 'diverged';
+      headline = 'Diverged from the upstream';
+    } else if (ahead) {
+      tone = 'ahead';
+      headline = 'Commits waiting to be pushed';
+    } else if (behind) {
+      tone = 'behind';
+      headline = 'Commits waiting to be pulled';
+    }
+    const hero = el('section', `cg-hero cg-hero--${tone}`);
+    const heroTop = el('div', 'cg-hero-top');
+    const badge = el('span', 'cg-hero-badge');
+    badge.append(icon(tone === 'clean' ? 'check' : 'branch'));
+    const heroText = el('div', 'cg-hero-text');
+    heroText.append(el('div', 'cg-hero-status', headline));
+    const branchLine = el('div', 'cg-hero-branch');
+    branchLine.append(
+      data.detached ? el('span', '', 'detached HEAD') : userText(el('span', 'cg-hero-branch-name', data.branch || ''))
+    );
+    if (data.upstream) {
+      const up = el('span', 'cg-pill cg-pill--soft');
+      up.append(icon('cloud', 'cg-icon cg-icon--sm'), userText(el('span', '', data.upstream)));
+      branchLine.append(up);
+    }
+    heroText.append(branchLine);
+    heroTop.append(badge, heroText);
+    const heroPath = el('div', 'cg-hero-path');
+    heroPath.append(icon('folder', 'cg-icon cg-icon--sm'), userText(el('span', '', shortPath(data.repoRoot))));
+    if (data.isWorktree) heroPath.append(el('span', 'cg-pill', 'Linked worktree'));
+    hero.append(heroTop, heroPath);
+
+    // ── Number tiles.
+    const stats = el('div', 'cg-stats');
+    const stat = (key, kind, value, label, sub) => {
+      const tile = el('div', `cg-stat cg-stat--${kind}${value ? '' : ' is-zero'}`);
+      const head = el('div', 'cg-stat-head');
+      head.append(icon(key, 'cg-icon cg-stat-icon'));
+      tile.append(head, el('div', 'cg-stat-num', value === null ? '–' : value), el('div', 'cg-stat-label', label));
+      if (sub) tile.append(el('div', 'cg-stat-sub', sub));
+      stats.append(tile);
+    };
+    stat('edit', 'dirty', changes, 'Not committed', changes ? null : 'nothing, clean');
+    stat('up', 'ahead', data.upstream ? ahead : null, 'To push', data.upstream ? null : 'No upstream');
+    stat('down', 'behind', data.upstream ? behind : null, 'To pull', data.upstream ? 'as of the last fetch' : 'No upstream');
+    stat('tree', 'tree', worktreeCount, 'Worktrees', null);
+    if (stashes) stat('box', 'stash', stashes, 'Stashes', null);
+
+    // ── What needs looking after: one coloured line per thing to act on, worst first.
+    const alerts = [];
+    const alert = (tone, key, text) => alerts.push({ tone, key, text });
+    if (data.detached) alert('warn', 'branch', 'HEAD is detached: commits made here belong to no branch.');
+    if (changes) alert('dirty', 'edit', changes === 1 ? '1 file not committed' : `${changes} files not committed`);
+    if (ahead) alert('ahead', 'up', ahead === 1 ? '1 commit not pushed' : `${ahead} commits not pushed`);
+    if (behind) alert('behind', 'down', behind === 1 ? '1 commit to pull' : `${behind} commits to pull`);
+    const unpushed = (data.branches || []).filter((b) => !b.current && b.upstream && !b.gone && b.ahead > 0);
+    if (unpushed.length) {
+      alert('ahead', 'up', unpushed.length === 1 ? '1 other branch has commits not pushed' : `${unpushed.length} other branches have commits not pushed`);
+    }
+    const localOnly = (data.branches || []).filter((b) => !b.upstream);
+    if (localOnly.length) {
+      alert('warn', 'branch', localOnly.length === 1 ? '1 branch exists only on this machine' : `${localOnly.length} branches exist only on this machine`);
+    }
+    const gone = (data.branches || []).filter((b) => b.gone);
+    if (gone.length) {
+      alert('muted', 'branch', gone.length === 1 ? '1 branch was deleted on the remote and can be cleaned up' : `${gone.length} branches were deleted on the remote and can be cleaned up`);
+    }
+    if (stashes) alert('stash', 'box', stashes === 1 ? '1 stash kept aside' : `${stashes} stashes kept aside`);
+    const attention = el('section', `cg-attention${alerts.length ? '' : ' is-calm'}`);
+    if (!alerts.length) {
+      const calm = el('div', 'cg-alert cg-alert--ok');
+      calm.append(icon('check', 'cg-icon cg-icon--sm'), el('span', '', 'Nothing needs you here.'));
+      attention.append(calm);
+    } else {
+      attention.append(el('div', 'cg-attention-title', 'Needs attention'));
+      for (const a of alerts) {
+        const row = el('div', `cg-alert cg-alert--${a.tone}`);
+        row.append(icon(a.key, 'cg-icon cg-icon--sm'), el('span', '', a.text));
+        attention.append(row);
       }
+    }
+
+    const section = (title, cls = '') => {
+      const box = el('section', `cg-card ${cls}`.trim());
+      box.append(el('h4', 'cg-card-title', title));
       return box;
     };
-    const row = (main, side, current, stack = false, sideIsUserText = false) => {
-      const li = el('li', [current ? 'current' : '', stack ? 'stack' : ''].filter(Boolean).join(' '));
-      const meta = el('span', 'case-git-row-side');
-      if (Array.isArray(side)) {
-        for (const [index, item] of side.entries()) {
-          if (index) meta.append(' · ');
-          meta.append(item);
-        }
-      } else {
-        meta.textContent = side;
-        if (sideIsUserText) userText(meta);
+
+    // ── Activity. Commits bucketed by local day (index 0 = today), from 91 days of history.
+    const DAY_MS = 86400000;
+    const tomorrow = new Date();
+    tomorrow.setHours(24, 0, 0, 0);
+    const byDay = new Map();
+    for (const c of data.activity || []) {
+      const age = Math.floor((tomorrow.getTime() - c.t * 1000) / DAY_MS);
+      if (age < 0 || age > 90) continue;
+      if (!byDay.has(age)) byDay.set(age, []);
+      byDay.get(age).push(c);
+    }
+    const dayDate = (age) => new Date(tomorrow.getTime() - (age + 1) * DAY_MS + DAY_MS / 2);
+    const countOn = (age) => byDay.get(age)?.length || 0;
+    const sumDays = (from, to) => {
+      let n = 0;
+      for (let d = from; d < to; d++) n += countOn(d);
+      return n;
+    };
+    const last30 = sumDays(0, 30);
+    const prev30 = sumDays(30, 60);
+    let activeDays = 0;
+    for (let d = 0; d < 30; d++) if (countOn(d)) activeDays++;
+    let lastCommitAge = -1;
+    for (let d = 0; d <= 90; d++) {
+      if (countOn(d)) {
+        lastCommitAge = d;
+        break;
       }
-      li.append(userText(el('span', 'case-git-row-main', main)), meta);
-      return li;
+    }
+    const activity = section('Activity', 'cg-activity');
+    // One floating card, shared by every bar and heat cell: the day, the count, the first subjects.
+    const tip = el('div', 'cg-tip');
+    tip.hidden = true;
+    let tipFor = null;
+    const showTip = (target, age) => {
+      tipFor = target;
+      const list = byDay.get(age) || [];
+      const n = list.length;
+      const dayLabel = dayDate(age).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+      const head = el('div', 'cg-tip-head');
+      head.append(userText(el('span', 'cg-tip-date', dayLabel)), el('span', 'cg-tip-count', n === 1 ? '1 commit' : `${n} commits`));
+      const rows = [head];
+      if (!n) rows.push(el('div', 'cg-tip-none', 'No commits this day.'));
+      for (const c of list.slice(0, 4)) {
+        const r = el('div', 'cg-tip-row');
+        r.append(userText(tinted(el('span', 'cg-dot'), c.a)), userText(el('span', '', c.s)));
+        rows.push(r);
+      }
+      if (n > 4) rows.push(el('div', 'cg-tip-none', `+${n - 4} more`));
+      tip.replaceChildren(...rows);
+      tip.hidden = false;
+      const box = activity.getBoundingClientRect();
+      const r = target.getBoundingClientRect();
+      const x = r.left + r.width / 2 - box.left;
+      tip.style.left = `${Math.max(8, Math.min(box.width - 8, x))}px`;
+      tip.style.top = `${r.top - box.top}px`;
+      tip.style.setProperty('--cg-tip-shift', x < box.width * 0.25 ? '0%' : x > box.width * 0.75 ? '-100%' : '-50%');
+      for (const on of activity.querySelectorAll('.is-hot')) on.classList.remove('is-hot');
+      target.classList.add('is-hot');
     };
-    const facts = el('dl', 'case-git-facts');
-    const fact = (k, v, isUserText = false) => {
-      const value = el('dd', '', v);
-      facts.append(el('dt', '', k), isUserText ? userText(value) : value);
+    const hideTip = () => {
+      tipFor = null;
+      tip.hidden = true;
+      for (const on of activity.querySelectorAll('.is-hot')) on.classList.remove('is-hot');
     };
-    fact('Folder', data.repoRoot || '', true);
-    fact('Branch', data.detached ? 'detached HEAD' : data.branch || '', !data.detached);
-    fact('Upstream', data.upstream || 'none', Boolean(data.upstream));
-    if (data.upstream) fact('Ahead / behind', `${data.ahead || 0} / ${data.behind || 0} (as of the last fetch)`);
-    fact('Not committed', data.changes ? `${data.changes} file${data.changes === 1 ? '' : 's'}` : 'nothing, clean');
-    if (data.stashes) fact('Stashes', data.stashes);
-    if (data.isWorktree) fact('This folder', 'a linked worktree');
-    const branches = (data.branches || []).map((b) => {
-      const meta = [];
-      if (b.upstream) meta.push(userText(el('span', '', `→ ${b.upstream}`)));
-      if (b.time) meta.push(el('span', '', when(b.time)));
-      return row(b.name, meta, b.current);
-    });
-    if (data.branchesTruncated) branches.push(row('…', 'more branches not listed', false));
-    const worktrees = (data.worktreeList || []).map((w) => {
-      const meta = [];
-      if (w.detached) meta.push(el('span', '', 'detached'));
-      else if (w.branch) meta.push(userText(el('span', '', w.branch)));
-      if (w.main) meta.push(el('span', '', 'main'));
-      return row(w.path, meta, w.current, true);
-    });
-    const remotes = (data.remotes || []).map((r) => row(r.name, r.url, false, true, true));
-    const commits = (data.commits || []).map((c) => {
-      const meta = [userText(el('span', '', c.hash)), userText(el('span', '', c.author))];
-      if (c.time) meta.push(el('span', '', when(c.time)));
-      const li = row(c.subject, meta, false, true);
-      li.classList.add('case-git-commit');
-      return li;
-    });
-    // Two columns on a wide window: branches and worktrees, then remotes and commits.
-    const left = el('div', 'case-git-col');
-    left.append(
-      section(`Branches (${data.branches?.length || 0})`, branches, 'No branches.'),
-      section(`Worktrees (${data.worktreeList?.length || 0})`, worktrees, 'Only the main checkout.')
+    const hover = (node, age) => {
+      node.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse') showTip(node, age);
+      });
+      node.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse') hideTip();
+      });
+      // A tap shows the card and a second tap on the same day hides it.
+      node.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return;
+        if (tipFor === node) hideTip();
+        else showTip(node, age);
+      });
+    };
+    activity.addEventListener('pointerleave', hideTip);
+
+    const nums = el('div', 'cg-activity-nums');
+    const big = (n, label, extra) => {
+      const box = el('div', 'cg-big');
+      const top = el('span', 'cg-big-num', n);
+      if (extra) top.append(extra);
+      box.append(top, el('span', 'cg-big-label', label));
+      return box;
+    };
+    let trend = null;
+    if (last30 || prev30) {
+      const diff = last30 - prev30;
+      trend = el('span', `cg-trend ${diff > 0 ? 'is-up' : diff < 0 ? 'is-down' : 'is-flat'}`, diff > 0 ? `▲ ${diff}` : diff < 0 ? `▼ ${-diff}` : '=');
+      trend.title = 'Compared with the 30 days before';
+    }
+    nums.append(
+      big(last30, 'commits in 30 days', trend),
+      big(activeDays, 'active days'),
+      big(lastCommitAge < 0 ? '–' : lastCommitAge === 0 ? 'Today' : lastCommitAge === 1 ? '1 day' : `${lastCommitAge} days`, 'since the last commit')
     );
+    activity.append(nums);
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svgEl = (tag, attrs) => {
+      const node = document.createElementNS(svgNS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      return node;
+    };
+    if (!byDay.size) activity.append(el('div', 'case-git-empty', 'No commits in the last 90 days.'));
+    else {
+      // Bars: the last 30 days, today on the right.
+      const max30 = Math.max(1, ...Array.from({ length: 30 }, (_, d) => countOn(d)));
+      const chart = svgEl('svg', { viewBox: '0 0 300 72', preserveAspectRatio: 'none', class: 'cg-chart', role: 'img' });
+      chart.setAttribute('aria-label', `${last30} commits in 30 days`);
+      for (let i = 0; i < 30; i++) {
+        const age = 29 - i;
+        const n = countOn(age);
+        const h = n ? Math.max(6, Math.round((n / max30) * 68)) : 2;
+        // A full-height transparent hit area, so a 2 px day is as easy to point at as a tall one.
+        const g = svgEl('g', { class: 'cg-col' });
+        g.append(svgEl('rect', { x: i * 10, y: 0, width: 10, height: 72, class: 'cg-hit' }));
+        const bar = svgEl('rect', {
+          x: i * 10 + 1,
+          y: 72 - h,
+          width: 8,
+          height: h,
+          rx: 2,
+          class: `cg-bar${n ? '' : ' is-zero'}${age === 0 ? ' is-today' : ''}`,
+        });
+        bar.style.setProperty('--i', String(i));
+        g.append(bar);
+        hover(g, age);
+        chart.append(g);
+      }
+      const axis = el('div', 'cg-chart-axis');
+      axis.append(el('span', '', '30 days ago'), el('span', '', 'Today'));
+      activity.append(chart, axis);
+
+      // Heat map: 13 weeks, one column a week, Sunday on top, this week on the right.
+      const heatTitle = el('div', 'cg-subtitle', 'Last 13 weeks');
+      const todayDow = new Date(tomorrow.getTime() - DAY_MS).getDay();
+      const maxDay = Math.max(1, ...[...byDay.values()].map((l) => l.length));
+      const heat = svgEl('svg', { viewBox: `0 0 ${13 * 14} ${7 * 14}`, class: 'cg-heat', role: 'img' });
+      heat.setAttribute('aria-label', 'Commits per day, last 13 weeks');
+      for (let w = 0; w < 13; w++) {
+        for (let dow = 0; dow < 7; dow++) {
+          const age = (12 - w) * 7 + (todayDow - dow);
+          if (age < 0 || age > 90) continue;
+          const n = countOn(age);
+          const level = n === 0 ? 0 : Math.min(4, Math.ceil((n / maxDay) * 4));
+          const cell = svgEl('rect', {
+            x: w * 14 + 1,
+            y: dow * 14 + 1,
+            width: 12,
+            height: 12,
+            rx: 3,
+            class: `cg-heat-cell l${level}${age === 0 ? ' is-today' : ''}`,
+          });
+          cell.style.setProperty('--i', String(w * 7 + dow));
+          hover(cell, age);
+          heat.append(cell);
+        }
+      }
+      const scale = el('div', 'cg-heat-scale');
+      scale.append(el('span', '', 'Less'));
+      for (let l = 0; l <= 4; l++) scale.append(el('i', `cg-heat-key l${l}`));
+      scale.append(el('span', '', 'More'));
+      activity.append(heatTitle, heat, scale);
+    }
+    activity.append(tip);
+
+    // ── Who committed (90 days): one stacked bar and a legend; pointing at a name lights its share.
+    const authors = (data.authors || []).filter((a) => a.count > 0);
+    if (authors.length) {
+      const who = el('div', 'cg-authors');
+      who.append(el('div', 'cg-subtitle', 'Who committed'));
+      const sum = authors.reduce((a, b) => a + b.count, 0);
+      const bar = el('div', 'cg-stack');
+      const legend = el('ul', 'cg-legend');
+      for (const a of authors) {
+        const seg = tinted(el('span', 'cg-stack-seg'), a.name);
+        seg.style.flexGrow = String(a.count);
+        const li = el('li', 'cg-legend-item');
+        li.append(
+          userText(tinted(el('span', 'cg-avatar', initials(a.name)), a.name)),
+          userText(el('span', 'cg-legend-name', a.name)),
+          el('span', 'cg-legend-count', `${Math.round((a.count / sum) * 100)}%`)
+        );
+        li.title = `${a.count}`;
+        const light = (on) => {
+          bar.classList.toggle('is-focus', on);
+          seg.classList.toggle('is-hot', on);
+          li.classList.toggle('is-hot', on);
+        };
+        for (const node of [seg, li]) {
+          node.addEventListener('pointerenter', () => light(true));
+          node.addEventListener('pointerleave', () => light(false));
+        }
+        bar.append(seg);
+        legend.append(li);
+      }
+      who.append(bar, legend);
+      activity.append(who);
+    }
+
+    // ── Branches: a coloured mark, sync badges, and a freshness bar (fuller = more recent).
+    const branchesCard = section(`Branches (${data.branches?.length || 0})`, 'cg-branches');
+    const branchList = el('ul', 'cg-list');
+    const now = Date.now() / 1000;
+    for (const b of data.branches || []) {
+      const li = el('li', `cg-branch${b.current ? ' is-current' : ''}`);
+      const mark = tinted(el('span', 'cg-branch-mark'), b.name);
+      mark.append(icon('branch', 'cg-icon cg-icon--sm'));
+      const main = el('div', 'cg-branch-main');
+      const top = el('div', 'cg-branch-top');
+      top.append(userText(el('span', 'cg-branch-name', b.name)));
+      if (b.current) top.append(el('span', 'cg-pill cg-pill--accent', 'current'));
+      const metaRow = el('div', 'cg-branch-meta');
+      if (!b.upstream) metaRow.append(el('span', 'cg-tag cg-tag--muted', 'no upstream'));
+      else if (b.gone) metaRow.append(el('span', 'cg-tag cg-tag--warn', 'upstream gone'));
+      else if (!b.ahead && !b.behind) {
+        const ok = el('span', 'cg-tag cg-tag--ok');
+        ok.append(icon('check', 'cg-icon cg-icon--xs'), el('span', '', 'synced'));
+        metaRow.append(ok);
+      } else {
+        if (b.ahead) {
+          const t = el('span', 'cg-tag cg-tag--ahead', `↑ ${b.ahead}`);
+          t.title = 'To push';
+          metaRow.append(t);
+        }
+        if (b.behind) {
+          const t = el('span', 'cg-tag cg-tag--behind', `↓ ${b.behind}`);
+          t.title = 'To pull';
+          metaRow.append(t);
+        }
+      }
+      // The upstream is named only when it is not the obvious <remote>/<same name>.
+      if (b.upstream && !b.upstream.endsWith(`/${b.name}`)) {
+        metaRow.append(userText(el('span', 'cg-branch-up', `→ ${b.upstream}`)));
+      }
+      if (b.time) metaRow.append(el('span', 'cg-branch-age', when(b.time)));
+      main.append(top, metaRow);
+      const fresh = el('span', 'cg-fresh');
+      const ageDays = b.time ? (now - b.time) / 86400 : 99;
+      const fill = el('span', 'cg-fresh-fill');
+      fill.style.setProperty('--fresh', String(Math.max(0.06, 1 - Math.log10(1 + ageDays) / Math.log10(61))));
+      fresh.append(fill);
+      main.append(fresh);
+      li.append(mark, main);
+      if (b.subject) li.title = b.subject;
+      branchList.append(li);
+    }
+    if (data.branchesTruncated) branchList.append(el('li', 'cg-more', 'more branches not listed'));
+    if (!data.branches?.length) branchesCard.append(el('div', 'case-git-empty', 'No branches.'));
+    else branchesCard.append(branchList);
+
+    // ── Worktrees: the branch first, the folder relative to the main checkout.
+    const wtCard = section(`Worktrees (${data.worktreeList?.length || 0})`, 'cg-worktrees');
+    const mainPath = (data.worktreeList || []).find((w) => w.main)?.path || '';
+    const wtList = el('ul', 'cg-list');
+    for (const w of data.worktreeList || []) {
+      const li = el('li', `cg-wt${w.current ? ' is-current' : ''}${w.main ? ' is-main' : ''}`);
+      const mark = tinted(el('span', 'cg-wt-mark'), w.branch || w.path);
+      mark.append(icon(w.main ? 'folder' : 'tree', 'cg-icon cg-icon--sm'));
+      const main = el('div', 'cg-wt-main');
+      const top = el('div', 'cg-branch-top');
+      top.append(w.detached ? el('span', 'cg-branch-name', 'detached') : userText(el('span', 'cg-branch-name', w.branch || '')));
+      if (w.main) top.append(el('span', 'cg-pill', 'main'));
+      if (w.current) top.append(el('span', 'cg-pill cg-pill--accent', 'here'));
+      const rel = !w.main && mainPath && w.path.startsWith(`${mainPath}/`) ? w.path.slice(mainPath.length + 1) : shortPath(w.path);
+      main.append(top, userText(el('div', 'cg-wt-path', rel)));
+      li.append(mark, main);
+      li.title = w.path;
+      wtList.append(li);
+    }
+    wtCard.append(wtList);
+
+    // ── Recent commits as a timeline.
+    const commitsCard = section('Recent commits', 'cg-commits');
+    if (!data.commits?.length) commitsCard.append(el('div', 'case-git-empty', 'No commits yet.'));
+    else {
+      const line = el('ol', 'cg-timeline');
+      for (const c of data.commits) {
+        const li = el('li', 'cg-commit');
+        const av = userText(tinted(el('span', 'cg-avatar', initials(c.author)), c.author));
+        av.title = c.author;
+        const text = el('div', 'cg-commit-text');
+        text.append(userText(el('div', 'cg-commit-subject', c.subject)));
+        const meta = el('div', 'cg-commit-meta');
+        meta.append(userText(el('code', 'cg-hash', c.hash)), userText(el('span', '', c.author)));
+        if (c.time) meta.append(el('span', '', when(c.time)));
+        text.append(meta);
+        li.append(av, text);
+        line.append(li);
+      }
+      commitsCard.append(line);
+    }
+
+    // ── Remotes.
+    const remotesCard = section('Remotes', 'cg-remotes');
+    if (!data.remotes?.length) remotesCard.append(el('div', 'case-git-empty', 'No remote.'));
+    else {
+      const list = el('ul', 'cg-list');
+      for (const r of data.remotes) {
+        const li = el('li', 'cg-remote');
+        const mark = tinted(el('span', 'cg-wt-mark'), r.name);
+        mark.append(icon('cloud', 'cg-icon cg-icon--sm'));
+        const main = el('div', 'cg-wt-main');
+        main.append(userText(el('div', 'cg-branch-name', r.name)), userText(el('div', 'cg-wt-path', r.url)));
+        li.append(mark, main);
+        list.append(li);
+      }
+      remotesCard.append(list);
+    }
+
+    const left = el('div', 'case-git-col');
+    left.append(activity, branchesCard);
     const right = el('div', 'case-git-col');
-    right.append(section('Remotes', remotes, 'No remote.'), section('Recent commits', commits, 'No commits yet.'));
+    right.append(wtCard, commitsCard, remotesCard);
     const grid = el('div', 'case-git-grid');
     grid.append(left, right);
-    body.replaceChildren(facts, grid);
+    body.replaceChildren(hero, attention, stats, grid);
   },
 
   closeCaseGitWindow() {
