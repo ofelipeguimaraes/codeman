@@ -6850,9 +6850,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * The phone panel's CPU and MEM cards: a ring and a bar filled to the share
-   * in use (accent, red above 80% like the desktop pill), the share as the
-   * value and, for memory, the amount in use out of the total.
+   * Color the mobile cards by load using the desktop bar's 50% and 80% thresholds.
    */
   _updateMobileSystemStats(stats) {
     const card = (ring, value, bar, percent, text, detailId, detail) => {
@@ -6862,13 +6860,10 @@ Object.assign(CodemanApp.prototype, {
       const valueEl = this.$(value);
       if (valueEl) {
         valueEl.textContent = text;
-        valueEl.classList.toggle('high', fill > 80);
+        valueEl.parentElement.dataset.load = n > 80 ? 'high' : n > 50 ? 'medium' : 'low';
       }
       const barEl = this.$(bar);
-      if (barEl) {
-        barEl.style.width = `${fill}%`;
-        barEl.classList.toggle('high', fill > 80);
-      }
+      if (barEl) barEl.style.width = `${fill}%`;
       const detailEl = this.$(detailId);
       if (detailEl) detailEl.textContent = detail;
     };

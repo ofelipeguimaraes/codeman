@@ -308,6 +308,17 @@ describe('the parts the new styles draw', () => {
     // A ring comes first in its stat, before the label, like the plan rings.
     expect(document.getElementById('statCpuRing')!.nextElementSibling!.className).toBe('stat-label');
   });
+
+  it('updates both mobile cards across the desktop bar load thresholds', () => {
+    const app = makeApp();
+    const load = (id: string) => document.getElementById(id)!.parentElement!.dataset.load;
+    app.updateSystemStatsDisplay({ cpu: 50, memory: { usedMB: 4000, totalMB: 5000, percent: 80 } });
+    expect(load('mobileStatCpu')).toBe('low');
+    expect(load('mobileStatMem')).toBe('medium');
+    app.updateSystemStatsDisplay({ cpu: 81, memory: { usedMB: 1000, totalMB: 5000, percent: 20 } });
+    expect(load('mobileStatCpu')).toBe('high');
+    expect(load('mobileStatMem')).toBe('low');
+  });
 });
 
 describe('header stats wiring (static)', () => {

@@ -153,6 +153,11 @@ describe('Header button visibility (E2E)', () => {
         localStorage.setItem('codeman-app-settings-mobile', JSON.stringify({ skin: 'claude-like-dark' }));
       });
       const page = await context.newPage();
+      await page.route('**/api/system/stats*', (route) =>
+        route.fulfill({
+          json: { success: true, data: { cpu: 55, memory: { percent: 84, usedMB: 4200, totalMB: 5000 } } },
+        })
+      );
       await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
       await page.locator('body.app-loaded').waitFor();
       await page.getByRole('button', { name: 'Plan Usage', exact: true }).tap();
@@ -160,6 +165,32 @@ describe('Header button visibility (E2E)', () => {
       const emptyState = panel.getByText('No plan usage data available yet.');
       await expect.poll(() => emptyState.isVisible()).toBe(true);
       await expect.poll(() => panel.getByRole('status').textContent()).toBe('Connected');
+      await panel.getByText('55%', { exact: true }).waitFor();
+      await panel.getByText('84%', { exact: true }).waitFor();
+      const readColors = () =>
+        panel.evaluate((element) => {
+          const color = (selector: string) => getComputedStyle(element.querySelector(selector)!).color;
+          const probe = document.createElement('span');
+          element.append(probe);
+          const token = (name: string) => {
+            probe.style.color = `var(--${name})`;
+            return getComputedStyle(probe).color;
+          };
+          const actual = {
+            cpu: ['#mobileStatCpu', '#mobileStatCpuRing', '#mobileStatCpuBar'].map(color),
+            memory: ['#mobileStatMem', '#mobileStatMemRing', '#mobileStatMemBar'].map(color),
+            network: color('#mobileNetworkStatus'),
+          };
+          const expected = { cpu: token('yellow'), memory: token('red'), network: token('green') };
+          probe.remove();
+          return { actual, expected };
+        });
+      const { actual, expected } = await readColors();
+      expect(actual).toEqual({
+        cpu: Array(3).fill(expected.cpu),
+        memory: Array(3).fill(expected.memory),
+        network: expected.network,
+      });
 
       await page.evaluate(() => {
         const { app } = window as Window & {
@@ -174,6 +205,7 @@ describe('Header button visibility (E2E)', () => {
 
       await context.setOffline(true);
       await expect.poll(() => panel.getByRole('status').textContent()).toBe('No network connection');
+      expect((await readColors()).actual.network).toBe(expected.memory);
       await context.setOffline(false);
       await expect.poll(() => panel.getByRole('status').textContent()).toBe('Connected');
     } finally {

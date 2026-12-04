@@ -802,7 +802,7 @@ html.mobile-init .file-browser-panel {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      color: var(--text);
+      color: var(--network-status-color, var(--text));
       font-weight: 600;
     }
 
@@ -811,7 +811,7 @@ html.mobile-init .file-browser-panel {
       flex: 0 0 7px;
       height: 7px;
       border-radius: 50%;
-      background: var(--network-status-color, var(--text-muted));
+      background: currentColor;
     }
 
     .mss-network-status[data-state="connected"] {
@@ -826,15 +826,20 @@ html.mobile-init .file-browser-panel {
       --network-status-color: var(--red);
     }
 
-    .mobile-plan-usage .mss-ring,
-    .mobile-plan-usage .mss-meter {
-      color: var(--accent);
+    .mss-item[data-load="low"] {
+      --mss-color: var(--green);
     }
 
-    .mobile-plan-usage .mss-ring.high,
-    .mobile-plan-usage .mss-meter:has(> i.high),
-    .mobile-plan-usage .mss-val.high {
-      color: var(--red);
+    .mss-item[data-load="medium"] {
+      --mss-color: var(--yellow);
+    }
+
+    .mss-item[data-load="high"] {
+      --mss-color: var(--red);
+    }
+
+    .mobile-plan-usage :is(.mss-ring, .mss-meter, .mss-val) {
+      color: var(--mss-color, var(--text-muted));
     }
 
     /* The memory amount sits under the bar, small, so both cards keep one height. */
