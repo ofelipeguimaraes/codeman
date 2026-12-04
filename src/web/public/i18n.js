@@ -2078,7 +2078,11 @@
       (_m, cli, dot) => `${cli} 正在终端中等待你的回答${dot ? '。' : ''}`,
       (_m, cli, dot) => `${cli} aguarda sua resposta no terminal${dot}`,
     ],
-    [/^Show all \((\d+) lines?\)$/, (_m, n) => `显示全部（${n} 行）`, (_m, n) => `Mostrar tudo (${ptCount(n, 'linha', 'linhas')})`],
+    [
+      /^Show all \((\d+) lines?\)$/,
+      (_m, n) => `显示全部（${n} 行）`,
+      (_m, n) => `Mostrar tudo (${ptCount(n, 'linha', 'linhas')})`,
+    ],
     [
       /^The agent exited \(signal (\d+)\)$/,
       (_m, signal) => `智能体已退出（信号 ${signal}）`,
