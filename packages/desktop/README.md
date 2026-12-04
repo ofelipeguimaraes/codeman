@@ -53,10 +53,17 @@ toolchain) and the Xcode Command Line Tools (`xcode-select --install`).
 
 ```bash
 cd packages/desktop
+cargo test                                  # unit tests
 ./scripts/bundle-macos.sh                   # dist/Codeman.app for this Mac's architecture
 ./scripts/bundle-macos.sh --universal --dmg # Apple Silicon + Intel, plus dist/Codeman-<version>.dmg
 open dist/Codeman.app
 ```
+
+The connect page has its own test, which needs no Mac: from the repository
+root, `npm run test:browser -- test/desktop-connect-page.browser.test.ts` drives
+`assets/connect.html` in Chromium through every state of both tabs, under the
+Content-Security-Policy the app serves it with. It is part of the nightly
+browser suite, not of `npm test`.
 
 To try a change to `install.sh` before it is merged, build with
 `CODEMAN_DESKTOP_INSTALLER_URL` (where to get the installer) and

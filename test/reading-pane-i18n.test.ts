@@ -1,0 +1,155 @@
+/**
+ * The conversation view (Claude-like / ChatGPT-like skins) in Brazilian Portuguese:
+ * the reply box's placeholder, the copy written inside the surfaces the page
+ * translator skips (activity row, answer buttons, subagent cards) and the CLI's own
+ * model picker, translated for display while the answer path keeps the CLI's English.
+ * Port: N/A (JSDOM only).
+ */
+
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
+import { describe, expect, it } from 'vitest';
+
+const read = (name: string) => readFileSync(new URL(`../src/web/public/${name}`, import.meta.url), 'utf8');
+const ptSource = read('i18n-pt-br.js');
+const i18nSource = read('i18n.js');
+const paneSources = ['reading-pane.js', 'reading-pane-choices.js', 'reading-pane-agents.js'].map((name) => ({
+  name,
+  source: read(name),
+}));
+
+type App = Record<string, (...args: unknown[]) => unknown> & Record<string, unknown>;
+
+function makeDom(body = '') {
+  const dom = new JSDOM(`<!doctype html><html><head></head><body>${body}</body></html>`, {
+    runScripts: 'outside-only',
+    url: 'http://localhost/',
+  });
+  const context = dom.getInternalVMContext();
+  vm.runInContext(ptSource, context, { filename: 'i18n-pt-br.js' });
+  vm.runInContext(i18nSource, context, { filename: 'i18n.js' });
+  vm.runInContext('window.CodemanApp = class CodemanApp {};', context);
+  for (const { name, source } of paneSources) vm.runInContext(source, context, { filename: name });
+  const { window } = dom;
+  const app = new (window as unknown as { CodemanApp: new () => App }).CodemanApp();
+  const api = (
+    window as unknown as { CodemanI18n: { start(): void; configure(o: object): void; cliText(t: string): string } }
+  ).CodemanI18n;
+  api.start();
+  return { dom, window, app, api };
+}
+
+const flush = (window: Window) => new Promise((resolve) => window.setTimeout(resolve, 0));
+
+describe('conversation view in Brazilian Portuguese', () => {
+  it("translates the reply box's placeholder but never what is typed in it", async () => {
+    const { dom, window, api } = makeDom(
+      '<div class="reading-pane-composer-box"><textarea id="readingPaneInput" placeholder="Ask anything" aria-label="Message the agent"></textarea></div>'
+    );
+    const input = window.document.getElementById('readingPaneInput') as HTMLTextAreaElement;
+    input.value = 'Reply…';
+    api.configure({ language: 'pt-BR' });
+    expect(input.placeholder).toBe('Pergunte o que quiser');
+    expect(input.getAttribute('aria-label')).toBe('Mensagem para o agente');
+    // The Claude skin sets its own placeholder later (reading-pane.js applyReadingPane).
+    input.placeholder = 'Reply…';
+    await flush(window);
+    expect(input.placeholder).toBe('Responder…');
+    expect(input.value).toBe('Reply…');
+    api.configure({ language: 'en' });
+    expect(input.placeholder).toBe('Reply…');
+    dom.window.close();
+  });
+
+  it("words the CLIs' model pickers for display, and only in Portuguese", () => {
+    const { dom, api } = makeDom();
+    const claude = [
+      'Select model Your pick is the default for new sessions. For other models, use --model.',
+      'Default (recommended) ✔',
+      'Use the default model (currently Opus 5.5)',
+      'Best for everyday, complex tasks',
+      'Fastest for quick answers',
+    ];
+    const codex = ['Medium (default)', 'Extra high', 'Balances speed and reasoning depth for everyday tasks'];
+    api.configure({ language: 'en' });
+    for (const text of [...claude, ...codex]) expect(api.cliText(text)).toBe(text);
+    api.configure({ language: 'pt-BR' });
+    expect(claude.map((text) => api.cliText(text))).toEqual([
+      'Selecionar modelo Sua escolha vira o padrão das novas sessões. Para outros modelos, use --model.',
+      'Padrão (recomendado) ✔',
+      'Usar o modelo padrão (atualmente Opus 5.5)',
+      'Ideal para tarefas do dia a dia e complexas',
+      'O mais rápido, para respostas rápidas',
+    ]);
+    expect(codex.map((text) => api.cliText(text))).toEqual([
+      'Médio (padrão)',
+      'Extra-alto',
+      'Equilibra velocidade e profundidade de raciocínio no dia a dia',
+    ]);
+    // A word is translated only as a whole label: a model name is left alone.
+    expect(api.cliText('Opus Max')).toBe('Opus Max');
+    expect(api.cliText('Sonnet 5.5')).toBe('Sonnet 5.5');
+    dom.window.close();
+  });
+
+  it('shows the model picker translated while the answer keeps the CLI question', () => {
+    const { dom, window, app, api } = makeDom();
+    api.configure({ language: 'pt-BR' });
+    app.activeSessionId = 's1';
+    const live = window.document.createElement('div');
+    const row = window.document.createElement('button');
+    row.className = 'rp-activity';
+    live.appendChild(row);
+    const question = 'Select model Your pick is the default for new sessions. For other models, use --model.';
+    const dialog = {
+      question,
+      cursor: 1,
+      options: [
+        { n: 1, label: 'Default (recommended) ✔  Opus 5.5 · Best for everyday, complex tasks', freeText: false },
+        { n: 2, label: 'Haiku  Haiku 5.5 · Fastest for quick answers', freeText: false },
+        { n: 3, label: 'Type something.', freeText: true },
+      ],
+    };
+    expect(app._renderReadingPaneChoices(live, false, dialog)).toBe(true);
+    const box = live.querySelector('.rp-choices') as HTMLElement;
+    expect(box.getAttribute('aria-label')).toBe('Responder ao agente');
+    expect(box.querySelector('.rp-choices-question')?.textContent).toBe(
+      'Selecionar modelo Sua escolha vira o padrão das novas sessões. Para outros modelos, use --model.'
+    );
+    expect(box.dataset.question).toBe(question);
+    const labels = [...box.querySelectorAll('.rp-choice')].map((b) => [
+      b.querySelector('.rp-choice-label')?.textContent,
+      b.querySelector('.rp-choice-detail')?.textContent ?? null,
+    ]);
+    expect(labels).toEqual([
+      ['Padrão (recomendado) ✔', 'Opus 5.5 · Ideal para tarefas do dia a dia e complexas'],
+      ['Haiku', 'Haiku 5.5 · O mais rápido, para respostas rápidas'],
+      ['Escrever minha própria resposta…', null],
+    ]);
+    dom.window.close();
+  });
+
+  it('words the activity row, queued prompts and subagent steps in the page language', () => {
+    const { dom, app, api } = makeDom();
+    api.configure({ language: 'pt-BR' });
+    expect(app._rpT('Thinking…')).toBe('Pensando…');
+    expect(app._rpT('Waiting for your answer')).toBe('Aguardando sua resposta');
+    expect(app._rpBackgroundT(app._readingPaneBackgroundWork(['2 shells · 1 monitor'], 1))).toBe(
+      '2 shells, 1 monitor, 1 agente'
+    );
+    expect(app._rpStepT('Reading app.ts…')).toBe('Lendo app.ts…');
+    expect(app._rpStepT('Ran a command')).toBe('Executou um comando');
+    expect(app._rpStepT('Getting started')).toBe('Começando');
+    const queued = app._buildReadingPaneUserMessage('do it', { queued: true }) as HTMLElement;
+    expect(queued.querySelector('.rp-queued-tag')?.textContent).toBe('Na fila · será enviada quando o agente terminar');
+    // The words stay English inside: they are compared and kept per device.
+    expect((app._readingPaneStepWords('Read', { file_path: '/w/app.ts' }) as { now: string }).now).toBe(
+      'Reading app.ts'
+    );
+    api.configure({ language: 'en' });
+    expect(app._rpStepT('Reading app.ts…')).toBe('Reading app.ts…');
+    expect(app._rpBackgroundT('2 shells, 1 agent')).toBe('2 shells, 1 agent');
+    dom.window.close();
+  });
+});

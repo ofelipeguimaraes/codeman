@@ -42,6 +42,9 @@ npm run typecheck
 npm run lint
 npm run format:check
 npm run check:frontend-syntax
+npm run check:browser-excludes
+npm test                          # the gate, exactly what CI runs
+npm test -- test/<file>.test.ts   # one file
 ```
 
 `npm install` installs a `pre-push` git hook that runs the static checks above (about 10-40s,
@@ -50,7 +53,20 @@ something other than the checked-out HEAD, or when the tree has uncommitted chan
 checks would read. Skip it once with `CODEMAN_SKIP_PREPUSH=1 git push`; a
 `pre-push` hook of your own is never overwritten.
 
-Verify behavior changes in the running application. Keep any manual checks in an isolated instance.
+`npm test` runs the same suite CI runs, so a green run locally means a green run there. A bare
+`npx vitest run` resolves the same isolated config (a root `vitest.config.ts`), so it never
+touches your real `~/.codeman`; it did before that file existed. `npm test` also
+leaves out three suites that cannot pass on an arbitrary machine, each with its own command:
+`npm run test:browser` (Playwright, Chromium and a live server), `npm run test:mobile` (the
+same plus environment-specific screenshot baselines) and `npm run test:perf` (wall-clock
+benchmarks for an otherwise idle machine). Expect those to fail where the machine cannot
+provide what they need; that means "not runnable here", not a regression.
+
+Tests are tmux-safe by design: under vitest the tmux layer becomes an in-memory mock, so
+tests cannot touch real sessions. If you add a test that binds a port, bind port 0
+(`new WebServer(0, …)` + `server.boundPort`, or `listen({ port: 0 })` + `address().port`),
+or use `app.inject()` when no socket is needed. Mobile tests call `createTestServer()` and
+read `server.boundPort`. Never 3000.
 
 ## Finding your way around
 
@@ -65,7 +81,8 @@ Verify behavior changes in the running application. Keep any manual checks in an
 
 ## Good first contributions
 
-- **A theme skin.** A skin is four things kept in sync,.
+- **A theme skin.** A skin is four things kept in sync, and a static test checks the sync, so
+  if the test passes your skin works.
 - **A language.** The i18n module is dependency-free, English is canonical, and Brazilian
   Portuguese is an example of adding a separate catalog. See the contributor guide for the locale registration points.
 - **Docs.** If you got stuck and then figured it out, the sentence that would have unstuck
@@ -82,6 +99,7 @@ mobile, which always find things emulation cannot.
 - Target `master`.
 - **Keep your branch mergeable.** A PR with conflicts silently gets no CI runs at all, which
   is a GitHub quirk rather than a Codeman one. Rebase when conflicts appear.
+- Include or update tests when you change behaviour.
 - Do not bump versions or edit the changelog; releases are handled after merge.
 - AI-assisted contributions are welcome, with one condition: understand what you are
   submitting, and actually run it. "The model said it works" is not a test.

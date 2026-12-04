@@ -386,3 +386,265 @@ pub fn same_host(a: &Url, b: &Url) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agents::SessionRow;
+
+    fn u(s: &str) -> Url {
+        Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn colours_are_hex_only() {
+        assert!(is_color("#a78bfa"));
+        assert!(is_color("#A78BFA"));
+        assert!(!is_color("a78bfa"));
+        assert!(!is_color("#a78bf"));
+        assert!(!is_color("#a78bfg"));
+        assert!(!is_color("red;background:url(x)"));
+        assert!(!is_color("#a78bfa;"));
+    }
+
+    #[test]
+    fn new_tabs_take_the_first_free_colour() {
+        assert_eq!(next_color([]), PALETTE[0]);
+        assert_eq!(next_color([PALETTE[0]]), PALETTE[1]);
+        assert_eq!(next_color([PALETTE[1], "#A78BFA"]), PALETTE[2]);
+        let all: Vec<&str> = PALETTE.to_vec();
+        assert_eq!(next_color(all.clone()), PALETTE[0]);
+        let mut seven = all;
+        seven.push(PALETTE[0]);
+        assert_eq!(next_color(seven), PALETTE[1]);
+    }
+
+    #[test]
+    fn default_names() {
+        assert_eq!(default_name(&u("http://127.0.0.1:3000/")), "This Mac");
+        assert_eq!(default_name(&u("http://localhost:3000/")), "This Mac");
+        assert_eq!(default_name(&u("http://127.0.0.1:5000/")), "This Mac:5000");
+        assert_eq!(default_name(&u("https://studio.example.ts.net/")), "studio");
+        assert_eq!(default_name(&u("http://build-01.lan:3000/")), "build-01");
+        assert_eq!(default_name(&u("http://192.168.1.40:3000/")), "192.168.1.40");
+        assert_eq!(
+            default_name(&u("http://192.168.1.40:8080/codeman/")),
+            "192.168.1.40:8080"
+        );
+        assert_eq!(default_name(&u("http://[fd00::1]:3000/")), "[fd00::1]");
+    }
+
+    #[test]
+    fn names_are_cleaned() {
+        assert_eq!(clean_name("  studio  ").as_deref(), Some("studio"));
+        assert_eq!(clean_name("a\u{0}b\nc").as_deref(), Some("abc"));
+        assert_eq!(clean_name("   "), None);
+        assert_eq!(clean_name(""), None);
+        let long = "x".repeat(100);
+        assert_eq!(clean_name(&long).map(|n| n.chars().count()), Some(MAX_NAME));
+        // Characters, not bytes: a multi-byte name is not cut inside a character.
+        let wide = "ü".repeat(60);
+        assert_eq!(clean_name(&wide).map(|n| n.chars().count()), Some(MAX_NAME));
+    }
+
+    #[test]
+    fn renames() {
+        // Escape on a new tab sends back what it shows: nothing changes.
+        assert_eq!(renamed("New server", "New server", None), None);
+        assert_eq!(renamed("  studio ", "studio", Some("studio")), None);
+        assert_eq!(
+            renamed("prod box", "studio", Some("studio")),
+            Some(Some("prod box".into()))
+        );
+        // The default typed out, or nothing at all, is the default again.
+        assert_eq!(renamed("studio", "prod box", Some("studio")), Some(None));
+        assert_eq!(renamed("   ", "prod box", Some("studio")), Some(None));
+        // A shown name longer than a name may be, sent back unchanged.
+        let long = "x".repeat(60);
+        assert_eq!(renamed(&long, &long, None), None);
+    }
+
+    #[test]
+    fn store_ids_are_stable_and_distinct() {
+        let a = store_id("http://127.0.0.1:3000/");
+        assert_eq!(a, store_id("http://127.0.0.1:3000/"));
+        assert_ne!(a, store_id("http://127.0.0.1:5000/"));
+        assert_ne!(a, store_id("http://127.0.0.1:3000/x/"));
+        // Version 8, RFC 4122 variant.
+        assert_eq!(a[6] >> 4, 8);
+        assert_eq!(a[8] >> 6, 0b10);
+        // Pinned, so a change of the hash (which would cost every server its
+        // local storage) fails here first.
+        assert_eq!(
+            store_id(""),
+            [0xcb, 0xf2, 0x9c, 0xe4, 0x84, 0x22, 0x83, 0x25, 0x84, 0x22, 0x23, 0x25, 0xcb, 0xf2, 0xc2, 0x09]
+        );
+    }
+
+    #[test]
+    fn order_helpers() {
+        assert_eq!(moved(3, 0, 2), Some(2));
+        assert_eq!(moved(3, 1, 1), None);
+        assert_eq!(moved(3, 3, 0), None);
+        assert_eq!(moved(3, 0, 3), None);
+        assert_eq!(neighbour(3, 2, true), Some(0));
+        assert_eq!(neighbour(3, 0, false), Some(2));
+        assert_eq!(neighbour(0, 0, true), None);
+        assert_eq!(after_close(3, 0), Some(0));
+        assert_eq!(after_close(3, 2), Some(1));
+        assert_eq!(after_close(1, 0), None);
+    }
+
+    #[test]
+    fn command_numbers() {
+        assert_eq!(key_of(0, 3), Some(1));
+        assert_eq!(key_of(2, 3), Some(3));
+        assert_eq!(key_of(7, 12), Some(8));
+        assert_eq!(key_of(8, 12), None);
+        assert_eq!(key_of(11, 12), Some(9));
+        assert_eq!(key_of(8, 9), Some(9));
+        assert_eq!(index_of_key(1, 3), Some(0));
+        assert_eq!(index_of_key(3, 3), Some(2));
+        assert_eq!(index_of_key(4, 3), None);
+        assert_eq!(index_of_key(9, 3), Some(2));
+        assert_eq!(index_of_key(9, 0), None);
+        assert_eq!(index_of_key(0, 3), None);
+    }
+
+    #[test]
+    fn session_ids() {
+        assert!(is_session_id("0f8d0215-661e-4a1c-bfad-d7f6fd2ed4b5"));
+        assert!(!is_session_id(""));
+        assert!(!is_session_id("a'b"));
+        assert!(!is_session_id("a\"); alert(1); (\""));
+        assert!(!is_session_id(&"a".repeat(129)));
+    }
+
+    fn row(id: &str, state: SessionState) -> SessionRow {
+        SessionRow {
+            id: id.into(),
+            name: id.into(),
+            state,
+            text: String::new(),
+        }
+    }
+
+    fn seen(rows: Vec<SessionRow>) -> Seen {
+        Seen {
+            detail: Some(Detail { sessions: rows }),
+            offline: false,
+            refused: false,
+        }
+    }
+
+    #[test]
+    fn strip_state_marks_the_active_tab_and_counts() {
+        let a = u("http://127.0.0.1:3000/");
+        let b = u("https://studio.example.ts.net/");
+        let busy = seen(vec![
+            row("1", SessionState::Working),
+            row("2", SessionState::Needs),
+            row("3", SessionState::Needs),
+            row("4", SessionState::Waiting),
+        ]);
+        let none = Seen {
+            offline: true,
+            ..Seen::default()
+        };
+        let tabs = [
+            View {
+                id: 1,
+                name: "This Mac".into(),
+                color: PALETTE[0],
+                kind: Kind::Server,
+                url: Some(&a),
+                version: None,
+                seen: &busy,
+            },
+            View {
+                id: 2,
+                name: "studio".into(),
+                color: PALETTE[1],
+                kind: Kind::Server,
+                url: Some(&b),
+                version: None,
+                seen: &none,
+            },
+        ];
+        let state = strip_state(&tabs, Some(1), false, true);
+        assert_eq!(state["type"], "state");
+        assert_eq!(state["fullscreen"], true);
+        assert_eq!(state["tabs"][0]["active"], false);
+        assert_eq!(state["tabs"][1]["active"], true);
+        assert_eq!(state["tabs"][0]["local"], true);
+        assert_eq!(state["tabs"][0]["status"]["needsYou"], 2);
+        assert_eq!(state["tabs"][0]["status"]["waiting"], 1);
+        assert_eq!(state["tabs"][0]["status"]["working"], 1);
+        assert_eq!(state["tabs"][1]["status"]["offline"], true);
+        assert_eq!(state["tabs"][1]["key"], 2);
+        // The overview takes the place of the active tab.
+        let state = strip_state(&tabs, Some(1), true, false);
+        assert_eq!(state["tabs"][1]["active"], false);
+        assert_eq!(state["overviewActive"], true);
+    }
+
+    #[test]
+    fn overview_puts_urgent_servers_and_sessions_first() {
+        let a = u("http://127.0.0.1:3000/");
+        let b = u("https://studio.example.ts.net/");
+        let calm = seen(vec![row("w", SessionState::Working), row("i", SessionState::Idle)]);
+        let urgent = seen(vec![
+            row("i1", SessionState::Idle),
+            row("i2", SessionState::Idle),
+            row("w1", SessionState::Working),
+            row("n1", SessionState::Needs),
+            row("y1", SessionState::Waiting),
+            row("i3", SessionState::Idle),
+        ]);
+        let tabs = [
+            View {
+                id: 10,
+                name: "This Mac".into(),
+                color: PALETTE[0],
+                kind: Kind::Server,
+                url: Some(&a),
+                version: Some("1.51.0"),
+                seen: &calm,
+            },
+            View {
+                id: 11,
+                name: "studio".into(),
+                color: PALETTE[1],
+                kind: Kind::Server,
+                url: Some(&b),
+                version: None,
+                seen: &urgent,
+            },
+        ];
+        let state = overview_state(&tabs);
+        let servers = state["servers"].as_array().unwrap();
+        assert_eq!(servers[0]["tab"], 11);
+        assert_eq!(servers[0]["key"], 2);
+        assert_eq!(servers[1]["tab"], 10);
+        let rows: Vec<&str> = servers[0]["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(rows, ["n1", "y1", "w1", "i1"]);
+        assert_eq!(servers[0]["counts"]["sessions"], 6);
+        assert_eq!(servers[0]["sessions"][0]["state"], "needs");
+        assert_eq!(servers[1]["version"], "1.51.0");
+    }
+
+    #[test]
+    fn titles_and_hosts() {
+        assert_eq!(window_title(Some(" Codeman "), "atlas"), "Codeman");
+        assert_eq!(window_title(Some(""), "atlas"), "atlas");
+        assert_eq!(window_title(None, "atlas"), "atlas");
+        assert!(same_host(&u("http://127.0.0.1:3000/"), &u("http://127.0.0.1:5000/")));
+        assert!(same_host(&u("http://Studio.lan:3000/"), &u("https://studio.lan/")));
+        assert!(!same_host(&u("http://127.0.0.1:3000/"), &u("http://localhost:3000/")));
+    }
+}

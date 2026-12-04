@@ -877,3 +877,747 @@ fn pick_port(free: impl Fn(u16) -> bool) -> u16 {
         .find(|p| free(*p))
         .unwrap_or(DEFAULT_PORT)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn u(s: &str) -> Url {
+        Url::parse(s).unwrap()
+    }
+
+    #[test]
+    fn install_sh_service_reads_from_its_environment() {
+        let job = json!({
+            "Label": "com.codeman.web",
+            "ProgramArguments": ["/opt/homebrew/bin/node", "/Users/k/.codeman/app/dist/index.js", "web"],
+            "EnvironmentVariables": {
+                "PATH": "/opt/homebrew/bin:/usr/bin",
+                "CODEMAN_HOST": "0.0.0.0",
+                "CODEMAN_PASSWORD": "s3cret",
+                "CODEMAN_PORT": "3001",
+                "CODEMAN_BASE_URL": "/codeman/"
+            }
+        });
+        let s = parse_service(&job);
+        assert_eq!(s.port, 3001);
+        assert_eq!(s.base_path, "/codeman");
+        assert!(!s.https);
+        assert_eq!(s.password.as_deref(), Some("s3cret"));
+        assert_eq!(s.username, None);
+        assert_eq!(local_url(Some(&s)).as_str(), "http://127.0.0.1:3001/codeman/");
+    }
+
+    /// The real file shapes through the real plutil: install.sh's template
+    /// (an XML-escaped password, booleans and an integer plutil must carry
+    /// into JSON) and `codeman service install`'s.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn plutil_reads_both_launch_agent_shapes() {
+        let dir = std::env::temp_dir().join(format!("codeman-plist-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let install_sh = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.codeman.web</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>/Users/k/.codeman/app/dist/index.js</string>
+    <string>web</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    <key>HOME</key>
+    <string>/Users/k</string>
+    <key>LANG</key>
+    <string>en_US.UTF-8</string>
+    <key>CODEMAN_HOST</key>
+    <string>0.0.0.0</string>
+    <key>CODEMAN_PASSWORD</key>
+    <string>p&amp;w&lt;"x'</string>
+    <key>CODEMAN_PORT</key>
+    <string>3002</string>
+  </dict>
+  <key>WorkingDirectory</key>
+  <string>/Users/k</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>StandardOutPath</key>
+  <string>/tmp/codeman.log</string>
+</dict>
+</plist>
+"#;
+        let a = dir.join("install-sh.plist");
+        std::fs::write(&a, install_sh).unwrap();
+        let s = read_service_file(&a).expect("plutil read the install.sh agent");
+        assert_eq!(s.port, 3002);
+        assert_eq!(s.password.as_deref(), Some("p&w<\"x'"));
+        assert_eq!(local_url(Some(&s)).as_str(), "http://127.0.0.1:3002/");
+
+        let service = install_sh
+            .replace(
+                "<string>web</string>",
+                "<string>web</string>\n    <string>--host</string>\n    <string>127.0.0.1</string>\n    <string>--port</string>\n    <string>4100</string>\n    <string>--base-url</string>\n    <string>/cm</string>",
+            )
+            .replace("<key>CODEMAN_PASSWORD</key>\n    <string>p&amp;w&lt;\"x'</string>\n", "");
+        let b = dir.join("service.plist");
+        std::fs::write(&b, service).unwrap();
+        let s = read_service_file(&b).expect("plutil read the service-install agent");
+        assert_eq!(
+            (s.port, s.base_path.as_str(), s.password.as_deref()),
+            (4100, "/cm", None)
+        );
+        assert!(read_service_file(&dir.join("missing.plist")).is_none());
+        std::fs::write(dir.join("broken.plist"), "<plist><dict><key>x").unwrap();
+        assert!(read_service_file(&dir.join("broken.plist")).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn service_install_reads_its_arguments_and_flags_win() {
+        let job = json!({
+            "ProgramArguments": [
+                "/usr/local/bin/node", "--max-old-space-size=4096", "/opt/codeman/dist/index.js",
+                "web", "--host", "--port", "--port", "4100", "--https", "--base-url", "x//y/"
+            ],
+            "EnvironmentVariables": { "CODEMAN_PORT": "3005", "HOME": "/Users/k" }
+        });
+        let s = parse_service(&job);
+        // --host takes "--port" as its value; the real --port follows it.
+        assert_eq!(s.port, 4100);
+        assert!(s.https);
+        assert_eq!(s.base_path, "/x/y");
+        assert_eq!(s.password, None);
+        assert_eq!(local_url(Some(&s)).as_str(), "https://127.0.0.1:4100/x/y/");
+
+        let eq = parse_service(&json!({ "ProgramArguments": ["node", "i.js", "web", "--port=4200", "--base-url=/a"] }));
+        assert_eq!((eq.port, eq.base_path.as_str()), (4200, "/a"));
+    }
+
+    #[test]
+    fn service_defaults_and_bad_values() {
+        let s = parse_service(&json!({}));
+        assert_eq!((s.port, s.base_path.as_str(), s.https), (DEFAULT_PORT, "", false));
+        assert_eq!(local_url(None).as_str(), "http://127.0.0.1:3000/");
+        let bad = parse_service(&json!({
+            "EnvironmentVariables": { "CODEMAN_PORT": "0", "CODEMAN_BASE_URL": "/a b", "CODEMAN_PASSWORD": "" }
+        }));
+        assert_eq!((bad.port, bad.base_path.as_str()), (DEFAULT_PORT, ""));
+        assert_eq!(bad.password, None);
+        assert_eq!(
+            parse_service(&json!({"ProgramArguments": ["web", "--port", "99999"]})).port,
+            DEFAULT_PORT
+        );
+        // Before `web` is node's business, not Codeman's.
+        assert_eq!(
+            parse_service(&json!({"ProgramArguments": ["--port", "1", "x.js", "web"]})).port,
+            DEFAULT_PORT
+        );
+    }
+
+    #[test]
+    fn base_path_matches_codeman() {
+        assert_eq!(normalize_base_path(""), "");
+        assert_eq!(normalize_base_path("/"), "");
+        assert_eq!(normalize_base_path("codeman"), "/codeman");
+        assert_eq!(normalize_base_path("//codeman//"), "/codeman");
+        assert_eq!(normalize_base_path("/a/b.c~_-/"), "/a/b.c~_-");
+        assert_eq!(normalize_base_path("/a?x"), "");
+        assert_eq!(normalize_base_path("/%2e"), "");
+    }
+
+    #[test]
+    fn env_file_like_codeman() {
+        let vars = parse_env_file(
+            "# comment\n\nexport CODEMAN_PASSWORD=\"pa ss\"\nCODEMAN_USERNAME='kay'\r\n\
+             BAD-NAME=1\nexportX=2\nEMPTY=\nQ=\"\nnot an assignment\n",
+        );
+        assert_eq!(vars.get("CODEMAN_PASSWORD").map(String::as_str), Some("pa ss"));
+        assert_eq!(vars.get("CODEMAN_USERNAME").map(String::as_str), Some("kay"));
+        assert_eq!(vars.get("exportX").map(String::as_str), Some("2"));
+        assert_eq!(vars.get("EMPTY").map(String::as_str), Some(""));
+        assert_eq!(vars.get("Q").map(String::as_str), Some(""));
+        assert!(!vars.contains_key("BAD-NAME"));
+    }
+
+    fn service(port: u16, user: Option<&str>, pass: Option<&str>) -> ServiceConfig {
+        ServiceConfig {
+            port,
+            base_path: String::new(),
+            https: false,
+            username: user.map(Into::into),
+            password: pass.map(Into::into),
+            daemon: false,
+        }
+    }
+
+    #[test]
+    fn local_login_only_for_the_local_codeman() {
+        let none = HashMap::new();
+        let file: HashMap<String, String> = [("CODEMAN_PASSWORD", "fromfile"), ("CODEMAN_USERNAME", "kay")]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        let svc = service(3001, None, Some("svc"));
+
+        // The service's password, with the service's username or admin: never
+        // the file's username, which the server does not read.
+        assert_eq!(
+            login_for(&u("http://127.0.0.1:3001/"), Some(&svc), &file),
+            Some(("admin".into(), "svc".into()))
+        );
+        assert_eq!(
+            login_for(
+                &u("http://127.0.0.1:3001/x/"),
+                Some(&service(3001, Some("ops"), Some("svc"))),
+                &file
+            ),
+            Some(("ops".into(), "svc".into()))
+        );
+        // No password in the service: the file's pair.
+        assert_eq!(
+            login_for(&u("http://127.0.0.1:3001/"), Some(&service(3001, None, None)), &file),
+            Some(("kay".into(), "fromfile".into()))
+        );
+        // Only 127.0.0.1 itself, on the service's port.
+        for other in [
+            "http://localhost:3001/",
+            "http://127.0.0.2:3001/",
+            "http://[::1]:3001/",
+            "http://127.0.0.1:3000/",
+            "http://192.168.1.5:3001/",
+            "https://box.ts.net/",
+        ] {
+            assert_eq!(login_for(&u(other), Some(&svc), &file), None, "{other}");
+        }
+        assert_eq!(login_for(&u("http://127.0.0.1:3000/"), None, &none), None);
+        // No service: Codeman's default port.
+        assert_eq!(
+            login_for(&u("http://127.0.0.1:3000/"), None, &file),
+            Some(("kay".into(), "fromfile".into()))
+        );
+    }
+
+    #[test]
+    fn a_start_goes_to_the_launchd_job_that_serves_the_address() {
+        let job = parse_service(&json!({
+            "ProgramArguments": ["node", "i.js", "web"],
+            "EnvironmentVariables": { "CODEMAN_PORT": "3001", "CODEMAN_BASE_URL": "/codeman" }
+        }));
+        // The app's own address for it, and what a user types for the same server.
+        assert!(served_by(&job, &u("http://127.0.0.1:3001/codeman/")));
+        assert!(served_by(&job, &u("http://localhost:3001/codeman/")));
+        assert!(served_by(&job, &u("http://LOCALHOST:3001/")));
+        // Another port, scheme or machine is not this job's server.
+        assert!(!served_by(&job, &u("http://127.0.0.1:3000/codeman/")));
+        assert!(!served_by(&job, &u("https://127.0.0.1:3001/codeman/")));
+        assert!(!served_by(&job, &u("http://192.168.1.5:3001/codeman/")));
+        assert!(!served_by(&job, &u("http://localhost.example.com:3001/")));
+
+        let https = parse_service(&json!({ "ProgramArguments": ["node", "i.js", "web", "--https"] }));
+        assert!(served_by(&https, &u("https://localhost:3000/")));
+        assert!(!served_by(&https, &u("http://localhost:3000/")));
+    }
+
+    #[test]
+    fn this_mac_state_for_what_was_found() {
+        let ok = ProbeOutcome::Ok {
+            version: "1.48.0".into(),
+        };
+        // Whatever else is true, a Codeman that answers is what the tab shows.
+        for (runs, listens, installed) in [(false, false, false), (true, true, true), (true, false, false)] {
+            assert_eq!(local_state(&ok, runs, listens, installed), LocalState::Running);
+            assert_eq!(
+                local_state(&ProbeOutcome::PasswordChangeRequired, runs, listens, installed),
+                LocalState::Running
+            );
+            for login in [
+                ProbeOutcome::NeedsLogin,
+                ProbeOutcome::BadCredentials,
+                ProbeOutcome::RateLimited {
+                    sent_credentials: false,
+                    retry_after_secs: None,
+                },
+            ] {
+                assert_eq!(local_state(&login, runs, listens, installed), LocalState::NeedsLogin);
+            }
+        }
+        // Nothing answers. A server process with no socket yet is starting,
+        // which comes before "runs somewhere else": the app must not send the
+        // user to another address for a server that is two seconds from up.
+        let refused = ProbeOutcome::Refused;
+        assert_eq!(local_state(&refused, true, false, true), LocalState::Starting);
+        assert_eq!(local_state(&refused, true, false, false), LocalState::Starting);
+        assert_eq!(local_state(&refused, true, true, true), LocalState::RunningElsewhere);
+        assert_eq!(local_state(&refused, false, false, true), LocalState::Stopped);
+        assert_eq!(local_state(&refused, false, false, false), LocalState::NotInstalled);
+        // Something else holds the port, or the look itself failed.
+        for other in [
+            ProbeOutcome::NotCodeman { status: 404 },
+            ProbeOutcome::Timeout,
+            ProbeOutcome::MaybeHttps,
+        ] {
+            assert_eq!(local_state(&other, true, true, true), LocalState::Other);
+            assert_eq!(local_state(&other, false, false, false), LocalState::Other);
+        }
+        assert!(answers(&ProbeOutcome::BadCredentials) && !answers(&refused));
+    }
+
+    #[test]
+    fn processes_and_listeners() {
+        let ps = "  101 /opt/homebrew/bin/node /Users/k/.codeman/app/dist/index.js web\n\
+                  202 node /opt/homebrew/bin/codeman web --port 4000\n\
+                  303 /usr/local/bin/node --require /x/tsx/preflight.cjs --import file:///x/loader.mjs src/index.ts web\n\
+                  404 node /opt/homebrew/bin/codeman web --stop\n\
+                  505 node /opt/homebrew/bin/codeman attach w1\n\
+                  606 /bin/zsh -l\n\
+                  707 vim dist/index.js\n\
+                  808 /bin/bash /var/folders/x/T/install-codeman-local-55-0.command\n\
+                  909 bash /var/folders/x/T/codeman-install.Ab12Cd --local --service --port 3001\n\
+                  1001 /bin/bash /var/folders/x/T/install-codeman-remote-55-1.command\n\
+                  garbage line\n";
+        // A folder named like the command comes before the real entry point.
+        assert!(is_codeman_server(
+            "node /x/tsx/cli.mjs watch --cwd /Users/k/codeman src/index.ts web"
+        ));
+        assert!(is_codeman_server(
+            "node --watch-path /Users/k/codeman /Users/k/codeman/src/index.ts web --port 3001"
+        ));
+        assert!(!is_codeman_server("node /Users/k/codeman/scripts/build.mjs web"));
+        assert!(!is_codeman_server("/opt/homebrew/bin/codeman attach web"));
+        let procs = parse_ps(ps);
+        assert_eq!(
+            procs[0],
+            (
+                101,
+                "/opt/homebrew/bin/node /Users/k/.codeman/app/dist/index.js web".to_string()
+            )
+        );
+        assert_eq!(codeman_servers(&procs), [101, 202, 303]);
+        let installs: Vec<Option<u16>> = procs.iter().filter_map(|(_, c)| install_in_progress(c)).collect();
+        assert_eq!(installs, [None, Some(3001)]);
+        // The Terminal script comes first and names no port: the installer's wins.
+        assert_eq!(running_install(&procs), Some(Some(3001)));
+        // Before the installer is downloaded, only the script runs.
+        assert_eq!(running_install(&procs[..8]), Some(None));
+        assert_eq!(running_install(&procs[..7]), None);
+
+        let lsof = "p101\nf21\nn127.0.0.1:3000\nf22\nn172.17.0.1:3999\np202\nf9\nn*:4000\np303\nn[::1]:5000\nnbogus\n";
+        let found = parse_lsof(lsof);
+        assert_eq!(found.len(), 4);
+        assert_eq!(
+            found[0],
+            Listener {
+                pid: 101,
+                host: "127.0.0.1".into(),
+                port: 3000
+            }
+        );
+        assert_eq!(
+            found[2],
+            Listener {
+                pid: 202,
+                host: "*".into(),
+                port: 4000
+            }
+        );
+        assert_eq!(
+            found[3],
+            Listener {
+                pid: 303,
+                host: "[::1]".into(),
+                port: 5000
+            }
+        );
+        assert!(serves_loopback_port(&found, 3000));
+        assert!(serves_loopback_port(&found, 4000));
+        assert!(!serves_loopback_port(&found, 3999));
+        assert!(!serves_loopback_port(&found, 5000));
+        // The same four sockets as the addresses the app can try, by port.
+        assert_eq!(
+            addresses(&procs, &found, "http://127.0.0.1:3000/"),
+            [
+                "http://127.0.0.1:3000/",
+                "http://172.17.0.1:3999/",
+                "http://127.0.0.1:4000/",
+                "http://[::1]:5000/"
+            ]
+        );
+    }
+
+    fn server(pid: u32, flags: &str) -> (u32, String) {
+        (pid, format!("node /opt/homebrew/bin/codeman web{flags}"))
+    }
+
+    fn listener(pid: u32, host: &str, port: u16) -> Listener {
+        Listener {
+            pid,
+            host: host.into(),
+            port,
+        }
+    }
+
+    /// found_addresses, as strings. The page sends one back in a `connect`,
+    /// so each must be an address the connect takes as it is: the app saves
+    /// a server, and finds its saved login, under that exact string.
+    fn addresses(procs: &[(u32, String)], listeners: &[Listener], default: &str) -> Vec<String> {
+        found_addresses(procs, listeners, &u(default))
+            .iter()
+            .map(|url| {
+                assert_eq!(policy::normalize_server_url(url.as_str()).as_ref(), Ok(url));
+                url.to_string()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_found_server_becomes_an_address_the_app_can_try() {
+        let default = "http://127.0.0.1:3000/";
+        let one = |flags: &str, listeners: &[Listener]| addresses(&[server(1, flags)], listeners, default);
+
+        // Every interface and IPv4 loopback are reached at 127.0.0.1.
+        for host in ["*", "0.0.0.0", "[::]", "127.0.0.1"] {
+            assert_eq!(
+                one(" --port 4000", &[listener(1, host, 4000)]),
+                ["http://127.0.0.1:4000/"],
+                "{host}"
+            );
+        }
+        // IPv6 loopback keeps its own address only when it is the server's
+        // only loopback socket.
+        assert_eq!(one("", &[listener(1, "[::1]", 5000)]), ["http://[::1]:5000/"]);
+        assert_eq!(
+            one("", &[listener(1, "[::1]", 5000), listener(1, "127.0.0.1", 5000)]),
+            ["http://127.0.0.1:5000/"]
+        );
+        // A dual-stack bind shows as two sockets, both `*`: one address.
+        assert_eq!(
+            one("", &[listener(1, "*", 5000), listener(1, "*", 5000)]),
+            ["http://127.0.0.1:5000/"]
+        );
+        // A bind to one address stays that address.
+        assert_eq!(
+            one(" --host 192.168.1.5", &[listener(1, "192.168.1.5", 3000)]),
+            ["http://192.168.1.5:3000/"]
+        );
+
+        // --https and --base-url come from the command line, in both spellings.
+        assert_eq!(
+            one(" --https --port 4000 --base-url /codeman/", &[listener(1, "*", 4000)]),
+            ["https://127.0.0.1:4000/codeman/"]
+        );
+        assert_eq!(
+            one(" -p 4000 --base-url=cm", &[listener(1, "127.0.0.1", 4000)]),
+            ["http://127.0.0.1:4000/cm/"]
+        );
+        // The value of --host is never read as a flag, and a base path Codeman
+        // would refuse counts as none.
+        assert_eq!(
+            one(" --host --https -p 4000", &[listener(1, "127.0.0.1", 4000)]),
+            ["http://127.0.0.1:4000/"]
+        );
+        assert_eq!(
+            one(" -p 4000 --base-url /a?b", &[listener(1, "127.0.0.1", 4000)]),
+            ["http://127.0.0.1:4000/"]
+        );
+        // What comes before `web` is node's business.
+        assert_eq!(
+            addresses(
+                &[(1, "node --https /Users/k/.codeman/app/dist/index.js web".to_string())],
+                &[listener(1, "*", 4000)],
+                default
+            ),
+            ["http://127.0.0.1:4000/"]
+        );
+
+        // A server with two listeners. Beside a loopback socket on the same
+        // port, another one is the same server (the Docker bridge listener);
+        // on another port, or with no loopback socket, each is an address.
+        assert_eq!(
+            one("", &[listener(1, "127.0.0.1", 3001), listener(1, "172.17.0.1", 3001)]),
+            ["http://127.0.0.1:3001/"]
+        );
+        assert_eq!(
+            one("", &[listener(1, "172.17.0.1", 3999), listener(1, "127.0.0.1", 3001)]),
+            ["http://127.0.0.1:3001/", "http://172.17.0.1:3999/"]
+        );
+        assert_eq!(
+            one("", &[listener(1, "192.168.1.5", 3001), listener(1, "100.64.0.7", 3001)]),
+            ["http://100.64.0.7:3001/", "http://192.168.1.5:3001/"]
+        );
+
+        // Only the sockets of Codeman servers count: not a control command's,
+        // another program's, or one whose process `ps` did not list.
+        let procs = [
+            server(1, " --port 4000"),
+            (2, "node /opt/homebrew/bin/codeman attach w1".to_string()),
+            (3, "python3 -m http.server 8000".to_string()),
+        ];
+        let sockets = [
+            listener(2, "*", 4100),
+            listener(3, "*", 8000),
+            listener(9, "*", 9000),
+            listener(1, "*", 4000),
+        ];
+        assert_eq!(addresses(&procs, &sockets, default), ["http://127.0.0.1:4000/"]);
+        assert!(addresses(&procs, &sockets[..3], default).is_empty());
+        // An address that makes no URL is left out.
+        assert!(one("", &[listener(1, "not a host", 3001)]).is_empty());
+    }
+
+    #[test]
+    fn found_addresses_start_with_the_default_one_then_go_by_port() {
+        // install.sh's launchd job: a bare `web`, the base path in its environment.
+        let default = "http://127.0.0.1:3001/codeman/";
+        let procs = [
+            (
+                10,
+                "node /x/tsx/cli.mjs /Users/k/codeman/src/index.ts web --port 5000".to_string(),
+            ),
+            (
+                20,
+                "/opt/homebrew/bin/node /Users/k/.codeman/app/dist/index.js web".to_string(),
+            ),
+            server(30, " -p 4000 --https"),
+            // The same address twice: a second process on the port of the first.
+            server(40, " --port 5000"),
+        ];
+        let sockets = [
+            listener(10, "*", 5000),
+            listener(20, "*", 3001),
+            listener(30, "127.0.0.1", 4000),
+            listener(40, "127.0.0.1", 5000),
+        ];
+        assert_eq!(
+            addresses(&procs, &sockets, default),
+            [
+                "http://127.0.0.1:3001/codeman/",
+                "https://127.0.0.1:4000/",
+                "http://127.0.0.1:5000/"
+            ]
+        );
+        // The same list whatever order `ps` and `lsof` gave.
+        let mut reversed_procs = procs.to_vec();
+        reversed_procs.reverse();
+        let mut reversed_sockets = sockets.to_vec();
+        reversed_sockets.reverse();
+        assert_eq!(
+            addresses(&reversed_procs, &reversed_sockets, default),
+            addresses(&procs, &sockets, default)
+        );
+
+        // On the default port, a command line with its own base path or
+        // scheme is taken at its word: it may be another server than the job's.
+        let on_3001 = |flags: &str| addresses(&[server(1, flags)], &[listener(1, "*", 3001)], default);
+        assert_eq!(on_3001(" --port 3001"), [default]);
+        assert_eq!(on_3001(" --port 3001 --base-url /codeman"), [default]);
+        assert_eq!(
+            on_3001(" --port 3001 --base-url /other"),
+            ["http://127.0.0.1:3001/other/"]
+        );
+        assert_eq!(on_3001(" --port 3001 --base-url /"), ["http://127.0.0.1:3001/"]);
+        assert_eq!(on_3001(" --port 3001 --https"), ["https://127.0.0.1:3001/"]);
+        // 127.0.0.1 only: a bind to another address is not the default one.
+        assert_eq!(
+            addresses(&[server(1, "")], &[listener(1, "192.168.1.5", 3001)], default),
+            ["http://192.168.1.5:3001/"]
+        );
+    }
+
+    #[test]
+    fn a_found_server_row_says_what_answered() {
+        let default = u("http://127.0.0.1:3000/");
+        let at = u("http://127.0.0.1:4000/");
+        let row = |answer: ProbeOutcome| found_server(&at, &answer, &default);
+        assert_eq!(
+            row(ProbeOutcome::Ok {
+                version: "1.49.0".into()
+            }),
+            FoundServer {
+                url: "http://127.0.0.1:4000/".into(),
+                version: Some("1.49.0".into()),
+                state: FoundState::Running,
+                is_default: false,
+            }
+        );
+        let state = |answer: ProbeOutcome| {
+            let row = row(answer);
+            assert_eq!(row.version, None);
+            row.state
+        };
+        assert_eq!(state(ProbeOutcome::PasswordChangeRequired), FoundState::Running);
+        for login in [
+            ProbeOutcome::NeedsLogin,
+            ProbeOutcome::BadCredentials,
+            ProbeOutcome::RateLimited {
+                sent_credentials: false,
+                retry_after_secs: Some(60),
+            },
+        ] {
+            assert_eq!(state(login), FoundState::NeedsLogin);
+        }
+        for certificate in [
+            ProbeOutcome::TlsUntrusted {
+                detail: "invalid peer certificate: UnknownIssuer".into(),
+            },
+            ProbeOutcome::MaybeHttps,
+        ] {
+            assert_eq!(state(certificate), FoundState::Certificate);
+        }
+        for silent in [
+            ProbeOutcome::Refused,
+            ProbeOutcome::Timeout,
+            ProbeOutcome::Unreachable,
+            ProbeOutcome::HostNotAllowed,
+            ProbeOutcome::NotCodeman { status: 403 },
+            ProbeOutcome::Failed { detail: "x".into() },
+        ] {
+            assert_eq!(state(silent), FoundState::Unreachable);
+        }
+        assert!(found_server(&default, &ProbeOutcome::Refused, &default).is_default);
+
+        // As the connect page reads it.
+        assert_eq!(
+            serde_json::to_value(row(ProbeOutcome::Ok {
+                version: "1.49.0".into()
+            }))
+            .unwrap(),
+            json!({ "url": "http://127.0.0.1:4000/", "version": "1.49.0", "state": "running", "isDefault": false })
+        );
+        assert_eq!(
+            serde_json::to_value(found_server(&default, &ProbeOutcome::NeedsLogin, &default)).unwrap(),
+            json!({ "url": "http://127.0.0.1:3000/", "version": null, "state": "needsLogin", "isDefault": true })
+        );
+        assert_eq!(
+            serde_json::to_value([FoundState::Certificate, FoundState::Unreachable]).unwrap(),
+            json!(["certificate", "unreachable"])
+        );
+    }
+
+    #[test]
+    fn the_tab_is_about_the_default_address_unless_nothing_answers_there() {
+        let default = u("http://127.0.0.1:3000/");
+        let ok = ProbeOutcome::Ok {
+            version: "1.49.0".into(),
+        };
+        let refused = ProbeOutcome::Refused;
+        let found = vec![
+            (
+                u("https://127.0.0.1:4000/"),
+                ProbeOutcome::TlsUntrusted { detail: "x".into() },
+            ),
+            (u("http://127.0.0.1:5000/"), ProbeOutcome::NeedsLogin),
+            (u("http://127.0.0.1:6000/"), ok.clone()),
+        ];
+        // Nothing at the default address: the first found server that
+        // answers, one that wants a login included.
+        assert_eq!(
+            shown(&default, &refused, &found),
+            (&found[1].0, &ProbeOutcome::NeedsLogin)
+        );
+        assert_eq!(shown(&default, &refused, &found[2..]), (&found[2].0, &ok));
+        // None of them answers: the tab stays on the default address, and
+        // local_state makes that RunningElsewhere.
+        assert_eq!(shown(&default, &refused, &found[..1]), (&default, &refused));
+        assert_eq!(shown(&default, &refused, &[]), (&default, &refused));
+        // Whatever else the default address says is what the tab shows; the
+        // servers found elsewhere are only listed.
+        for answer in [
+            ok.clone(),
+            ProbeOutcome::NeedsLogin,
+            ProbeOutcome::NotCodeman { status: 404 },
+            ProbeOutcome::Timeout,
+            ProbeOutcome::MaybeHttps,
+        ] {
+            assert_eq!(shown(&default, &answer, &found), (&default, &answer));
+        }
+    }
+
+    /// Against real sockets: every address is asked, at the same time, and
+    /// the answers come back in the order of the addresses.
+    #[test]
+    fn found_servers_are_asked_together() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::sync::mpsc;
+
+        /// A server for one request: it reads it, and answers with `response`
+        /// if `ready` says so.
+        fn serve(response: String, ready: impl FnOnce() -> bool + Send + 'static) -> Url {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = l.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                if let Ok((mut s, _)) = l.accept() {
+                    let mut head = Vec::new();
+                    let mut buf = [0u8; 4096];
+                    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                        match s.read(&mut buf) {
+                            Ok(0) | Err(_) => break,
+                            Ok(n) => head.extend_from_slice(&buf[..n]),
+                        }
+                    }
+                    if ready() {
+                        let _ = s.write_all(response.as_bytes());
+                    }
+                }
+            });
+            u(&format!("http://127.0.0.1:{port}/"))
+        }
+        fn response(status_line: &str, body: &str) -> String {
+            format!(
+                "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+        }
+
+        // The first server answers only once the second has been asked. Asked
+        // one after the other, it would hang up without an answer.
+        let (asked, was_asked) = mpsc::channel::<()>();
+        let first = serve(
+            response("200 OK", r#"{"success":true,"data":{"version":"9.9.9"}}"#),
+            move || was_asked.recv_timeout(Duration::from_secs(4)).is_ok(),
+        );
+        let second = serve(response("401 Unauthorized", "Unauthorized"), move || {
+            asked.send(()).is_ok()
+        });
+        let closed = {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            u(&format!("http://127.0.0.1:{}/", l.local_addr().unwrap().port()))
+        };
+        assert_eq!(
+            ask_found(&[first, second, closed], probe::TIMEOUT),
+            [
+                ProbeOutcome::Ok {
+                    version: "9.9.9".into()
+                },
+                ProbeOutcome::NeedsLogin,
+                ProbeOutcome::Refused,
+            ]
+        );
+
+        // One that does not answer in the time it is given.
+        let slow = serve(String::new(), || {
+            std::thread::sleep(Duration::from_secs(2));
+            false
+        });
+        assert_eq!(ask_found(&[slow], Duration::from_millis(300)), [ProbeOutcome::Timeout]);
+        assert!(ask_found(&[], FOUND_TIMEOUT).is_empty());
+    }
+
+    #[test]
+    fn install_port_skips_taken_ones() {
+        assert_eq!(pick_port(|_| true), 3000);
+        assert_eq!(pick_port(|p| p >= 3002), 3002);
+        assert_eq!(pick_port(|_| false), 3000);
+    }
+}

@@ -30,3 +30,7 @@ scripts/remotion/
 CLAUDE.md
 src/web/CLAUDE.md
 docs/releasing.md
+
+# Upstream keeps these outside Prettier's scope (format only globs src/); fork: keep the pre-commit hook from checking them
+test/
+packages/xterm-zerolag-input/vitest.config.ts

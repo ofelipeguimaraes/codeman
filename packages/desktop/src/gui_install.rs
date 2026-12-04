@@ -589,3 +589,438 @@ pub fn follow(run: Run, stale: impl Fn() -> bool, send: impl Fn(Value)) {
         std::thread::sleep(POLL);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plan() -> Plan {
+        Plan {
+            port: 3000,
+            network_password: None,
+            ai_cli: None,
+        }
+    }
+
+    #[test]
+    fn a_this_mac_install_never_waits_for_a_person() {
+        let args = install_args(&plan());
+        for flag in ["--no-admin", "--progress", "--service", "--local"] {
+            assert!(args.iter().any(|a| a == flag), "{flag}");
+        }
+        assert!(!args.iter().any(|a| a == "--lan"));
+        let env = install_env(&plan());
+        assert!(env.contains(&("CODEMAN_NONINTERACTIVE".to_string(), "1".to_string())));
+    }
+
+    #[test]
+    fn it_always_names_the_agent_so_the_installer_never_picks_one() {
+        let at = |args: &[String]| args[args.iter().position(|a| a == "--ai-cli").unwrap() + 1].clone();
+        assert_eq!(at(&install_args(&plan())), "none");
+        let mut p = plan();
+        p.ai_cli = Some("codex".to_string());
+        assert_eq!(at(&install_args(&p)), "codex");
+    }
+
+    #[test]
+    fn the_agent_list_and_the_agent_run_use_the_same_route() {
+        // `cli_offerable` leaves Homebrew entries out only under --no-admin, so
+        // without it on both the page could offer what the run then refuses.
+        let args = agent_args("codex");
+        assert!(args.iter().any(|a| a == "--no-admin"));
+        assert!(PREFLIGHT_ARGS.contains(&"--no-admin"));
+        assert_eq!(args[..2], ["agent".to_string(), "codex".to_string()]);
+    }
+
+    #[test]
+    fn an_agent_run_changes_nothing_but_the_agent() {
+        let args = agent_args("codex");
+        for flag in ["--service", "--local", "--lan", "--port", "--ai-cli"] {
+            assert!(!args.iter().any(|a| a == flag), "{flag}");
+        }
+        assert!(args.iter().any(|a| a == "--progress"));
+    }
+
+    #[test]
+    fn the_password_goes_in_the_environment_and_never_in_the_arguments() {
+        let mut p = plan();
+        p.network_password = Some("hunter2".to_string());
+        let args = install_args(&p);
+        assert!(args.iter().any(|a| a == "--lan"));
+        assert!(!args.iter().any(|a| a == "--local"));
+        assert!(!args.iter().any(|a| a.contains("hunter2")));
+        assert!(!args.iter().any(|a| a.starts_with("--password")));
+        assert!(install_env(&p).contains(&("CODEMAN_PASSWORD".to_string(), "hunter2".to_string())));
+    }
+
+    #[test]
+    fn it_reads_the_preflight_answer() {
+        let text = r#"{"schema":1,"os":"macos","arch":"arm64","noAdmin":true,"blocker":"",
+            "needs":{"node":true,"tmux":true,"git":false},"later":"ignored",
+            "clis":[{"id":"claude","label":"Claude Code","installed":false,"installable":true,"docs":"https://x"}]}"#;
+        let found = parse_preflight(text).unwrap();
+        assert_eq!(found.arch, "arm64");
+        assert!(found.needs.node && !found.needs.git);
+        assert_eq!(found.clis[0].label, "Claude Code");
+    }
+
+    #[test]
+    fn it_refuses_an_answer_it_cannot_trust() {
+        assert!(parse_preflight("Unknown option").is_err());
+        let newer = r#"{"schema":2,"os":"macos","arch":"arm64","blocker":"","needs":{"node":true,"tmux":true,"git":true},"clis":[]}"#;
+        assert!(parse_preflight(newer).unwrap_err().contains("schema 2"));
+    }
+
+    #[test]
+    fn the_page_gets_the_preflight_in_its_own_spelling() {
+        let found = Preflight {
+            schema: 1,
+            os: "macos".into(),
+            arch: "arm64".into(),
+            blocker: String::new(),
+            needs: Needs {
+                node: true,
+                tmux: false,
+                git: true,
+            },
+            clis: vec![],
+        };
+        let text = serde_json::to_value(&found).unwrap();
+        assert_eq!(text["needs"]["node"], json!(true));
+        assert_eq!(text["blocker"], json!(""));
+    }
+
+    #[test]
+    fn only_a_real_run_counts_as_an_install() {
+        let script = "/var/folders/ab/T/codeman-install/install.sh";
+        assert!(Run::Codeman.matches(&format!(
+            "/bin/bash {script} --no-admin --progress --service --local --port 3000"
+        )));
+        assert!(!Run::Codeman.matches(&format!("/bin/bash {script} preflight --no-admin")));
+        assert!(!Run::Codeman.matches("/bin/bash /tmp/other/install.sh --progress"));
+        assert!(!Run::Codeman.matches("vim /tmp/codeman-install/notes.txt --progress"));
+    }
+
+    #[test]
+    fn an_agent_run_is_never_taken_for_an_install() {
+        let command = "/bin/bash /var/folders/ab/T/codeman-agent/install.sh agent codex --no-admin --progress";
+        assert!(Run::Agent.matches(command));
+        assert!(!Run::Codeman.matches(command));
+        assert_eq!(setup::install_in_progress(command), None);
+        assert!(!Run::Agent.matches("/bin/bash /var/folders/ab/T/codeman-agent/install.sh preflight --no-admin"));
+    }
+
+    #[test]
+    fn it_follows_the_installer_protocol() {
+        assert_eq!(parse_line("@@codeman phase build"), Line::Phase("build".into()));
+        assert_eq!(
+            parse_line("@@codeman error Building Codeman failed (exit 1)"),
+            Line::Error("Building Codeman failed (exit 1)".into())
+        );
+        assert_eq!(parse_line("plain text\r"), Line::Text("plain text".into()));
+    }
+
+    #[test]
+    fn what_is_not_the_protocol_stays_output() {
+        for line in [
+            "@@codeman phase",
+            "@@codeman phase Not-A-Phase",
+            "@@codeman nonsense here",
+            "@@codeman",
+        ] {
+            assert_eq!(parse_line(line), Line::Text(line.into()));
+        }
+    }
+
+    #[test]
+    fn colours_do_not_reach_the_page() {
+        assert_eq!(
+            parse_line("\u{1b}[0;34m==>\u{1b}[0m \u{1b}[1mDone\u{1b}[0m"),
+            Line::Text("==> Done".into())
+        );
+        assert_eq!(parse_line("\u{1b}[2K\u{1b}[1Gnpm"), Line::Text("npm".into()));
+    }
+
+    #[test]
+    fn a_line_split_across_reads_is_read_whole() {
+        let mut p = Progress::default();
+        assert!(p.feed(b"@@codeman pha").is_empty());
+        assert!(p.feed(b"se packages\nHello ").is_empty());
+        assert_eq!(p.phase.as_deref(), Some("packages"));
+        assert_eq!(p.feed(b"world\n"), vec!["Hello world".to_string()]);
+    }
+
+    #[test]
+    fn output_without_a_last_newline_is_kept() {
+        let mut p = Progress::default();
+        p.feed(b"@@codeman phase done");
+        assert!(!p.done);
+        p.finish();
+        assert!(p.done);
+    }
+
+    #[test]
+    fn a_broken_utf8_byte_costs_one_character_not_the_line() {
+        let mut p = Progress::default();
+        let log = p.feed(b"caf\xff bar\n");
+        assert_eq!(log, vec!["caf\u{fffd} bar".to_string()]);
+    }
+
+    #[test]
+    fn a_very_long_line_is_cut() {
+        let mut p = Progress::default();
+        let line = format!("{}\n", "x".repeat(MAX_LOG_LINE * 2));
+        assert_eq!(p.feed(line.as_bytes())[0].chars().count(), MAX_LOG_LINE);
+    }
+
+    #[test]
+    fn the_first_error_is_the_one_reported() {
+        let mut p = Progress::default();
+        p.feed(b"@@codeman error Building Codeman failed\n@@codeman error Installation failed. Partial\n");
+        let done = p.finished_message(false, vec![]);
+        assert_eq!(done["error"], json!("Building Codeman failed"));
+        assert_eq!(done["ok"], json!(false));
+    }
+
+    #[test]
+    fn only_done_is_success() {
+        let mut p = Progress::default();
+        p.feed(b"@@codeman phase service\n");
+        assert_eq!(p.finished_message(false, vec![])["ok"], json!(false));
+        p.feed(b"@@codeman phase done\n");
+        assert_eq!(p.finished_message(false, vec![])["ok"], json!(true));
+    }
+
+    #[test]
+    fn a_run_that_finished_before_cancel_landed_is_not_cancelled() {
+        let mut p = Progress::default();
+        p.feed(b"@@codeman phase done\n");
+        assert_eq!(p.finished_message(true, vec![])["cancelled"], json!(false));
+        let mut q = Progress::default();
+        q.feed(b"@@codeman phase build\n");
+        assert_eq!(q.finished_message(true, vec![])["cancelled"], json!(true));
+    }
+
+    /// The process side, against a stand-in installer: `cargo test` on a Mac
+    /// runs it. One test, because a run is one folder and one process.
+    #[test]
+    fn a_run_outlives_its_reader_and_ends_as_reported() {
+        use std::sync::atomic::AtomicUsize;
+        use std::sync::{Arc, Mutex};
+
+        let plan = Plan {
+            port: 3999,
+            network_password: Some("not-in-ps".to_string()),
+            ai_cli: None,
+        };
+        let stand_in_as = |run: Run, body: &str| {
+            let dir = fresh_run_dir(run).unwrap();
+            fs::write(dir.join(SCRIPT_FILE), format!("#!/bin/bash\n{body}\n")).unwrap();
+            spawn_run(run, &install_args(&plan), &install_env(&plan)).unwrap();
+            dir
+        };
+        let stand_in = |body: &str| stand_in_as(Run::Codeman, body);
+        let collect_from = |run: Run, stop_after: Option<usize>| {
+            let got = Arc::new(Mutex::new(Vec::<Value>::new()));
+            let (seen, sink) = (got.clone(), got.clone());
+            let calls = AtomicUsize::new(0);
+            follow(
+                run,
+                move || {
+                    calls.fetch_add(1, Ordering::SeqCst);
+                    stop_after.is_some_and(|n| seen.lock().unwrap().len() >= n)
+                },
+                move |msg| sink.lock().unwrap().push(msg),
+            );
+            let out = got.lock().unwrap().clone();
+            out
+        };
+        let collect = |stop_after: Option<usize>| collect_from(Run::Codeman, stop_after);
+
+        // A reader that goes away (the page reloaded, the app quit) leaves the
+        // install running, and the next reader gets it from the first line.
+        let dir = stand_in(
+            r#"echo "==> first"
+echo "@@codeman phase source" >&2
+while [ ! -f "$(dirname "$0")/go" ]; do sleep 0.1; done
+echo "==> second"
+echo "@@codeman phase done" >&2"#,
+        );
+        let first = collect(Some(1));
+        assert_eq!(first[0]["phase"], json!("source"));
+        assert_eq!(first[0]["log"], json!(["==> first"]));
+        assert!(Run::Codeman.process().is_some(), "the install stopped with its reader");
+
+        fs::write(dir.join("go"), "").unwrap();
+        let replay = collect(None);
+        let last = replay.last().unwrap();
+        assert_eq!(last["type"], json!("installFinished"));
+        assert_eq!(last["ok"], json!(true));
+        let lines: Vec<&Value> = replay.iter().flat_map(|m| m["log"].as_array().unwrap()).collect();
+        assert_eq!(lines, vec!["==> first", "==> second"]);
+        assert!(!dir.exists(), "a finished run leaves nothing behind");
+
+        // Cancel reaches what the installer started, not only the installer.
+        let marker = "31337";
+        stand_in(&format!(
+            r#"echo "@@codeman phase build" >&2
+sleep {marker} &
+( while true; do sleep {marker}; done ) &
+wait"#
+        ));
+        std::thread::sleep(Duration::from_millis(500));
+        let sleeper = |procs: Vec<(u32, String)>| procs.iter().any(|(_, c)| c == &format!("sleep {marker}"));
+        assert!(sleeper(setup::list_processes()), "the stand-in did not start");
+        cancel();
+        assert!(Run::Codeman.process().is_none());
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!sleeper(setup::list_processes()), "a child outlived Cancel");
+        let done = collect(None);
+        assert_eq!(done.last().unwrap()["cancelled"], json!(true));
+        assert_eq!(done.last().unwrap()["ok"], json!(false));
+
+        // A subshell that outlives `done` does not keep the page waiting.
+        let dir = stand_in(
+            r#"( while true; do sleep 1; done ) &
+echo "@@codeman phase done" >&2
+wait"#,
+        );
+        assert_eq!(collect(None).last().unwrap()["ok"], json!(true));
+        assert!(!dir.exists());
+        std::thread::sleep(Duration::from_millis(100));
+        cancel();
+
+        // A failure reports its first error, and keeps the output for a look.
+        let dir = stand_in(
+            r#"echo "@@codeman phase packages" >&2
+echo "@@codeman error npm said no" >&2
+echo "@@codeman error Installation failed." >&2
+exit 1"#,
+        );
+        let done = collect(None);
+        let last = done.last().unwrap();
+        assert_eq!(last["ok"], json!(false));
+        assert_eq!(last["cancelled"], json!(false));
+        assert_eq!(last["error"], json!("npm said no"));
+        assert!(dir.join(OUTPUT_FILE).is_file());
+        let _ = fs::remove_dir_all(&dir);
+
+        // An agent run is its own run: an install sees none, a second run of
+        // either kind is refused, and Cancel reaches it all the same.
+        let dir = stand_in_as(
+            Run::Agent,
+            r#"echo "@@codeman phase agent" >&2
+echo "==> Installing Codex..."
+while true; do sleep 1; done"#,
+        );
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(Run::Agent.process().is_some());
+        assert!(Run::Codeman.process().is_none());
+        assert!(start_agent("codex").unwrap_err().contains("coding agent"));
+        assert!(prepare_agent().unwrap_err().contains("coding agent"));
+        assert!(start(&plan).unwrap_err().contains("coding agent"));
+        let first = collect_from(Run::Agent, Some(1));
+        assert_eq!(first[0]["phase"], json!("agent"));
+        assert_eq!(first[0]["log"], json!(["==> Installing Codex..."]));
+        cancel();
+        assert!(Run::Agent.process().is_none());
+        assert_eq!(collect_from(Run::Agent, None).last().unwrap()["cancelled"], json!(true));
+        let _ = fs::remove_dir_all(&dir);
+
+        // Done ends it and leaves nothing, like an install.
+        let dir = stand_in_as(
+            Run::Agent,
+            r#"echo "@@codeman phase agent" >&2
+echo "@@codeman phase done" >&2"#,
+        );
+        assert_eq!(collect_from(Run::Agent, None).last().unwrap()["ok"], json!(true));
+        assert!(!dir.exists());
+    }
+
+    /// A whole real install, driven down the same path as the page: build with
+    /// `CODEMAN_DESKTOP_INSTALLER_URL` and run under a throwaway HOME with
+    /// `CODEMAN_E2E_AI_CLI` set. Skips `refuse_start`, which a machine with a
+    /// live Codeman would answer, and that machine is where this runs. With
+    /// `CODEMAN_E2E_CANCEL_AT=<phase>` it cancels there instead of finishing.
+    #[test]
+    #[ignore = "installs Codeman: see the comment"]
+    fn a_real_install_under_a_throwaway_home() {
+        let found = fetch_and_ask(Run::Codeman).unwrap();
+        println!("preflight: {}", serde_json::to_string(&found).unwrap());
+        let ai_cli = std::env::var("CODEMAN_E2E_AI_CLI").ok();
+        let port = std::env::var("CODEMAN_E2E_PORT").unwrap().parse().unwrap();
+        let plan = Plan {
+            port,
+            network_password: None,
+            ai_cli,
+        };
+        spawn_run(Run::Codeman, &install_args(&plan), &install_env(&plan)).unwrap();
+        let ok = std::sync::Arc::new(AtomicBool::new(false));
+        let result = ok.clone();
+        let started = Instant::now();
+        let cancel_at = std::env::var("CODEMAN_E2E_CANCEL_AT").ok();
+        let cancelling = cancel_at.is_some();
+        let asked = AtomicBool::new(false);
+        follow(
+            Run::Codeman,
+            || false,
+            move |msg| {
+                let at = started.elapsed().as_secs();
+                if cancel_at.as_deref().is_some_and(|p| msg["phase"] == json!(p)) && !asked.swap(true, Ordering::SeqCst)
+                {
+                    println!("[{at}s] cancelling");
+                    std::thread::spawn(cancel);
+                }
+                if msg["type"] == "installFinished" {
+                    result.store(msg["ok"] == json!(true), Ordering::SeqCst);
+                    println!("[{at}s] {}", serde_json::to_string(&msg).unwrap());
+                } else if !msg["log"].as_array().unwrap().is_empty() {
+                    println!("[{at}s] {} {}", msg["phase"], msg["log"]);
+                }
+            },
+        );
+        assert_eq!(
+            ok.load(Ordering::SeqCst),
+            !cancelling,
+            "the install did not end as asked"
+        );
+    }
+
+    /// A real agent, down the same path as the page, under a throwaway HOME
+    /// whose login PATH holds that HOME's Node.js: with the machine's own, npm
+    /// would write into its real global prefix. `CODEMAN_E2E_AI_CLI` names it,
+    /// and `CODEMAN_E2E_CANCEL=1` cancels it once it has started.
+    #[test]
+    #[ignore = "installs a coding agent: see the comment"]
+    fn a_real_agent_under_a_throwaway_home() {
+        let id = std::env::var("CODEMAN_E2E_AI_CLI").unwrap();
+        let found = prepare_agent().unwrap();
+        println!("preflight: {}", serde_json::to_string(&found.clis).unwrap());
+        start_agent(&id).unwrap();
+        let ok = std::sync::Arc::new(AtomicBool::new(false));
+        let result = ok.clone();
+        let cancelling = std::env::var("CODEMAN_E2E_CANCEL").is_ok();
+        let asked = AtomicBool::new(false);
+        follow(
+            Run::Agent,
+            || false,
+            move |msg| {
+                if msg["type"] == "installFinished" {
+                    result.store(msg["ok"] == json!(true), Ordering::SeqCst);
+                } else if cancelling && !asked.swap(true, Ordering::SeqCst) {
+                    std::thread::spawn(cancel);
+                }
+                println!("{}", serde_json::to_string(&msg).unwrap());
+            },
+        );
+        assert_eq!(ok.load(Ordering::SeqCst), !cancelling, "the agent did not end as asked");
+    }
+
+    #[test]
+    fn a_bare_path_is_filled_in() {
+        let env = with_path(vec![("HOME".to_string(), "/Users/a".to_string())]);
+        assert!(env.iter().any(|(k, v)| k == "PATH" && v == FALLBACK_PATH));
+        let own = with_path(vec![("PATH".to_string(), "/mine".to_string())]);
+        assert_eq!(own, vec![("PATH".to_string(), "/mine".to_string())]);
+    }
+}

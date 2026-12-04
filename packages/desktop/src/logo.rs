@@ -754,6 +754,15 @@ enum Ended {
     Declined,
 }
 
+/// Move the logo through `moves`, over and over, until `wait` reports that it is
+/// time to stop, then put it back to normal. `wait` sleeps for the given time and
+/// answers true if the blink should end. The marker goes down right before the
+/// first write, and one that cannot be written refuses the blink: without it a
+/// child killed in a dark phase would have no way back.
+#[cfg(test)]
+fn blink(logo: &impl Logo, marker: &Marker, moves: &[Move], wait: impl FnMut(Duration) -> bool) -> Ended {
+    blink_after(logo, marker, moves, LOAN_GRACE, wait).0
+}
 
 /// `blink`, giving a LogoLight that steps aside `grace` to pause before the
 /// first write. Also answers whether the marker went down: LogoLight was then
@@ -1930,5 +1939,1811 @@ mod system {
         };
         watch(&logo, &Marker::default_location(), styles, &mut signals);
         std::process::exit(0)
+    }
+
+    #[cfg(test)]
+    mod probe {
+        use super::*;
+
+        /// Reads what a blink goes by on this Mac, and writes nothing:
+        /// `cargo test --locked what_this_mac_answers -- --ignored --nocapture`.
+        #[test]
+        #[ignore = "reads this Mac's displays, processes and logo: see the comment"]
+        fn what_this_mac_answers() {
+            println!("logo available: {}", available());
+            println!("built-in display awake: {}", built_in_display_awake());
+            println!("other displays awake: {}", other_displays_awake());
+            println!("on battery: {}", on_battery());
+            println!("lid sensor: {:?}", lid_sensor());
+            println!("clock: {}", clock());
+            println!("driven elsewhere: {}", driven_elsewhere());
+            println!("steps aside elsewhere: {}", steps_aside_elsewhere());
+            println!("finds the shell that ran this (bash): {}", find(b"bash").is_some());
+            println!("keyboard backlight IDs: {:?}", keyboard_ids());
+            match SystemLogo::open() {
+                Some(logo) => println!(
+                    "mode {:?}, factor {:?}, lid handled {:?}, keyboards the client can reach {:?}, displays {:?} (one alone: {})",
+                    logo.mode(),
+                    logo.factor(),
+                    logo.lid_handled(),
+                    logo.keyboards,
+                    logo.display_ids(),
+                    logo.per_display
+                ),
+                None => println!("no BrightnessSystemClient"),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    /// The daemon moves the logo in frames about this far apart.
+    const FRAME: f64 = 0.0175;
+    /// A new fade first moves this long after the write.
+    const LATENCY: Duration = Duration::from_millis(19);
+    /// The daemon's automatic fade duration.
+    const AUTOMATIC: f64 = 0.3;
+
+    /// The style most of these tests watch with: work only, in Calm.
+    const WORK: BlinkStyles = BlinkStyles {
+        enabled: true,
+        working: BlinkStyle::Calm,
+        waiting: BlinkStyle::Off,
+        needs_you: BlinkStyle::Off,
+    };
+
+    fn working() -> Activity {
+        Activity {
+            working: true,
+            ..Activity::default()
+        }
+    }
+
+    fn waiting() -> Activity {
+        Activity {
+            waiting: true,
+            ..Activity::default()
+        }
+    }
+
+    fn needs_you() -> Activity {
+        Activity {
+            needs_you: true,
+            ..Activity::default()
+        }
+    }
+
+    /// The critically damped spring LogoLight fitted to the logo's fades.
+    fn spring(s: f64) -> f64 {
+        let k = 6.51;
+        if s <= 0.0 {
+            0.0
+        } else {
+            1.0 - (1.0 + k * s) * (-k * s).exp()
+        }
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum W {
+        Mode(i64),
+        Duration(f64),
+        Heading(bool),
+        Keyboards(bool),
+        /// `ClamshellUpdate`: true is "the lid is open" to the logo (and closed
+        /// to the keyboards and the displays), false is "closed" to everything.
+        Lid(bool),
+    }
+
+    #[derive(Debug, Clone, Copy)]
+    struct Fade {
+        from: f64,
+        to: f64,
+        start: Duration,
+        length: f64,
+    }
+
+    /// A `corebrightnessd` that moves like the real one: in frames, on the spring,
+    /// starting a little after the write, only on a change of direction, and with
+    /// a rise from exactly dark held back by `gate`. Asleep, the logo is dark,
+    /// and so it is under a closed lid unless told the lid is open, which lets
+    /// it move if `through_lid`.
+    struct FakeLogo {
+        now: Rc<Cell<Duration>>,
+        mode: Cell<i64>,
+        awake: Cell<bool>,
+        /// The lid sensor.
+        lid: Cell<Option<bool>>,
+        /// `CBClamshellState`: the daemon has handled the closed lid.
+        handled: Cell<Option<bool>>,
+        /// What the logo was last told about the lid (true: open).
+        told_open: Cell<bool>,
+        through_lid: Cell<bool>,
+        statuses: RefCell<Vec<LidStatus>>,
+        keyboards_reachable: Cell<bool>,
+        battery: Cell<bool>,
+        elsewhere: Cell<bool>,
+        aside: Cell<bool>,
+        gate: Cell<Duration>,
+        refuse_writes: Cell<bool>,
+        lit: Cell<bool>,
+        duration: Cell<f64>,
+        fade: Cell<Fade>,
+        writes: RefCell<Vec<(Duration, W)>>,
+        /// The level each rise left from, and whether the display was awake.
+        rises_from: RefCell<Vec<f64>>,
+    }
+
+    impl FakeLogo {
+        fn new(mode: i64) -> Self {
+            FakeLogo {
+                now: Rc::new(Cell::new(Duration::ZERO)),
+                mode: Cell::new(mode),
+                awake: Cell::new(true),
+                lid: Cell::new(Some(false)),
+                handled: Cell::new(Some(false)),
+                told_open: Cell::new(false),
+                through_lid: Cell::new(true),
+                statuses: RefCell::new(Vec::new()),
+                keyboards_reachable: Cell::new(true),
+                battery: Cell::new(false),
+                elsewhere: Cell::new(false),
+                aside: Cell::new(false),
+                gate: Cell::new(Duration::ZERO),
+                refuse_writes: Cell::new(false),
+                lit: Cell::new(true),
+                duration: Cell::new(0.0),
+                fade: Cell::new(Fade {
+                    from: 1.0,
+                    to: 1.0,
+                    start: Duration::ZERO,
+                    length: AUTOMATIC,
+                }),
+                writes: RefCell::new(Vec::new()),
+                rises_from: RefCell::new(Vec::new()),
+            }
+        }
+
+        fn advance(&self, time: Duration) {
+            self.now.set(self.now.get() + time);
+        }
+
+        /// The lid closes and the daemon handles it: the built-in display goes,
+        /// and every module is told the lid is closed.
+        fn close_the_lid(&self) {
+            self.awake.set(false);
+            self.lid.set(Some(true));
+            self.handled.set(Some(true));
+            self.told_open.set(false);
+        }
+
+        /// The lid opens: the daemon tells every module so, and the display is on.
+        fn open_the_lid(&self) {
+            self.awake.set(true);
+            self.lid.set(Some(false));
+            self.handled.set(Some(false));
+            self.told_open.set(false);
+        }
+
+        /// The logo can be seen: the lid is open and the display on, or the lid
+        /// is closed and the logo was told it is open, and that works on this Mac.
+        fn shown(&self) -> bool {
+            if self.lid.get() == Some(true) {
+                self.told_open.get() && self.through_lid.get()
+            } else {
+                self.awake.get()
+            }
+        }
+
+        /// The `ClamshellUpdate` writes.
+        fn lid_writes(&self) -> Vec<W> {
+            self.writes().into_iter().filter(|w| matches!(w, W::Lid(_))).collect()
+        }
+
+        fn statuses(&self) -> Vec<LidStatus> {
+            self.statuses.borrow().clone()
+        }
+
+        /// The writes made from `from` on.
+        fn writes_since(&self, from: Duration) -> Vec<W> {
+            self.writes
+                .borrow()
+                .iter()
+                .filter(|&&(at, _)| at >= from)
+                .map(|&(_, w)| w)
+                .collect()
+        }
+
+        fn level_at(&self, at: Duration) -> f64 {
+            let fade = self.fade.get();
+            if at <= fade.start {
+                return fade.from;
+            }
+            let moved = ((at - fade.start).as_secs_f64() / FRAME).floor() * FRAME;
+            let s = moved / fade.length;
+            if s >= 1.0 {
+                fade.to
+            } else {
+                fade.from + (fade.to - fade.from) * spring(s)
+            }
+        }
+
+        fn level(&self) -> f64 {
+            self.level_at(self.now.get())
+        }
+
+        fn writes(&self) -> Vec<W> {
+            self.writes.borrow().iter().map(|&(_, w)| w).collect()
+        }
+
+        fn record(&self, w: W) {
+            self.writes.borrow_mut().push((self.now.get(), w));
+        }
+
+        /// The falls a blink made: Blanks written with a duration that moves.
+        fn falls(&self) -> usize {
+            let mut duration = 0.0;
+            let mut falls = 0;
+            for w in self.writes() {
+                match w {
+                    W::Duration(d) => duration = d,
+                    W::Heading(false) if duration < HOLD_SECONDS => falls += 1,
+                    _ => {}
+                }
+            }
+            falls
+        }
+
+        /// The last fade duration written, if any.
+        fn last_duration(&self) -> Option<f64> {
+            self.writes().iter().rev().find_map(|w| match w {
+                W::Duration(d) => Some(*d),
+                _ => None,
+            })
+        }
+
+        /// Where the logo settles once every fade has run.
+        fn settled_level(&self) -> f64 {
+            self.level_at(self.now.get() + Duration::from_secs(10))
+        }
+    }
+
+    impl Logo for FakeLogo {
+        fn mode(&self) -> Option<i64> {
+            Some(self.mode.get())
+        }
+
+        fn set_mode(&self, mode: i64) -> bool {
+            if self.refuse_writes.get() {
+                return false;
+            }
+            self.record(W::Mode(mode));
+            self.mode.set(mode);
+            true
+        }
+
+        fn factor(&self) -> Option<f64> {
+            Some(if self.shown() && self.mode.get() == MODE_AUTO {
+                self.level()
+            } else {
+                0.0
+            })
+        }
+
+        fn set_fade_duration(&self, seconds: f64) -> bool {
+            if self.refuse_writes.get() {
+                return false;
+            }
+            self.record(W::Duration(seconds));
+            self.duration.set(seconds);
+            true
+        }
+
+        fn set_heading(&self, lit: bool) -> bool {
+            if self.refuse_writes.get() {
+                return false;
+            }
+            self.record(W::Heading(lit));
+            if lit == self.lit.get() {
+                return true;
+            }
+            let now = self.now.get();
+            let from = self.level();
+            let mut start = now + LATENCY;
+            if lit {
+                self.rises_from.borrow_mut().push(from);
+                if from <= 0.0 {
+                    start += self.gate.get();
+                }
+            }
+            let length = match self.duration.get() {
+                d if d <= 0.0 => AUTOMATIC,
+                d => d,
+            };
+            self.fade.set(Fade {
+                from,
+                to: if lit { 1.0 } else { 0.0 },
+                start,
+                length,
+            });
+            self.lit.set(lit);
+            true
+        }
+
+        fn set_keyboards_lit(&self, lit: bool) {
+            assert!(
+                (self.awake.get() && self.lid.get() != Some(true)) || !lit,
+                "a keyboard told to light while the display sleeps or the lid is closed"
+            );
+            self.record(W::Keyboards(lit));
+        }
+
+        fn display_awake(&self) -> bool {
+            self.awake.get()
+        }
+
+        fn driven_elsewhere(&self) -> bool {
+            self.elsewhere.get()
+        }
+
+        fn steps_aside_elsewhere(&self) -> bool {
+            self.aside.get()
+        }
+
+        fn lid_closed(&self) -> Option<bool> {
+            self.lid.get()
+        }
+
+        fn lid_handled(&self) -> Option<bool> {
+            self.handled.get()
+        }
+
+        fn tell_lid(&self, open: bool) -> bool {
+            if self.refuse_writes.get() || (open && !self.keyboards_reachable.get()) {
+                return false;
+            }
+            self.record(W::Lid(open));
+            self.told_open.set(open);
+            true
+        }
+
+        fn lid_status(&self, status: LidStatus) {
+            self.statuses.borrow_mut().push(status);
+        }
+
+        fn on_battery(&self) -> bool {
+            self.battery.get()
+        }
+    }
+
+    fn temp_marker(name: &str) -> (Marker, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("codeman-logo-{}-{name}", std::process::id()));
+        let path = dir.join("nested").join("logo-fade");
+        let _ = std::fs::remove_dir_all(&dir);
+        (Marker(Some(path.clone())), path)
+    }
+
+    /// Blink `style` until `stop_at` on the fake's clock, calling `meanwhile` at
+    /// every wait with the time.
+    fn run_until(
+        logo: &FakeLogo,
+        marker: &Marker,
+        style: BlinkStyle,
+        stop_at: Duration,
+        mut meanwhile: impl FnMut(&FakeLogo, Duration),
+    ) -> Ended {
+        blink(logo, marker, &style.moves(), |time| {
+            logo.advance(time);
+            meanwhile(logo, logo.now.get());
+            logo.now.get() >= stop_at
+        })
+    }
+
+    fn run(logo: &FakeLogo, marker: &Marker, style: BlinkStyle, stop_at: Duration) -> Ended {
+        run_until(logo, marker, style, stop_at, |_, _| {})
+    }
+
+    const fn secs(s: u64) -> Duration {
+        Duration::from_secs(s)
+    }
+
+    #[test]
+    fn breathe_fades_out_and_back_in_and_ends_lit() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("breathe");
+        let mut lowest = 1.0_f64;
+        let mut highest_while_dark = 0.0_f64;
+        run_until(&logo, &marker, BlinkStyle::Breathe, secs(20), |logo, now| {
+            lowest = lowest.min(logo.level());
+            // The rest in the first cycle, between the fall (2 s) and the rise (2.5 s).
+            if now > Duration::from_millis(2_100) && now < Duration::from_millis(2_450) {
+                highest_while_dark = highest_while_dark.max(logo.level());
+            }
+        });
+        assert_eq!(lowest, 0.0, "a breath goes all the way to dark");
+        assert_eq!(highest_while_dark, 0.0);
+        let writes = logo.writes();
+        // Heading unknown at the start: turned round first, without moving.
+        assert_eq!(writes[..2], [W::Duration(HOLD_SECONDS), W::Heading(true)]);
+        assert_eq!(writes[2..5], [W::Duration(2.0), W::Heading(false), W::Keyboards(true)]);
+        assert_eq!(writes[5..7], [W::Duration(3.5), W::Heading(true)]);
+        assert_eq!(logo.falls(), 4, "about 6.3 s a breath");
+        assert_eq!(logo.last_duration(), Some(0.0), "it ends on the automatic duration");
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists(), "a finished blink leaves no marker");
+    }
+
+    #[test]
+    fn short_dark_beats_turn_round_before_the_logo_is_dark() {
+        for style in [
+            BlinkStyle::Alarm,
+            BlinkStyle::Heartbeat,
+            BlinkStyle::Wink,
+            BlinkStyle::Fast,
+        ] {
+            let logo = FakeLogo::new(MODE_AUTO);
+            // A rise from exactly dark would wait this long: none may.
+            logo.gate.set(Duration::from_millis(500));
+            let (marker, _) = temp_marker("dips");
+            let mut lowest = 1.0_f64;
+            run_until(&logo, &marker, style, secs(12), |logo, _| {
+                lowest = lowest.min(logo.level())
+            });
+            let rises = logo.rises_from.borrow().clone();
+            assert!(rises.len() >= 3, "{style:?}");
+            for from in &rises[..rises.len() - 1] {
+                assert!(*from > 0.0, "{style:?} rose from exactly dark");
+                assert!(*from < 0.2, "{style:?} dips only to {from}");
+            }
+            assert!(lowest < 0.2, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn a_long_dark_beat_times_its_light_from_when_the_rise_starts() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let gate = Duration::from_millis(400);
+        logo.gate.set(gate);
+        let (marker, _) = temp_marker("gated");
+        run(&logo, &marker, BlinkStyle::Calm, secs(30));
+        let writes = logo.writes.borrow().clone();
+        let falls: Vec<Duration> = writes
+            .windows(2)
+            .filter(|pair| matches!(pair[0].1, W::Duration(d) if d < HOLD_SECONDS) && pair[1].1 == W::Heading(false))
+            .map(|pair| pair[1].0)
+            .collect();
+        let rises: Vec<Duration> = writes
+            .windows(2)
+            .filter(|pair| {
+                matches!(pair[0].1, W::Duration(d) if d < HOLD_SECONDS && d > 0.0) && pair[1].1 == W::Heading(true)
+            })
+            .map(|pair| pair[1].0)
+            .collect();
+        assert!(falls.len() >= 10, "{}", falls.len());
+        for (rise, next_fall) in rises.iter().zip(falls.iter().skip(1)) {
+            // Lit for Calm's 1.2 s from when it moved: the gate, the latency and a
+            // poll's worth of slack after the write.
+            let lit = *next_fall - *rise;
+            let expected = CALM[0].lit + gate + LATENCY;
+            assert!(
+                lit + RISE_POLL >= expected && lit <= expected + RISE_POLL * 2,
+                "{lit:?}"
+            );
+        }
+        for (fall, rise) in falls.iter().zip(rises.iter()) {
+            assert_eq!(*rise - *fall, CALM[0].dark, "the dark beat is written as long as it is");
+        }
+    }
+
+    #[test]
+    fn every_blank_is_followed_by_the_keyboards_told_to_stay_lit() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("keyboards");
+        run(&logo, &marker, BlinkStyle::Alarm, secs(6));
+        let writes = logo.writes();
+        for (i, w) in writes.iter().enumerate() {
+            if *w == W::Heading(false) {
+                assert_eq!(writes.get(i + 1), Some(&W::Keyboards(true)), "after write {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_keyboards_follow_the_display_to_sleep_and_back() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("sleep");
+        let mut writes_while_asleep = None;
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(30), |logo, now| {
+            logo.awake.set(!(secs(8)..secs(16)).contains(&now));
+            if now >= secs(10) && writes_while_asleep.is_none() {
+                writes_while_asleep = Some(logo.writes().len());
+            }
+            if now >= secs(15) && now < secs(16) {
+                assert_eq!(
+                    Some(logo.writes().len()),
+                    writes_while_asleep,
+                    "nothing written while asleep"
+                );
+            }
+        });
+        let writes = logo.writes();
+        let slept = writes
+            .iter()
+            .position(|w| *w == W::Keyboards(false))
+            .expect("told to sleep");
+        assert_eq!(
+            writes[slept - 1],
+            W::Duration(0.0),
+            "the daemon's own sleep and wake get the automatic duration"
+        );
+        assert_eq!(
+            writes.iter().filter(|w| **w == W::Keyboards(false)).count(),
+            1,
+            "once, when it slept"
+        );
+        let woke = writes[slept..]
+            .iter()
+            .position(|w| *w == W::Keyboards(true))
+            .expect("told to wake");
+        assert!(
+            writes[slept + woke..].contains(&W::Heading(false)),
+            "it blinks again after the wake"
+        );
+        assert_eq!(logo.last_duration(), Some(0.0));
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn every_end_puts_the_logo_back_to_normal() {
+        for style in BlinkStyle::ALL.into_iter().filter(|&s| s != BlinkStyle::Off) {
+            for stop_ms in [50, 150, 700, 1_300, 2_200, 4_000, 6_100] {
+                let logo = FakeLogo::new(MODE_AUTO);
+                logo.gate.set(Duration::from_millis(300));
+                let (marker, path) = temp_marker("ends");
+                run(&logo, &marker, style, Duration::from_millis(stop_ms));
+                assert_eq!(logo.last_duration(), Some(0.0), "{style:?} at {stop_ms} ms");
+                assert_eq!(
+                    logo.writes().last(),
+                    Some(&W::Heading(true)),
+                    "{style:?} at {stop_ms} ms"
+                );
+                assert_eq!(logo.settled_level(), 1.0, "{style:?} at {stop_ms} ms");
+                assert!(!path.exists());
+            }
+        }
+    }
+
+    #[test]
+    fn a_logo_the_user_switched_off_is_left_alone() {
+        for mode in [MODE_OFF, 1, 7] {
+            let logo = FakeLogo::new(mode);
+            let (marker, path) = temp_marker("user-off");
+            let mut waits = 0;
+            let ended = blink(&logo, &marker, &BlinkStyle::Calm.moves(), |_| {
+                waits += 1;
+                true
+            });
+            assert_eq!(ended, Ended::Declined);
+            assert_eq!(logo.writes(), []);
+            assert_eq!(waits, 0, "it does not even wait");
+            assert!(!path.exists());
+        }
+    }
+
+    #[test]
+    fn another_app_driving_the_logo_is_left_alone() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.elsewhere.set(true);
+        let (marker, path) = temp_marker("elsewhere");
+        assert_eq!(run(&logo, &marker, BlinkStyle::Calm, secs(5)), Ended::Declined);
+        assert_eq!(logo.writes(), []);
+        assert!(!path.exists());
+
+        // One that starts during a blink ends it at the next cycle, put back.
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("elsewhere-later");
+        let ended = run_until(&logo, &marker, BlinkStyle::Calm, secs(60), |logo, now| {
+            logo.elsewhere.set(now >= secs(5));
+        });
+        assert_eq!(ended, Ended::Declined);
+        assert!(logo
+            .writes
+            .borrow()
+            .iter()
+            .all(|&(at, w)| at < secs(7) || !matches!(w, W::Heading(false))));
+        assert_eq!(logo.last_duration(), Some(0.0));
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn an_app_that_steps_aside_is_given_the_marker_and_a_moment_first() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.aside.set(true);
+        let (marker, path) = temp_marker("aside");
+        let mut first = None;
+        let ended = blink(&logo, &marker, &BlinkStyle::Calm.moves(), |time| {
+            if first.is_none() {
+                first = Some((time, logo.writes().len(), path.exists()));
+            }
+            logo.advance(time);
+            logo.now.get() >= secs(10)
+        });
+        assert_eq!(ended, Ended::Stopped);
+        assert_eq!(
+            first,
+            Some((LOAN_GRACE, 0, true)),
+            "the marker first, then the wait, then the first write"
+        );
+        assert!(logo.falls() >= 2, "it blinks after the wait");
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists());
+
+        // With no such app, the first write comes straight away.
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("no-aside");
+        let mut first_writes = None;
+        blink(&logo, &marker, &BlinkStyle::Calm.moves(), |_| {
+            first_writes.get_or_insert(logo.writes().len());
+            true
+        });
+        assert!(first_writes.is_some_and(|writes| writes > 0));
+    }
+
+    #[test]
+    fn the_app_quitting_during_that_moment_leaves_the_logo_untouched() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.aside.set(true);
+        let (marker, path) = temp_marker("aside-quit");
+        let ended = blink(&logo, &marker, &BlinkStyle::Calm.moves(), |_| true);
+        assert_eq!(ended, Ended::Stopped);
+        assert_eq!(logo.writes(), []);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn the_marker_names_the_blinker() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("names");
+        let mut seen = Vec::new();
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(5), |_, _| {
+            seen.push(std::fs::read_to_string(&path).ok());
+        });
+        let pid = format!("{}\n", std::process::id());
+        assert!(!seen.is_empty());
+        assert!(
+            seen.iter().all(|text| text.as_deref() == Some(pid.as_str())),
+            "{seen:?}"
+        );
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn no_marker_while_the_blink_waits_for_the_display() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.awake.set(false);
+        let (marker, path) = temp_marker("waits");
+        let (mut while_asleep, mut once_awake) = (false, false);
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(10), |logo, now| {
+            if logo.awake.get() {
+                once_awake |= path.exists();
+            } else {
+                while_asleep |= path.exists();
+            }
+            logo.awake.set(now >= secs(4));
+        });
+        assert!(
+            !while_asleep,
+            "a LogoLight with the lid closed is not paused for nothing"
+        );
+        assert!(once_awake);
+        assert!(!path.exists());
+    }
+
+    /// The times of the writes made from `from` to `to`.
+    fn write_times(logo: &FakeLogo, from: Duration, to: Duration) -> Vec<Duration> {
+        logo.writes
+            .borrow()
+            .iter()
+            .map(|&(at, _)| at)
+            .filter(|&at| at >= from && at < to)
+            .collect()
+    }
+
+    #[test]
+    fn a_blink_right_after_another_does_not_wait_for_logolight_again() {
+        let styles = BlinkStyles {
+            waiting: BlinkStyle::Fast,
+            ..WORK
+        };
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.aside.set(true);
+        let (marker, path) = temp_marker("loan-linger");
+        let mut script = Script::with(&logo, &[(0, 20_000, working()), (20_000, 40_000, waiting())], 45_000);
+        watch(&logo, &marker, styles, &mut script);
+        // The first blink waits: the work settles, the marker goes down, then the wait.
+        let first = write_times(&logo, Duration::ZERO, secs(60))[0];
+        assert!(first >= SETTLE + LOAN_GRACE, "first write at {first:?}");
+        // The change to waiting ends it and starts the next, with LogoLight still paused.
+        let around = write_times(&logo, secs(22), secs(30));
+        let gap = around.windows(2).map(|w| w[1] - w[0]).max().expect("writes");
+        assert!(gap < LOAN_GRACE, "a pause of {gap:?} at the change");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_blink_after_a_rest_waits_for_logolight_again() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.aside.set(true);
+        let (marker, _) = temp_marker("loan-again");
+        let mut script = Script::new(&logo, &[(0, 10_000), (20_000, 30_000)], 35_000);
+        watch(&logo, &marker, WORK, &mut script);
+        // The first ends once the rest has settled; the second waits like the first.
+        let second = write_times(&logo, secs(15), secs(60));
+        assert!(
+            second[0] >= secs(20) + SETTLE + LOAN_GRACE,
+            "its first write at {:?}",
+            second[0]
+        );
+    }
+
+    #[test]
+    fn under_the_closed_lid_the_marker_and_the_wait_come_before_the_logo_is_told() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.aside.set(true);
+        logo.close_the_lid();
+        let (marker, path) = temp_marker("loan-lid");
+        let mut first = None;
+        blink(&logo, &marker, &BlinkStyle::Calm.moves(), |time| {
+            if first.is_none() {
+                first = Some((time, logo.writes().len(), path.exists()));
+            }
+            logo.advance(time);
+            logo.now.get() >= secs(20)
+        });
+        assert_eq!(first, Some((LOAN_GRACE, 0, true)));
+        assert_eq!(
+            logo.writes().first(),
+            Some(&W::Lid(true)),
+            "then the lid, then the blink"
+        );
+        assert_eq!(logo.statuses(), [LidStatus::Blinking]);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn recover_leaves_the_closed_lid_to_a_logolight() {
+        for (elsewhere, aside) in [(true, false), (false, true)] {
+            let logo = FakeLogo::new(MODE_AUTO);
+            logo.elsewhere.set(elsewhere);
+            logo.aside.set(aside);
+            let (marker, path) = temp_marker("lid-logolight");
+            assert!(marker.set());
+            logo.close_the_lid();
+            // LogoLight lights the logo under the lid.
+            logo.told_open.set(true);
+            recover(&logo, &marker, &Marker(None));
+            assert_eq!(logo.lid_writes(), [], "elsewhere {elsewhere}, aside {aside}");
+            assert!(path.exists(), "tried again at a launch with the lid open");
+        }
+    }
+
+    #[test]
+    fn a_logo_switched_off_during_a_blink_stays_off() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("off-during");
+        let ended = run_until(&logo, &marker, BlinkStyle::Calm, secs(60), |logo, now| {
+            if now >= secs(5) {
+                logo.mode.set(MODE_OFF);
+            }
+        });
+        assert_eq!(ended, Ended::Declined);
+        assert!(
+            !logo.writes().iter().any(|w| matches!(w, W::Mode(_))),
+            "the setting is never written"
+        );
+        assert_eq!(logo.mode.get(), MODE_OFF);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_marker_that_cannot_be_written_refuses_the_blink() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        assert_eq!(run(&logo, &Marker(None), BlinkStyle::Calm, secs(5)), Ended::Declined);
+        assert_eq!(logo.writes(), []);
+    }
+
+    #[test]
+    fn nothing_is_written_while_the_logo_cannot_be_seen() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.awake.set(false);
+        let (marker, path) = temp_marker("not-lit");
+        let mut waits = Vec::new();
+        blink(&logo, &marker, &BlinkStyle::Calm.moves(), |time| {
+            waits.push(time);
+            waits.len() >= 3
+        });
+        assert_eq!(logo.writes(), []);
+        assert_eq!(waits, [NOT_LIT_RECHECK; 3]);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_refused_write_ends_the_blink_and_keeps_the_marker() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("refused");
+        let ended = run_until(&logo, &marker, BlinkStyle::Calm, secs(60), |logo, now| {
+            logo.refuse_writes.set(now >= secs(3));
+        });
+        assert_eq!(ended, Ended::Declined);
+        assert!(path.exists(), "the next launch tries again");
+        logo.refuse_writes.set(false);
+        recover(&logo, &marker, &Marker(None));
+        assert_eq!(logo.last_duration(), Some(0.0));
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn recover_puts_back_a_logo_a_killed_child_left_dark() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("killed");
+        // A blink stopped mid-fall without putting anything back: the child was killed.
+        assert!(marker.set());
+        assert!(logo.set_fade_duration(0.18) && logo.set_heading(false));
+        logo.advance(secs(1));
+        assert_eq!(logo.level(), 0.0);
+        recover(&logo, &marker, &Marker(None));
+        assert_eq!(logo.last_duration(), Some(0.0));
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists());
+    }
+
+    /// Run `style` with the lid closed from the start, until `stop_at`.
+    fn under_the_lid(logo: &FakeLogo, style: BlinkStyle, stop_at: Duration) -> Ended {
+        logo.close_the_lid();
+        let (marker, _) = temp_marker("under-lid");
+        run(logo, &marker, style, stop_at)
+    }
+
+    #[test]
+    fn with_the_lid_closed_it_blinks_on_and_the_keyboards_stay_dark() {
+        for style in [BlinkStyle::Breathe, BlinkStyle::Calm, BlinkStyle::Alarm] {
+            let logo = FakeLogo::new(MODE_AUTO);
+            let (marker, path) = temp_marker("lid-blinks");
+            let mut closed_at = None;
+            run_until(&logo, &marker, style, secs(60), |logo, now| {
+                if now >= secs(10) && closed_at.is_none() {
+                    logo.close_the_lid();
+                    closed_at = Some(now);
+                }
+            });
+            let since = logo.writes_since(closed_at.unwrap());
+            let told = since
+                .iter()
+                .position(|w| *w == W::Lid(true))
+                .expect("told the lid is open");
+            assert_eq!(
+                since[..told].iter().filter(|w| **w == W::Keyboards(false)).count(),
+                1,
+                "{style:?}: the keyboards are told the display is off first"
+            );
+            let falls = since[told..].iter().filter(|w| **w == W::Heading(false)).count();
+            assert!(falls >= 5, "{style:?}: it blinks on under the lid ({falls} Blanks)");
+            assert!(
+                !since[told..].contains(&W::Keyboards(true)),
+                "{style:?}: no keyboard lit under the closed lid"
+            );
+            // Told once, and at the end: back to normal, then the lid is closed
+            // again, so it goes dark.
+            assert_eq!(logo.lid_writes(), [W::Lid(true), W::Lid(false)], "{style:?}");
+            assert_eq!(
+                &since[since.len() - 2..],
+                [W::Heading(true), W::Lid(false)],
+                "{style:?}"
+            );
+            assert_eq!(logo.statuses(), [LidStatus::Blinking], "{style:?}");
+            assert_eq!(logo.last_duration(), Some(0.0));
+            assert!(!path.exists(), "{style:?}");
+        }
+    }
+
+    #[test]
+    fn the_logo_is_told_once_the_daemon_has_handled_the_lid() {
+        // The sensor says closed first; the daemon's own update would undo ours.
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.awake.set(false);
+        logo.lid.set(Some(true));
+        logo.handled.set(Some(false));
+        let (marker, _) = temp_marker("lid-late");
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(20), |logo, now| {
+            if now >= secs(1) {
+                logo.handled.set(Some(true));
+            }
+        });
+        let told_at = |logo: &FakeLogo| {
+            logo.writes
+                .borrow()
+                .iter()
+                .find(|(_, w)| *w == W::Lid(true))
+                .map(|&(at, _)| at)
+        };
+        let first = told_at(&logo).expect("told once the daemon had it");
+        assert!(first >= secs(1) && first < secs(2), "told at {first:?}");
+        assert_eq!(logo.statuses(), [LidStatus::Blinking]);
+
+        // A daemon that never says so (or cannot) does not hold the logo up for long.
+        for handled in [Some(false), None] {
+            let logo = FakeLogo::new(MODE_AUTO);
+            logo.awake.set(false);
+            logo.lid.set(Some(true));
+            logo.handled.set(handled);
+            let (marker, _) = temp_marker("lid-unhandled");
+            run(&logo, &marker, BlinkStyle::Calm, secs(20));
+            let first = told_at(&logo).expect("told anyway");
+            assert!(
+                first <= LOOK_EVERY * LID_HANDLED_LOOKS,
+                "{handled:?}: told at {first:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_closed_lid_that_keeps_the_logo_dark_says_so_and_tries_again_now_and_then() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.through_lid.set(false);
+        let (marker, path) = temp_marker("lid-dark");
+        logo.close_the_lid();
+        let mut tells_at_a_minute = None;
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(130), |logo, now| {
+            if now >= secs(60) && tells_at_a_minute.is_none() {
+                tells_at_a_minute = Some(logo.lid_writes().len());
+            }
+        });
+        assert_eq!(logo.statuses(), [LidStatus::StayedDark]);
+        let lid = logo.lid_writes();
+        assert!(
+            lid[..lid.len() - 1].iter().all(|w| *w == W::Lid(true)),
+            "never told closed in between: {lid:?}"
+        );
+        assert_eq!(lid.last(), Some(&W::Lid(false)), "put back at the end");
+        // Three tries in the first seconds, then one about every half minute.
+        let early = tells_at_a_minute.unwrap();
+        assert!(
+            (LID_TRIES as usize..=LID_TRIES as usize + 2).contains(&early),
+            "{early}"
+        );
+        let later = lid.len() - 1 - early;
+        assert!((1..=3).contains(&later), "{later} more in the next 70 s");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_dark_lid_that_lights_later_says_it_blinks() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.through_lid.set(false);
+        logo.close_the_lid();
+        let (marker, _) = temp_marker("lid-later");
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(120), |logo, now| {
+            if now >= secs(20) {
+                logo.through_lid.set(true);
+            }
+        });
+        assert_eq!(logo.statuses(), [LidStatus::StayedDark, LidStatus::Blinking]);
+        assert!(logo.falls() >= 10, "and blinks on from there");
+    }
+
+    #[test]
+    fn a_logo_the_daemon_takes_back_is_told_again() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.close_the_lid();
+        let (marker, _) = temp_marker("lid-taken");
+        let mut taken = false;
+        let mut back = false;
+        run_until(&logo, &marker, BlinkStyle::Breathe, secs(80), |logo, now| {
+            if now >= secs(30) && !taken {
+                // A keyboard came up: the daemon tells every module the lid is closed.
+                logo.told_open.set(false);
+                taken = true;
+            }
+            if now >= secs(45) && logo.factor().is_some_and(|f| f > 0.5) {
+                back = true;
+            }
+        });
+        assert!(back, "lit again under the lid");
+        assert_eq!(logo.lid_writes(), [W::Lid(true), W::Lid(true), W::Lid(false)]);
+        assert_eq!(logo.statuses(), [LidStatus::Blinking]);
+    }
+
+    #[test]
+    fn the_lid_opening_ends_it_without_a_word_to_the_lid() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.close_the_lid();
+        let (marker, path) = temp_marker("lid-opens");
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(40), |logo, now| {
+            if now >= secs(20) && !logo.awake.get() {
+                logo.open_the_lid();
+            }
+        });
+        assert_eq!(logo.lid_writes(), [W::Lid(true)], "the daemon told it the lid is open");
+        assert!(
+            logo.writes_since(secs(21)).contains(&W::Keyboards(true)),
+            "the keyboards follow the blink again"
+        );
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn unplugged_under_the_lid_the_logo_goes_dark() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.close_the_lid();
+        let (marker, _) = temp_marker("lid-unplugged");
+        let mut falls_once_dark = None;
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(40), |logo, now| {
+            logo.battery.set(now >= secs(20));
+            if now >= secs(23) && falls_once_dark.is_none() {
+                falls_once_dark = Some(logo.falls());
+            }
+        });
+        assert_eq!(logo.lid_writes(), [W::Lid(true), W::Lid(false)]);
+        assert_eq!(logo.statuses(), [LidStatus::Blinking, LidStatus::OnBattery]);
+        assert_eq!(Some(logo.falls()), falls_once_dark, "no blink on battery");
+        assert!(
+            !logo.writes_since(secs(23)).contains(&W::Heading(true)),
+            "and nothing lights it: the Mac is about to sleep"
+        );
+    }
+
+    #[test]
+    fn on_battery_or_with_keyboards_out_of_reach_a_closed_lid_stays_dark() {
+        for (battery, keyboards, status) in [
+            (true, true, LidStatus::OnBattery),
+            (false, false, LidStatus::NoKeyboards),
+        ] {
+            let logo = FakeLogo::new(MODE_AUTO);
+            logo.battery.set(battery);
+            logo.keyboards_reachable.set(keyboards);
+            under_the_lid(&logo, BlinkStyle::Calm, secs(30));
+            assert_eq!(logo.lid_writes(), [], "{status:?}");
+            assert!(!logo.writes().contains(&W::Heading(false)), "{status:?}");
+            assert_eq!(logo.statuses(), [status]);
+        }
+    }
+
+    #[test]
+    fn a_display_that_only_sleeps_is_not_a_closed_lid() {
+        for (lid, statuses) in [(Some(false), vec![]), (None, vec![LidStatus::NoLidSensor])] {
+            let logo = FakeLogo::new(MODE_AUTO);
+            logo.awake.set(false);
+            logo.lid.set(lid);
+            let (marker, _) = temp_marker("lid-asleep");
+            run(&logo, &marker, BlinkStyle::Calm, secs(30));
+            assert_eq!(logo.writes(), [], "{lid:?}");
+            assert_eq!(logo.statuses(), statuses, "{lid:?}");
+        }
+    }
+
+    #[test]
+    fn the_lid_sensor_wins_over_a_display_list_that_still_has_the_display() {
+        // What a Mac kept awake with no other display shows: the built-in display
+        // stays online and is not called asleep.
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("lid-sensor");
+        run_until(&logo, &marker, BlinkStyle::Calm, secs(40), |logo, now| {
+            if now >= secs(10) && logo.lid.get() != Some(true) {
+                logo.lid.set(Some(true));
+                logo.handled.set(Some(true));
+                logo.told_open.set(false);
+            }
+        });
+        let since = logo.writes_since(secs(10));
+        let told = since
+            .iter()
+            .position(|w| *w == W::Lid(true))
+            .expect("told the lid is open");
+        assert!(
+            !since[told..].contains(&W::Keyboards(true)),
+            "no keyboard lit under the lid"
+        );
+        assert_eq!(logo.statuses(), [LidStatus::Blinking]);
+    }
+
+    #[test]
+    fn recover_darkens_a_logo_a_killed_child_left_lit_under_the_closed_lid() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("lid-killed");
+        assert!(marker.set());
+        logo.close_the_lid();
+        assert!(logo.tell_lid(true));
+        recover(&logo, &marker, &Marker(None));
+        let writes = logo.writes();
+        assert_eq!(&writes[writes.len() - 2..], [W::Heading(true), W::Lid(false)]);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn the_status_line_reads_like_the_menu() {
+        assert_eq!(LidStatus::Blinking.text(), "blinking");
+        for status in [
+            LidStatus::Blinking,
+            LidStatus::StayedDark,
+            LidStatus::OnBattery,
+            LidStatus::NoKeyboards,
+            LidStatus::NoLidSensor,
+            LidStatus::Idle,
+            LidStatus::SwitchedOff,
+            LidStatus::LogoLight,
+            LidStatus::Refused,
+            LidStatus::Slept,
+        ] {
+            let text = status.text();
+            assert!(
+                !text.is_empty() && text.len() < 45 && !text.contains('\n'),
+                "{status:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn recover_needs_a_marker() {
+        let logo = FakeLogo::new(MODE_OFF);
+        let (marker, _) = temp_marker("no-marker");
+        let (legacy, _) = temp_marker("no-legacy");
+        recover(&logo, &marker, &legacy);
+        assert_eq!(logo.writes(), [], "without a marker a dark logo is the user's");
+    }
+
+    #[test]
+    fn recover_switches_back_on_a_logo_the_first_version_left_off() {
+        let logo = FakeLogo::new(MODE_OFF);
+        let (marker, _) = temp_marker("legacy-new");
+        let (legacy, legacy_path) = temp_marker("legacy");
+        assert!(legacy.set());
+        recover(&logo, &marker, &legacy);
+        assert_eq!(logo.writes(), [W::Mode(MODE_AUTO)]);
+        assert!(!legacy_path.exists());
+
+        // A lit logo with that marker only loses the marker.
+        let logo = FakeLogo::new(MODE_AUTO);
+        assert!(legacy.set());
+        recover(&logo, &marker, &legacy);
+        assert_eq!(logo.writes(), []);
+        assert!(!legacy_path.exists());
+    }
+
+    #[test]
+    fn a_change_counts_once_it_held() {
+        let t0 = Instant::now();
+        let mut settled = Settled::new(false, t0);
+        assert!(!settled.update(true, t0));
+        assert!(!settled.update(true, t0 + SETTLE - Duration::from_millis(1)));
+        assert!(settled.update(true, t0 + SETTLE));
+        // Back to false and on again within the time changes nothing.
+        let t1 = t0 + Duration::from_secs(10);
+        assert!(settled.update(false, t1));
+        assert!(settled.update(true, t1 + Duration::from_secs(1)));
+        assert!(settled.update(true, t1 + Duration::from_secs(9)));
+        assert!(settled.update(false, t1 + Duration::from_secs(10)));
+        assert!(!settled.update(false, t1 + Duration::from_secs(10) + SETTLE));
+    }
+
+    #[test]
+    fn a_new_dialog_is_judged_before_the_logo_would_follow_it() {
+        // The server's check of a new dialog (`STALE_CHECK_DELAY_MS`), which a
+        // prompt answered before its hook landed does not survive.
+        assert!(SETTLE >= Duration::from_secs(3));
+    }
+
+    /// A server that shows the given activity in the given spans of time, on the
+    /// fake logo's clock. The app goes away at `app_gone_at`.
+    struct Script {
+        start: Instant,
+        now: Rc<Cell<Duration>>,
+        spans: Vec<(u64, u64, Activity)>,
+        app_gone_at: u64,
+        /// When the Mac is found to have slept, once.
+        slept_at: Option<u64>,
+    }
+
+    impl Script {
+        fn new(logo: &FakeLogo, work: &[(u64, u64)], app_gone_at: u64) -> Self {
+            let spans: Vec<_> = work.iter().map(|&(from, to)| (from, to, working())).collect();
+            Self::with(logo, &spans, app_gone_at)
+        }
+
+        fn with(logo: &FakeLogo, spans: &[(u64, u64, Activity)], app_gone_at: u64) -> Self {
+            Script {
+                start: Instant::now(),
+                now: logo.now.clone(),
+                spans: spans.to_vec(),
+                app_gone_at,
+                slept_at: None,
+            }
+        }
+
+        fn elapsed_ms(&self) -> u64 {
+            self.now.get().as_millis() as u64
+        }
+    }
+
+    impl Signals for Script {
+        fn wait(&mut self, time: Duration) -> bool {
+            self.now.set(self.now.get() + time);
+            self.elapsed_ms() >= self.app_gone_at
+        }
+
+        fn activity(&self) -> Activity {
+            let t = self.elapsed_ms();
+            self.spans
+                .iter()
+                .find(|&&(from, to, _)| t >= from && t < to)
+                .map_or(Activity::default(), |&(_, _, activity)| activity)
+        }
+
+        fn now(&self) -> Instant {
+            self.start + self.now.get()
+        }
+
+        fn slept(&mut self) -> bool {
+            let due = self.slept_at.is_some_and(|at| self.elapsed_ms() >= at);
+            if due {
+                self.slept_at = None;
+            }
+            due
+        }
+    }
+
+    #[test]
+    fn with_the_lid_closed_and_no_agent_at_work_the_line_says_so() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.close_the_lid();
+        let (marker, _) = temp_marker("watch-lid-idle");
+        let mut script = Script::new(&logo, &[], 20_000);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.statuses(), [LidStatus::Idle]);
+        assert_eq!(logo.writes(), []);
+    }
+
+    #[test]
+    fn with_the_lid_closed_a_declined_blink_says_why() {
+        for (mode, elsewhere, why) in [
+            (MODE_OFF, false, LidStatus::SwitchedOff),
+            (MODE_AUTO, true, LidStatus::LogoLight),
+        ] {
+            let logo = FakeLogo::new(mode);
+            logo.elsewhere.set(elsewhere);
+            logo.close_the_lid();
+            let (marker, _) = temp_marker("watch-lid-declined");
+            let mut script = Script::new(&logo, &[(0, 30_000)], 30_000);
+            watch(&logo, &marker, WORK, &mut script);
+            // Idle while the work settles, then the reason.
+            assert_eq!(logo.statuses(), [LidStatus::Idle, why]);
+        }
+    }
+
+    #[test]
+    fn a_sleep_under_the_closed_lid_is_the_line_too() {
+        // Seen at a dark wake: the lid is still closed.
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.close_the_lid();
+        let (marker, _) = temp_marker("watch-slept");
+        let mut script = Script::new(&logo, &[], 20_000);
+        script.slept_at = Some(100);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.statuses(), [LidStatus::Slept]);
+
+        // A sleep with the lid open says nothing about the lid.
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("watch-slept-open");
+        let mut script = Script::new(&logo, &[], 20_000);
+        script.slept_at = Some(5_000);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.statuses(), []);
+    }
+
+    #[test]
+    fn work_then_rest_under_the_closed_lid_reads_blinking_then_idle() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        logo.close_the_lid();
+        let (marker, _) = temp_marker("watch-lid-work");
+        let mut script = Script::new(&logo, &[(0, 30_000)], 50_000);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.statuses(), [LidStatus::Idle, LidStatus::Blinking, LidStatus::Idle]);
+    }
+
+    const CYCLE_MS: u64 = (CALM[0].lit.as_millis() + CALM[0].dark.as_millis()) as u64;
+
+    #[test]
+    fn nothing_is_written_while_no_agent_works() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("watch-quiet");
+        let mut script = Script::new(&logo, &[], 60_000);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.writes(), []);
+    }
+
+    #[test]
+    fn a_short_flicker_of_work_does_not_blink() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("watch-flicker");
+        let mut script = Script::new(&logo, &[(1_000, 2_500)], 60_000);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.writes(), []);
+    }
+
+    #[test]
+    fn the_switch_off_shows_nothing_whatever_the_styles() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("watch-switch-off");
+        let styles = BlinkStyles { enabled: false, ..WORK };
+        let mut script = Script::new(&logo, &[(0, 30_000)], 40_000);
+        watch(&logo, &marker, styles, &mut script);
+        assert_eq!(logo.writes(), []);
+    }
+
+    #[test]
+    fn it_blinks_for_the_length_of_the_work_and_ends_lit() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("watch-turn");
+        let mut script = Script::new(&logo, &[(1_000, 21_000)], 60_000);
+        watch(&logo, &marker, WORK, &mut script);
+        let falls = logo.falls() as u64;
+        // Settling delays the start and the end alike, so the blink lasts as long
+        // as the 20 s of work did, with one fall a cycle.
+        let cycles = 20_000 / CYCLE_MS;
+        assert!(falls >= cycles, "{falls} falls, {cycles} cycles");
+        assert!(falls <= cycles + 2, "{falls} falls, {cycles} cycles");
+        assert_eq!(logo.last_duration(), Some(0.0));
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn the_end_of_the_work_relights_a_logo_in_the_middle_of_a_dark_beat() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("watch-stop");
+        // Started at about 4.25 s, a dark beat runs from every 2 s after that, and
+        // work that ends at 5.5 s settles at 8.5 s, inside the third one.
+        let mut script = Script::new(&logo, &[(1_000, 5_500)], 60_000);
+        let mut level_at_stop = None;
+        struct Watching<'a>(&'a mut Script, &'a FakeLogo, &'a mut Option<f64>);
+        impl Signals for Watching<'_> {
+            fn wait(&mut self, time: Duration) -> bool {
+                if self.0.elapsed_ms() >= 8_500 && self.2.is_none() {
+                    *self.2 = Some(self.1.level());
+                }
+                self.0.wait(time)
+            }
+            fn activity(&self) -> Activity {
+                self.0.activity()
+            }
+            fn now(&self) -> Instant {
+                self.0.now()
+            }
+        }
+        watch(
+            &logo,
+            &marker,
+            WORK,
+            &mut Watching(&mut script, &logo, &mut level_at_stop),
+        );
+        assert_eq!(level_at_stop, Some(0.0), "it was dark when the work ended");
+        assert_eq!(logo.falls(), 3);
+        assert_eq!(logo.settled_level(), 1.0);
+    }
+
+    #[test]
+    fn a_gap_between_two_turns_does_not_stop_the_blink() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, _) = temp_marker("watch-gap");
+        let mut script = Script::new(&logo, &[(1_000, 15_000), (16_000, 30_000)], 60_000);
+        watch(&logo, &marker, WORK, &mut script);
+        let falls = logo.falls() as u64;
+        assert!(falls >= (29_000 - 2 * SETTLE.as_millis() as u64) / CYCLE_MS, "{falls}");
+    }
+
+    #[test]
+    fn the_app_going_away_in_a_dark_beat_puts_the_logo_back() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("watch-gone");
+        // Work from the start; the first dark beat begins once it has settled.
+        let mut script = Script::new(&logo, &[(0, 60_000)], 3_500);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.falls(), 1);
+        assert_eq!(logo.last_duration(), Some(0.0));
+        assert_eq!(logo.settled_level(), 1.0);
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_logo_the_user_switched_off_is_not_asked_again_during_the_work() {
+        let logo = FakeLogo::new(MODE_OFF);
+        let (marker, _) = temp_marker("watch-declined");
+        let mut script = Script::new(&logo, &[(0, 30_000)], 60_000);
+        watch(&logo, &marker, WORK, &mut script);
+        assert_eq!(logo.writes(), []);
+    }
+
+    #[test]
+    fn after_the_agents_finish_it_may_ask_again() {
+        // Declined in the first turn, the logo is back on for the second.
+        let logo = FakeLogo::new(MODE_OFF);
+        let (marker, _) = temp_marker("watch-again");
+        let mut script = Script::new(&logo, &[(0, 5_000), (20_000, 30_000)], 60_000);
+        struct TurnsOn<'a>(&'a mut Script, &'a FakeLogo);
+        impl Signals for TurnsOn<'_> {
+            fn wait(&mut self, time: Duration) -> bool {
+                let gone = self.0.wait(time);
+                if self.0.elapsed_ms() >= 10_000 {
+                    self.1.mode.set(MODE_AUTO);
+                }
+                gone
+            }
+            fn activity(&self) -> Activity {
+                self.0.activity()
+            }
+            fn now(&self) -> Instant {
+                self.0.now()
+            }
+        }
+        watch(&logo, &marker, WORK, &mut TurnsOn(&mut script, &logo));
+        assert!(logo.falls() > 0, "{:?}", logo.writes());
+        assert_eq!(logo.settled_level(), 1.0);
+    }
+
+    #[test]
+    fn the_connection_line_round_trips_with_and_without_a_login() {
+        for authorization in [None, Some("Basic abc".to_string())] {
+            let line = serde_json::to_string(&Connection {
+                servers: vec![Target {
+                    server: "http://127.0.0.1:3000/".into(),
+                    authorization: authorization.clone(),
+                }],
+                styles: WORK,
+            })
+            .unwrap();
+            assert!(!line.contains('\n'), "one line");
+            let back: Connection = serde_json::from_str(&line).unwrap();
+            assert_eq!(back.servers[0].server, "http://127.0.0.1:3000/");
+            assert_eq!(back.servers[0].authorization, authorization);
+            assert_eq!(back.styles, WORK);
+        }
+    }
+
+    #[test]
+    fn every_style_but_off_starts_with_a_fall_and_alternates() {
+        for style in BlinkStyle::ALL {
+            let moves = style.moves();
+            if style == BlinkStyle::Off {
+                assert!(moves.is_empty());
+                continue;
+            }
+            assert!(moves.len() >= 2 && moves.len() % 2 == 0, "{style:?}");
+            for (i, step) in moves.iter().enumerate() {
+                assert_eq!(step.lit, i % 2 == 1, "{style:?}");
+                assert!(!step.fade.is_zero() && !step.wait.is_zero(), "{style:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_hard_style_keeps_its_rhythm() {
+        // The waits add up to the beats, so a hard style's cycle is what it says.
+        for style in BlinkStyle::ALL {
+            let Rhythm::Hard(beats) = style.rhythm() else { continue };
+            let beats: Duration = beats.iter().map(|beat| beat.dark + beat.lit).sum();
+            let moves: Duration = style.moves().iter().map(|step| step.wait).sum();
+            assert_eq!(beats, moves, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn no_style_flashes_more_than_three_times_in_any_second() {
+        for style in BlinkStyle::ALL {
+            let moves = style.moves();
+            let mut falls = Vec::new();
+            let mut at = Duration::ZERO;
+            for step in moves.iter().cycle().take(80) {
+                if !step.lit {
+                    falls.push(at);
+                }
+                at += step.wait;
+            }
+            for (i, from) in falls.iter().enumerate() {
+                let in_a_second = falls[i..].iter().filter(|&&t| t - *from < Duration::from_secs(1));
+                assert!(in_a_second.count() <= 3, "{style:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_menu_id_names_its_state_and_style_and_nothing_else() {
+        for signal in Signal::ALL {
+            for style in BlinkStyle::ALL {
+                assert_eq!(BlinkStyle::from_menu_id(&style.menu_id(signal)), Some((signal, style)));
+            }
+        }
+        assert_eq!(BlinkStyle::from_menu_id("reload"), None);
+        assert_eq!(BlinkStyle::from_menu_id("logo-blink-calm"), None);
+        assert_eq!(BlinkStyle::from_menu_id(""), None);
+    }
+
+    const ALL_ON: BlinkStyles = BlinkStyles {
+        enabled: true,
+        working: BlinkStyle::Breathe,
+        waiting: BlinkStyle::Wink,
+        needs_you: BlinkStyle::Alarm,
+    };
+
+    #[test]
+    fn the_most_urgent_state_wins() {
+        let everything = Activity {
+            working: true,
+            waiting: true,
+            needs_you: true,
+        };
+        assert_eq!(ALL_ON.pick(everything), BlinkStyle::Alarm);
+        assert_eq!(
+            ALL_ON.pick(Activity {
+                needs_you: false,
+                ..everything
+            }),
+            BlinkStyle::Wink
+        );
+        assert_eq!(ALL_ON.pick(working()), BlinkStyle::Breathe);
+        assert_eq!(ALL_ON.pick(Activity::default()), BlinkStyle::Off);
+        let switched_off = BlinkStyles {
+            enabled: false,
+            ..ALL_ON
+        };
+        assert_eq!(switched_off.pick(everything), BlinkStyle::Off);
+    }
+
+    #[test]
+    fn a_state_set_to_off_falls_through_to_the_next_one() {
+        let everything = Activity {
+            working: true,
+            waiting: true,
+            needs_you: true,
+        };
+        let mut styles = ALL_ON;
+        styles.needs_you = BlinkStyle::Off;
+        assert_eq!(styles.pick(everything), BlinkStyle::Wink);
+        styles.waiting = BlinkStyle::Off;
+        assert_eq!(styles.pick(everything), BlinkStyle::Breathe);
+        styles.working = BlinkStyle::Off;
+        assert_eq!(styles.pick(everything), BlinkStyle::Off);
+    }
+
+    #[test]
+    fn a_state_with_no_style_touches_nothing_not_even_the_marker() {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("no-style");
+        struct Watching<'a>(Script, &'a PathBuf);
+        impl Signals for Watching<'_> {
+            fn wait(&mut self, time: Duration) -> bool {
+                assert!(!self.1.exists(), "no marker was ever needed");
+                self.0.wait(time)
+            }
+            fn activity(&self) -> Activity {
+                self.0.activity()
+            }
+            fn now(&self) -> Instant {
+                self.0.now()
+            }
+        }
+        let script = Script::with(&logo, &[(0, 30_000, waiting())], 40_000);
+        watch(&logo, &marker, WORK, &mut Watching(script, &path));
+        assert_eq!(logo.writes(), []);
+    }
+
+    fn falls_with(styles: BlinkStyles, spans: &[(u64, u64, Activity)], end: u64) -> usize {
+        let logo = FakeLogo::new(MODE_AUTO);
+        let (marker, path) = temp_marker("phases");
+        let mut script = Script::with(&logo, spans, end);
+        watch(&logo, &marker, styles, &mut script);
+        assert_eq!(logo.settled_level(), 1.0, "it ends lit");
+        assert_eq!(logo.last_duration(), Some(0.0));
+        assert!(!path.exists());
+        logo.falls()
+    }
+
+    #[test]
+    fn a_change_of_state_moves_to_the_other_rhythm_and_back() {
+        let styles = BlinkStyles {
+            working: BlinkStyle::Calm,
+            ..ALL_ON
+        };
+        let alone = falls_with(styles, &[(0, 60_000, working())], 60_000);
+        let interrupted = falls_with(
+            styles,
+            &[
+                (0, 20_000, working()),
+                (20_000, 40_000, needs_you()),
+                (40_000, 60_000, working()),
+            ],
+            60_000,
+        );
+        // About 29 falls of Calm alone, and Alarm's 2 a second for a third of the
+        // time. Calm alone again at the end ends the same as it began.
+        assert!((27..=31).contains(&alone), "{alone}");
+        assert!(interrupted >= alone + 20, "{interrupted} against {alone}");
+    }
+
+    #[test]
+    fn red_interrupts_yellow_and_yellow_comes_back() {
+        let yellow_only = falls_with(ALL_ON, &[(0, 60_000, waiting())], 60_000);
+        let with_red = falls_with(
+            ALL_ON,
+            &[
+                (0, 20_000, waiting()),
+                (20_000, 40_000, needs_you()),
+                (40_000, 60_000, waiting()),
+            ],
+            60_000,
+        );
+        assert!(with_red > yellow_only * 3, "{with_red} against {yellow_only}");
+    }
+
+    #[test]
+    fn the_recommended_styles_rise_with_the_need() {
+        // Steady, then a slow soft breath, then a plain blink, then flashes: each
+        // more urgent state moves the logo more often.
+        let per_minute = |style: BlinkStyle| {
+            let cycle: Duration = style.moves().iter().map(|step| step.wait).sum();
+            let falls = style.moves().iter().filter(|step| !step.lit).count();
+            falls as f64 * 60.0 / cycle.as_secs_f64()
+        };
+        let r = BlinkStyles::RECOMMENDED;
+        assert!(per_minute(r.working) < per_minute(r.waiting));
+        assert!(per_minute(r.waiting) * 2.0 < per_minute(r.needs_you));
+        // Busy is soft, you are hard.
+        assert!(matches!(r.working.rhythm(), Rhythm::Soft(_)));
+        assert!(matches!(r.waiting.rhythm(), Rhythm::Hard(_)));
+        assert!(matches!(r.needs_you.rhythm(), Rhythm::Hard(_)));
+    }
+
+    #[test]
+    fn alarm_is_the_sharpest_style_a_second_can_hold() {
+        let flashes = |style: BlinkStyle| {
+            let cycle: Duration = style.moves().iter().map(|step| step.wait).sum();
+            style.moves().iter().filter(|step| !step.lit).count() as f64 / cycle.as_secs_f64()
+        };
+        assert!(flashes(BlinkStyle::Alarm) > flashes(BlinkStyle::Fast));
+        assert!(flashes(BlinkStyle::Alarm) > flashes(BlinkStyle::Heartbeat) * 2.0);
+    }
+
+    #[test]
+    fn the_setting_reads_every_shape_it_has_had() {
+        let read = |text: &str| BlinkStyles::read(&serde_json::from_str(text).unwrap());
+        // A new Mac: the switch off, the recommended styles ready behind it.
+        assert_eq!(
+            BlinkStyles::default(),
+            BlinkStyles {
+                enabled: false,
+                ..BlinkStyles::RECOMMENDED
+            }
+        );
+        // The one style of the first version keeps meaning work, and brings the alerts.
+        assert_eq!(
+            read(r#""heartbeat""#),
+            BlinkStyles {
+                enabled: true,
+                working: BlinkStyle::Heartbeat,
+                waiting: BlinkStyle::Wink,
+                needs_you: BlinkStyle::Alarm,
+            }
+        );
+        assert_eq!(read(r#""off""#), BlinkStyles::default());
+        assert_eq!(read(r#""strobe""#), BlinkStyles::default());
+        assert_eq!(read("3"), BlinkStyles::default());
+        assert_eq!(read("null"), BlinkStyles::default());
+        // A style per state, before the switch: what was chosen stays, and is on.
+        assert_eq!(
+            read(r#"{"working":"heartbeat","waiting":"off","needsYou":"alarm"}"#),
+            BlinkStyles {
+                enabled: true,
+                working: BlinkStyle::Heartbeat,
+                waiting: BlinkStyle::Off,
+                needs_you: BlinkStyle::Alarm,
+            }
+        );
+        // All three off was that version's default: never touched.
+        assert_eq!(
+            read(r#"{"working":"off","waiting":"off","needsYou":"off"}"#),
+            BlinkStyles::default()
+        );
+        // A bad style costs its own state, not the others.
+        assert_eq!(
+            read(r#"{"enabled":true,"working":"calm","waiting":"strobe","needsYou":"alarm"}"#),
+            BlinkStyles {
+                enabled: true,
+                working: BlinkStyle::Calm,
+                waiting: BlinkStyle::Off,
+                needs_you: BlinkStyle::Alarm,
+            }
+        );
+        // A missing state takes the recommended style; a bad switch is off.
+        assert_eq!(
+            read(r#"{"enabled":"yes","working":"calm"}"#),
+            BlinkStyles {
+                enabled: false,
+                working: BlinkStyle::Calm,
+                ..BlinkStyles::RECOMMENDED
+            }
+        );
+        // The switch off keeps the styles behind it.
+        let off = BlinkStyles {
+            enabled: false,
+            ..ALL_ON
+        };
+        assert_eq!(BlinkStyles::read(&serde_json::to_value(off).unwrap()), off);
+        let saved = serde_json::to_value(ALL_ON).unwrap();
+        assert_eq!(saved["needsYou"], "alarm");
+        assert_eq!(saved["working"], "breathe");
+        assert_eq!(saved["enabled"], true);
+        assert_eq!(BlinkStyles::read(&saved), ALL_ON);
+    }
+
+    #[test]
+    fn the_switch_and_the_styles_decide_together() {
+        assert!(!WORK.wants_alerts());
+        assert!(ALL_ON.wants_alerts());
+        assert!(!BlinkStyles::default().active(), "off on a new Mac");
+        assert!(BlinkStyles::default().any_style());
+        assert!(WORK.active());
+        assert!(!BlinkStyles {
+            enabled: false,
+            ..ALL_ON
+        }
+        .wants_alerts());
+        let nothing = BlinkStyles {
+            enabled: true,
+            working: BlinkStyle::Off,
+            waiting: BlinkStyle::Off,
+            needs_you: BlinkStyle::Off,
+        };
+        assert!(!nothing.active());
+    }
+
+    #[test]
+    fn a_watcher_with_nothing_to_watch_starts_nothing() {
+        let mut watcher = Watcher::default();
+        watcher.sync(None);
+        assert!(watcher.current.is_none());
+    }
+
+    #[test]
+    fn several_servers_merge_into_one_logo() {
+        assert_eq!(merged(&[]), Activity::default());
+        assert_eq!(merged(&[working(), Activity::default()]), working());
+        let all = merged(&[working(), needs_you(), waiting()]);
+        assert!(all.working && all.waiting && all.needs_you);
+    }
+
+    #[test]
+    fn the_child_line_names_every_server() {
+        let line = serde_json::to_string(&Connection {
+            servers: vec![
+                Target {
+                    server: "http://127.0.0.1:3000/".into(),
+                    authorization: None,
+                },
+                Target {
+                    server: "https://studio.example.ts.net/".into(),
+                    authorization: Some("Basic eA==".into()),
+                },
+            ],
+            styles: WORK,
+        })
+        .unwrap();
+        let back: Connection = serde_json::from_str(&line).unwrap();
+        assert_eq!(back.servers.len(), 2);
+        assert_eq!(back.servers[1].authorization.as_deref(), Some("Basic eA=="));
     }
 }

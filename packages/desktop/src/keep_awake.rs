@@ -847,4 +847,769 @@ mod system {
             self.set_hold(Hold::None);
         }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// What this Mac answers, for a look by hand on a real Mac:
+        /// `cargo test what_this_mac_answers -- --ignored --nocapture`, with
+        /// `pmset -g assertions | grep -i codeman` in another terminal.
+        #[test]
+        #[ignore]
+        fn what_this_mac_answers() {
+            println!("has a lid: {}", has_lid());
+            println!("on battery: {}", on_battery());
+            println!("addresses: {:?}", local_addresses());
+            let mut mac = Mac::new();
+            mac.set_hold(Hold::Holding);
+            println!("holding for 15 s");
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            mac.set_hold(Hold::Watching);
+            println!("watching for 15 s");
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            mac.set_hold(Hold::None);
+            println!("let go");
+        }
+
+        /// The exact AppleScript the app runs, compiled by macOS without running it
+        /// (no prompt, nothing as root). Also in the gate, since it needs no hardware.
+        #[test]
+        fn the_admin_script_compiles() {
+            use super::super::{applescript, remove_command, REMOVE_PROMPT};
+            let out_dir = std::env::temp_dir().join(format!("keep-awake-osa-{}", std::process::id()));
+            std::fs::create_dir_all(&out_dir).unwrap();
+            let script = applescript(&remove_command(""), REMOVE_PROMPT).unwrap();
+            let out = std::process::Command::new("/usr/bin/osacompile")
+                .arg("-e")
+                .arg(&script)
+                .arg("-o")
+                .arg(out_dir.join("remove.scpt"))
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            let _ = std::fs::remove_dir_all(&out_dir);
+        }
+
+        /// This process's lines in `pmset -g assertions`.
+        fn own_assertions() -> String {
+            let out = std::process::Command::new("/usr/bin/pmset")
+                .args(["-g", "assertions"])
+                .output()
+                .unwrap();
+            let pid = format!("pid {}(", std::process::id());
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .filter(|line| line.contains(&pid))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+
+        /// The whole chain on a real Mac: the worker thread, the poller and the
+        /// assertion, against a stand-in server on loopback whose agent works.
+        /// `cargo test holds_while_a_local_server_says_an_agent_works -- --ignored --nocapture`
+        #[test]
+        #[ignore]
+        fn holds_while_a_local_server_says_an_agent_works() {
+            use super::super::{KeepAwake, Mode, Settings, Watch};
+            use std::io::{Read, Write};
+            use std::sync::{Arc, Mutex};
+            use std::time::Duration;
+
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                for mut stream in listener.incoming().flatten() {
+                    let mut request = [0u8; 4096];
+                    let _ = stream.read(&mut request);
+                    let body = r#"{"success":true,"data":[{"status":"busy","mode":"claude"}]}"#;
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                }
+            });
+            let lines = Arc::new(Mutex::new(Vec::new()));
+            let seen = lines.clone();
+            let mut keep = KeepAwake::new(move |_, line| seen.lock().unwrap().push(line));
+            assert!(own_assertions().is_empty());
+            keep.sync(Some(Watch {
+                server: Url::parse(&format!("http://127.0.0.1:{port}/")).unwrap(),
+                authorization: None,
+                settings: Settings {
+                    mode: Mode::WhileWorking,
+                    ac_only: true,
+                    lid: false,
+                },
+            }));
+            std::thread::sleep(Duration::from_secs(3));
+            let held = own_assertions();
+            println!("while the agent works:\n{held}");
+            assert!(held.contains("PreventUserIdleSystemSleep"), "{held}");
+            println!("status lines: {:?}", lines.lock().unwrap());
+            keep.sync(None);
+            std::thread::sleep(Duration::from_secs(1));
+            let after = own_assertions();
+            println!("after the app watches nothing: {after:?}");
+            assert!(after.is_empty(), "{after}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::agents::Activity;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    fn url(text: &str) -> Url {
+        Url::parse(text).unwrap()
+    }
+
+    const WORK: Settings = Settings {
+        mode: Mode::WhileWorking,
+        ac_only: true,
+        lid: false,
+    };
+    const ALWAYS: Settings = Settings {
+        mode: Mode::Always,
+        ac_only: true,
+        lid: false,
+    };
+    const HERE: Facts = Facts {
+        local: true,
+        on_battery: false,
+        agents: Agents::Working,
+    };
+
+    #[test]
+    fn the_setting_reads_each_field_on_its_own() {
+        assert_eq!(Settings::read(&Value::Null), Settings::default());
+        assert_eq!(Settings::default().mode, Mode::Off);
+        assert!(Settings::default().ac_only);
+        assert!(!Settings::default().lid);
+        let read = Settings::read(&serde_json::json!({ "mode": "whileWorking", "acOnly": false, "lid": true }));
+        assert_eq!(
+            read,
+            Settings {
+                mode: Mode::WhileWorking,
+                ac_only: false,
+                lid: true
+            }
+        );
+        // A mode from a later version, and fields of the wrong type: each its default.
+        let read = Settings::read(&serde_json::json!({ "mode": "sometimes", "acOnly": "no", "lid": 1 }));
+        assert_eq!(read, Settings::default());
+        let read = Settings::read(&serde_json::json!({ "mode": "always" }));
+        assert_eq!(read, ALWAYS);
+    }
+
+    #[test]
+    fn the_setting_round_trips() {
+        let settings = Settings {
+            mode: Mode::Always,
+            ac_only: false,
+            lid: true,
+        };
+        let text = serde_json::to_value(settings).unwrap();
+        assert_eq!(
+            text,
+            serde_json::json!({ "mode": "always", "acOnly": false, "lid": true })
+        );
+        assert_eq!(Settings::read(&text), settings);
+    }
+
+    #[test]
+    fn the_grace_is_the_one_the_status_line_names() {
+        assert_eq!(GRACE, Duration::from_secs(5 * 60));
+        assert!(Status::Recently.text().contains("5 minutes"));
+    }
+
+    #[test]
+    fn closing_the_window_hides_the_app_only_while_it_watches_this_mac() {
+        let own = || vec!["192.168.1.20".parse::<IpAddr>().unwrap()];
+        let unread = || -> Vec<IpAddr> { panic!("the addresses decide nothing here") };
+        let here = url("http://127.0.0.1:3000/");
+        let lan = url("http://192.168.1.20:3000/");
+        let elsewhere = url("http://192.168.1.21:3000/");
+        for mode in [Mode::WhileWorking, Mode::Always] {
+            // Keep-awake ends with the app, so the red button must not end it.
+            assert!(close_hides_app(mode, Some(&here), own), "{mode:?}");
+            assert!(close_hides_app(mode, Some(&lan), own), "{mode:?}");
+            // Another machine's Codeman, or the connect page: nothing is kept
+            // awake, so closing the window quits.
+            assert!(!close_hides_app(mode, Some(&elsewhere), own), "{mode:?}");
+            assert!(!close_hides_app(mode, None, unread), "{mode:?}");
+        }
+        // Off quits as it always did.
+        assert!(!close_hides_app(Mode::Off, Some(&here), unread));
+    }
+
+    #[test]
+    fn a_menu_id_names_one_mode() {
+        for mode in Mode::ALL {
+            assert_eq!(Mode::from_menu_id(mode.menu_id()), Some(mode));
+        }
+        assert_eq!(Mode::from_menu_id(AC_ONLY_ID), None);
+        assert_eq!(Mode::from_menu_id(LID_ID), None);
+    }
+
+    #[test]
+    fn it_holds_while_agents_work_and_for_the_grace_after() {
+        assert!(decide(WORK, HERE).hold);
+        let recently = Facts {
+            agents: Agents::WorkedRecently,
+            ..HERE
+        };
+        assert_eq!(decide(WORK, recently).status, Status::Recently);
+        assert!(decide(WORK, recently).hold);
+        for agents in [Agents::Idle, Agents::Unknown, Agents::Refused] {
+            assert!(!decide(WORK, Facts { agents, ..HERE }).hold, "{agents:?}");
+        }
+    }
+
+    #[test]
+    fn always_holds_whatever_the_agents_do() {
+        let idle = Facts {
+            agents: Agents::Unknown,
+            ..HERE
+        };
+        assert_eq!(decide(ALWAYS, idle).status, Status::Always);
+        assert!(decide(ALWAYS, idle).hold);
+    }
+
+    #[test]
+    fn off_and_a_server_elsewhere_never_hold() {
+        let off = Settings {
+            mode: Mode::Off,
+            ..ALWAYS
+        };
+        assert_eq!(decide(off, HERE).status, Status::Off);
+        assert!(!decide(off, HERE).hold);
+        let elsewhere = Facts { local: false, ..HERE };
+        for settings in [WORK, ALWAYS] {
+            assert_eq!(decide(settings, elsewhere).status, Status::Remote);
+            assert!(!decide(settings, elsewhere).hold);
+        }
+    }
+
+    #[test]
+    fn battery_pauses_it_only_when_asked_to() {
+        let battery = Facts {
+            on_battery: true,
+            ..HERE
+        };
+        assert_eq!(decide(ALWAYS, battery).status, Status::OnBattery);
+        assert!(!decide(ALWAYS, battery).hold);
+        let anywhere = Settings {
+            ac_only: false,
+            ..ALWAYS
+        };
+        assert!(decide(anywhere, battery).hold);
+    }
+
+    #[test]
+    fn the_lid_needs_the_setting_mains_and_a_hold() {
+        let lid = Settings { lid: true, ..WORK };
+        assert!(decide(lid, HERE).lid);
+        assert!(!decide(WORK, HERE).lid, "setting off");
+        assert!(
+            !decide(
+                lid,
+                Facts {
+                    agents: Agents::Idle,
+                    ..HERE
+                }
+            )
+            .lid,
+            "nothing held"
+        );
+        // Never on battery, even when the idle hold goes on there.
+        let anywhere = Settings { ac_only: false, ..lid };
+        let battery = Facts {
+            on_battery: true,
+            ..HERE
+        };
+        assert!(decide(anywhere, battery).hold);
+        assert!(!decide(anywhere, battery).lid);
+    }
+
+    #[test]
+    fn the_status_line_says_what_the_lid_does() {
+        let lid = Settings { lid: true, ..WORK };
+        let held = Lid::Held { slept: None };
+        let line = |settings, facts, lid: &Lid| status_line(decide(settings, facts), settings, facts, lid);
+        assert_eq!(line(WORK, HERE, &Lid::Off), "Awake: agents working");
+        assert_eq!(line(lid, HERE, &held), "Awake: agents working, lid closed too");
+        assert_eq!(
+            line(lid, HERE, &Lid::Starting),
+            "Awake: agents working, lid closed in a moment"
+        );
+        // It held and the Mac slept all the same: the line is the evidence.
+        let slept = Lid::Held {
+            slept: Some("07:42".into()),
+        };
+        assert_eq!(
+            line(lid, HERE, &slept),
+            "Awake: agents working, lid closed too, but the Mac slept until 07:42"
+        );
+        // At a display Codeman writes nothing, and the line must not read as if it did.
+        assert_eq!(
+            line(lid, HERE, &Lid::Docked { slept: None }),
+            "Awake: agents working, lid left to macOS at a display"
+        );
+        let slept_docked = Lid::Docked {
+            slept: Some("07:42".into()),
+        };
+        assert_eq!(
+            line(lid, HERE, &slept_docked),
+            "Awake: agents working, lid left to macOS at a display, but the Mac slept until 07:42"
+        );
+        assert_eq!(
+            line(lid, HERE, &Lid::Refused),
+            "Awake: agents working, not with the lid closed: macOS refused it"
+        );
+        assert_eq!(
+            line(lid, HERE, &Lid::Failed),
+            "Awake: agents working, not with the lid closed: it could not start"
+        );
+        // The app's reading of the power source, and the keeper's own.
+        let battery = Facts {
+            on_battery: true,
+            ..HERE
+        };
+        let anywhere = Settings { ac_only: false, ..lid };
+        for said in [&Lid::Off, &held] {
+            assert_eq!(
+                line(anywhere, battery, said),
+                "Awake: agents working, not with the lid closed on battery"
+            );
+        }
+        assert_eq!(
+            line(lid, HERE, &Lid::OnBattery),
+            "Awake: agents working, not with the lid closed on battery"
+        );
+        // Not held: nothing about the lid.
+        let idle = Facts {
+            agents: Agents::Idle,
+            ..HERE
+        };
+        assert_eq!(line(lid, idle, &held), "Sleeps as usual: no agent working");
+    }
+
+    #[test]
+    fn this_mac_is_loopback_or_one_of_its_own_addresses() {
+        let own: Vec<IpAddr> = vec!["192.168.1.20".parse().unwrap(), "fd7a::5".parse().unwrap()];
+        assert!(is_this_mac(&url("http://127.0.0.1:3000/"), &own));
+        assert!(is_this_mac(&url("http://localhost:3000/"), &own));
+        assert!(is_this_mac(&url("http://[::1]:3000/"), &own));
+        assert!(is_this_mac(&url("http://192.168.1.20:3000/"), &own));
+        assert!(is_this_mac(&url("https://[fd7a::5]/codeman/"), &own));
+        assert!(!is_this_mac(&url("http://192.168.1.21:3000/"), &own));
+        // A name is never looked up, this Mac's own included.
+        assert!(!is_this_mac(&url("https://mac.tailnet.ts.net/"), &own));
+        assert!(!is_this_mac(&url("http://evil.localhost:3000/"), &own));
+    }
+
+    #[test]
+    fn the_removal_fits_in_an_applescript_string() {
+        let script = applescript(&remove_command(""), REMOVE_PROMPT).expect("no quote or backslash");
+        assert!(script.starts_with("do shell script \""));
+        assert!(script.ends_with("with administrator privileges"));
+        assert_eq!(applescript("echo \"x\"", "p"), None);
+        assert_eq!(applescript("echo x", "a \\ b"), None);
+    }
+
+    /// The real removal command, run by `sh` in a temporary folder that looks like a
+    /// Mac where 1.50.1 installed its helper, with stand-ins for what needs root
+    /// (`launchctl`, `pmset`).
+    #[cfg(unix)]
+    #[test]
+    fn the_removal_command_takes_the_old_helper_away() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::process::Command;
+
+        let root = std::env::temp_dir().join(format!("keep-awake-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bin = root.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let log = root.join("calls.log");
+        for tool in ["launchctl", "pmset"] {
+            let stub = bin.join(tool);
+            std::fs::write(&stub, format!("#!/bin/sh\necho \"{tool} $*\" >> '{}'\n", log.display())).unwrap();
+            std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let prefix = root.join("fs").to_string_lossy().into_owned();
+        let sh = |command: &str| {
+            let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+            let out = Command::new("sh")
+                .arg("-c")
+                .arg(command)
+                .env("PATH", path)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        };
+        let install = |owned: bool| {
+            for dir in [HELPER_DIR, "/Library/LaunchDaemons"] {
+                std::fs::create_dir_all(format!("{prefix}{dir}")).unwrap();
+            }
+            for file in [HELPER_PLIST, HELPER_SCRIPT] {
+                std::fs::write(format!("{prefix}{file}"), "as 1.50.1 wrote it").unwrap();
+            }
+            if owned {
+                std::fs::write(format!("{prefix}{HELPER_OWNED}"), "").unwrap();
+            }
+            std::fs::write(&log, "").unwrap();
+        };
+
+        assert!(!old_helper_under(&prefix));
+        // The helper had set disablesleep: the removal undoes it, then nothing is left.
+        install(true);
+        assert!(old_helper_under(&prefix));
+        sh(&remove_command(&prefix));
+        let calls = std::fs::read_to_string(&log).unwrap();
+        assert!(
+            calls.starts_with(&format!("launchctl bootout system/{HELPER_LABEL}\n")),
+            "{calls}"
+        );
+        assert!(calls.contains("pmset -a disablesleep 0"), "{calls}");
+        assert!(!old_helper_under(&prefix));
+        assert!(!Path::new(&format!("{prefix}{HELPER_DIR}")).exists());
+
+        // Without the marker, an administrator's own setting is left alone.
+        install(false);
+        sh(&remove_command(&prefix));
+        assert!(!std::fs::read_to_string(&log).unwrap().contains("pmset"));
+        assert!(!old_helper_under(&prefix));
+
+        // Half of it is still a helper to remove (a removal that was interrupted).
+        install(false);
+        std::fs::remove_file(format!("{prefix}{HELPER_PLIST}")).unwrap();
+        assert!(old_helper_under(&prefix));
+        sh(&remove_command(&prefix));
+        assert!(!old_helper_under(&prefix));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // The worker, with stand-ins for the Mac and the server.
+
+    #[derive(Default)]
+    struct FakeMac {
+        battery: bool,
+        local: bool,
+        holds: Vec<Hold>,
+        /// What the lid keeper answers while it is asked.
+        lid: Option<Lid>,
+        /// Every look's asking, in order.
+        lid_asks: Vec<bool>,
+    }
+
+    #[derive(Clone, Default)]
+    struct Shared(Rc<RefCell<FakeMac>>);
+
+    impl System for Shared {
+        fn on_battery(&mut self) -> bool {
+            self.0.borrow().battery
+        }
+        fn set_hold(&mut self, hold: Hold) {
+            self.0.borrow_mut().holds.push(hold);
+        }
+        fn lid(&mut self, wanted: bool) -> Lid {
+            let mut mac = self.0.borrow_mut();
+            mac.lid_asks.push(wanted);
+            match wanted {
+                true => mac.lid.clone().unwrap_or(Lid::Starting),
+                false => Lid::Off,
+            }
+        }
+        fn is_this_mac(&mut self, _server: &Url) -> bool {
+            self.0.borrow().local
+        }
+    }
+
+    impl Shared {
+        fn last_hold(&self) -> Option<Hold> {
+            self.0.borrow().holds.last().copied()
+        }
+    }
+
+    /// The server's answers, one per poll; the last one repeats.
+    struct Answers {
+        polls: Rc<RefCell<Vec<Poll>>>,
+        asked: Rc<RefCell<usize>>,
+    }
+
+    impl AgentSource for Answers {
+        fn poll(&mut self) -> Poll {
+            *self.asked.borrow_mut() += 1;
+            let mut polls = self.polls.borrow_mut();
+            if polls.len() > 1 {
+                return polls.remove(0);
+            }
+            match polls.first() {
+                Some(Poll::Seen(activity)) => Poll::Seen(*activity),
+                Some(Poll::Refused) => Poll::Refused,
+                Some(Poll::Failed) | None => Poll::Failed,
+            }
+        }
+    }
+
+    fn seen(working: bool) -> Poll {
+        Poll::Seen(Activity {
+            working,
+            ..Activity::default()
+        })
+    }
+
+    struct Rig {
+        mac: Shared,
+        polls: Rc<RefCell<Vec<Poll>>>,
+        asked: Rc<RefCell<usize>>,
+        worker: Worker<Shared>,
+        start: Instant,
+    }
+
+    fn rig(local: bool) -> Rig {
+        let mac = Shared::default();
+        mac.0.borrow_mut().local = local;
+        let polls = Rc::new(RefCell::new(vec![seen(false)]));
+        let asked = Rc::new(RefCell::new(0));
+        let (p, a) = (polls.clone(), asked.clone());
+        let new_source: NewSource = Box::new(move |_| {
+            Some(Box::new(Answers {
+                polls: p.clone(),
+                asked: a.clone(),
+            }) as Box<dyn AgentSource>)
+        });
+        Rig {
+            worker: Worker::new(mac.clone(), new_source),
+            mac,
+            polls,
+            asked,
+            start: Instant::now(),
+        }
+    }
+
+    impl Rig {
+        fn watch(&mut self, settings: Settings) {
+            self.worker.update(Some(Watch {
+                server: url("http://127.0.0.1:3000/"),
+                authorization: None,
+                settings,
+            }));
+        }
+        fn answer(&self, polls: Vec<Poll>) {
+            *self.polls.borrow_mut() = polls;
+        }
+        fn look_at(&mut self, secs: u64) -> Option<String> {
+            self.worker.look(self.start + Duration::from_secs(secs))
+        }
+    }
+
+    #[test]
+    fn the_worker_holds_while_agents_work_and_lets_go_after_the_grace() {
+        let mut rig = rig(true);
+        rig.watch(WORK);
+        assert_eq!(rig.look_at(0).as_deref(), Some("Sleeps as usual: no agent working"));
+        assert_eq!(
+            rig.mac.last_hold(),
+            Some(Hold::Watching),
+            "App Nap off while it watches"
+        );
+        rig.answer(vec![seen(true)]);
+        assert_eq!(rig.look_at(2).as_deref(), Some("Awake: agents working"));
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
+        rig.answer(vec![seen(false)]);
+        assert_eq!(
+            rig.look_at(4).as_deref(),
+            Some("Awake: an agent finished in the last 5 minutes")
+        );
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
+        assert_eq!(rig.look_at(200), None, "unchanged: nothing to report");
+        assert_eq!(
+            rig.look_at(2 + GRACE.as_secs()).as_deref(),
+            Some("Sleeps as usual: no agent working")
+        );
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Watching));
+    }
+
+    #[test]
+    fn a_server_that_stops_answering_mid_work_keeps_the_hold_for_the_grace() {
+        let mut rig = rig(true);
+        rig.watch(WORK);
+        rig.answer(vec![seen(true)]);
+        rig.look_at(0);
+        rig.answer(vec![Poll::Failed]);
+        rig.look_at(10);
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
+        assert_eq!(
+            rig.look_at(GRACE.as_secs()).as_deref(),
+            Some("Paused: Codeman does not answer")
+        );
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Watching));
+    }
+
+    #[test]
+    fn a_refused_login_is_never_tried_again() {
+        let mut rig = rig(true);
+        rig.watch(WORK);
+        rig.answer(vec![Poll::Refused]);
+        assert_eq!(rig.look_at(0).as_deref(), Some("Paused: Codeman refused the login"));
+        rig.look_at(2);
+        rig.look_at(4);
+        assert_eq!(*rig.asked.borrow(), 1);
+        // A new login is a new try.
+        rig.worker.update(Some(Watch {
+            server: url("http://127.0.0.1:3000/"),
+            authorization: Some("Basic eA==".into()),
+            settings: WORK,
+        }));
+        rig.answer(vec![seen(true)]);
+        rig.look_at(6);
+        assert_eq!(*rig.asked.borrow(), 2);
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
+    }
+
+    #[test]
+    fn always_holds_without_asking_the_server() {
+        let mut rig = rig(true);
+        rig.watch(ALWAYS);
+        assert_eq!(rig.look_at(0).as_deref(), Some("Awake: Codeman is open"));
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
+        assert_eq!(*rig.asked.borrow(), 0);
+    }
+
+    #[test]
+    fn a_server_elsewhere_is_told_once_and_neither_asked_nor_held() {
+        let mut rig = rig(false);
+        rig.watch(WORK);
+        assert!(!rig.worker.ticking());
+        assert_eq!(
+            rig.look_at(0).as_deref(),
+            Some("Sleeps as usual: Codeman runs on another machine")
+        );
+        assert_eq!(*rig.asked.borrow(), 0);
+        assert!(rig.mac.0.borrow().holds.is_empty());
+    }
+
+    #[test]
+    fn unplugging_pauses_it_and_plugging_in_resumes() {
+        let mut rig = rig(true);
+        rig.watch(ALWAYS);
+        rig.look_at(0);
+        rig.mac.0.borrow_mut().battery = true;
+        assert_eq!(rig.look_at(2).as_deref(), Some("Paused: on battery"));
+        assert_eq!(rig.mac.last_hold(), Some(Hold::None));
+        rig.mac.0.borrow_mut().battery = false;
+        rig.look_at(4);
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
+    }
+
+    #[test]
+    fn the_lid_is_asked_for_on_every_look_and_let_go_of() {
+        let mut rig = rig(true);
+        rig.watch(Settings { lid: true, ..ALWAYS });
+        assert_eq!(
+            rig.look_at(0).as_deref(),
+            Some("Awake: Codeman is open, lid closed in a moment")
+        );
+        rig.mac.0.borrow_mut().lid = Some(Lid::Held { slept: None });
+        assert_eq!(
+            rig.look_at(2).as_deref(),
+            Some("Awake: Codeman is open, lid closed too")
+        );
+        assert_eq!(rig.look_at(4), None);
+        // Every look asks: it is the word the keeper waits for.
+        assert_eq!(rig.mac.0.borrow().lid_asks, [true, true, true]);
+        // On battery the lid is never asked for, whatever the setting.
+        rig.watch(Settings {
+            lid: true,
+            ac_only: false,
+            ..ALWAYS
+        });
+        rig.mac.0.borrow_mut().battery = true;
+        assert_eq!(
+            rig.look_at(6).as_deref(),
+            Some("Awake: Codeman is open, not with the lid closed on battery")
+        );
+        assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&false));
+        rig.mac.0.borrow_mut().battery = false;
+        rig.look_at(8);
+        assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&true));
+        // The setting off: let go, though the Mac is still held awake.
+        rig.watch(ALWAYS);
+        assert_eq!(rig.look_at(10).as_deref(), Some("Awake: Codeman is open"));
+        assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&false));
+        assert_eq!(rig.mac.last_hold(), Some(Hold::Holding));
+        // Nothing to watch: everything let go.
+        rig.watch(Settings { lid: true, ..ALWAYS });
+        rig.look_at(12);
+        assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&true));
+        rig.worker.update(None);
+        assert_eq!(rig.look_at(14), None);
+        assert_eq!(rig.mac.last_hold(), Some(Hold::None));
+        assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&false));
+    }
+
+    #[test]
+    fn the_lid_goes_with_the_hold_when_the_agents_stop() {
+        let mut rig = rig(true);
+        rig.mac.0.borrow_mut().lid = Some(Lid::Held { slept: None });
+        rig.watch(Settings { lid: true, ..WORK });
+        rig.answer(vec![seen(true)]);
+        assert_eq!(rig.look_at(0).as_deref(), Some("Awake: agents working, lid closed too"));
+        rig.answer(vec![seen(false)]);
+        rig.look_at(2);
+        assert_eq!(
+            rig.mac.0.borrow().lid_asks.last(),
+            Some(&true),
+            "held through the grace"
+        );
+        assert_eq!(
+            rig.look_at(2 + GRACE.as_secs()).as_deref(),
+            Some("Sleeps as usual: no agent working")
+        );
+        assert_eq!(rig.mac.0.borrow().lid_asks.last(), Some(&false));
+    }
+
+    #[test]
+    fn a_new_value_reports_its_line_again() {
+        let mut rig = rig(true);
+        rig.watch(ALWAYS);
+        assert!(rig.look_at(0).is_some());
+        assert!(rig.look_at(2).is_none());
+        rig.watch(ALWAYS);
+        assert!(
+            rig.look_at(4).is_some(),
+            "the app numbers each value and waits for its line"
+        );
+    }
+
+    #[test]
+    fn the_thread_reports_under_the_latest_number_and_lets_go_at_the_end() {
+        let mac = Shared::default();
+        mac.0.borrow_mut().local = true;
+        let new_source: NewSource = Box::new(|_| None);
+        let worker = Worker::new(mac.clone(), new_source);
+        let (sender, rx) = mpsc::channel();
+        let watch = |settings| {
+            Some(Watch {
+                server: url("http://127.0.0.1:3000/"),
+                authorization: None,
+                settings,
+            })
+        };
+        sender.send((1, watch(WORK))).unwrap();
+        sender.send((2, watch(ALWAYS))).unwrap();
+        drop(sender);
+        let lines = RefCell::new(Vec::new());
+        run(&rx, worker, &|generation, line| {
+            lines.borrow_mut().push((generation, line))
+        });
+        assert_eq!(lines.into_inner(), vec![(2, "Awake: Codeman is open".to_owned())]);
+        assert_eq!(mac.last_hold(), Some(Hold::None), "the end lets go");
+    }
 }

@@ -1,5 +1,6 @@
 /**
- * @fileoverview Git hook bodies + install policy, shared by scripts/postinstall.js.
+ * @fileoverview Git hook bodies + install policy, shared by scripts/postinstall.js and
+ * pinned by test/git-hooks.test.ts.
  *
  * Why a pre-push hook: the static CI job (lockfile, typecheck, lint, format, frontend
  * syntax, ...) fails often on things a contributor could have caught locally in seconds,
@@ -8,7 +9,9 @@
  * workstation, ~35s measured elsewhere; typecheck, format:check and lint dominate).
  *
  * Why pre-PUSH and not pre-commit: a commit is cheap and local, a push is what CI and
- * reviewers pick up. The checks below mirror the static CI job.
+ * reviewers pick up. And why the STATIC tier only: the unit/integration suite takes
+ * minutes, which nobody tolerates per push, so a hook that ran it would be bypassed
+ * within a day. The checks below mirror the static CI job.
  *
  * ⚠️ The checks read the WORKING TREE, not the commits being pushed. So the hook skips
  * (with a one-line notice) whenever the two can differ: when HEAD is not the commit being
@@ -35,11 +38,12 @@ export const PRE_PUSH_MARKER = '# codeman-managed-hook: pre-push v1';
 /**
  * Checks that make up the fast tier, cheapest first so failures surface sooner. Each entry
  * is the argument list for `npm run`, and each is a step of the static job in
- * .github/workflows/ci.yml.
+ * .github/workflows/ci.yml (test/git-hooks.test.ts pins that every script exists).
  */
 export const PRE_PUSH_CHECKS = [
   ['check:lockfile'],
   ['generate:cli-catalog', '--', '--check'],
+  ['check:browser-excludes'],
   ['check:frontend-syntax'],
   ['format:check'],
   ['lint'],
@@ -49,16 +53,19 @@ export const PRE_PUSH_CHECKS = [
 /**
  * Paths whose uncommitted state would leak into a check, so a dirty one makes the hook skip.
  * Derived from what each check reads: src/ (format:check, lint, typecheck,
- * check:frontend-syntax), config/ (ESLint and CLI catalogue), scripts/ (check
- * implementation), package.json and package-lock.json (check:lockfile), install.sh
- * (generate:cli-catalog --check), tsconfig.json (typecheck), and .prettierignore
- * and .editorconfig
+ * check:frontend-syntax), config/ (eslint + vitest configs, test-suites.ts, the CLI
+ * catalogue), scripts/ (every check is a script there, and typecheck's second pass compiles
+ * one), test/ (check:browser-excludes scans it and runs `vitest list` over it),
+ * package.json + package-lock.json (check:lockfile), install.sh (generate:cli-catalog
+ * --check diffs its generated block), tsconfig.json (typecheck, and
+ * config/tsconfig.scripts.json extends it) and .prettierignore + .editorconfig
  * (format:check; the Prettier CLI honours .editorconfig by default).
  */
 export const PRE_PUSH_WATCHED_PATHS = [
   'src',
   'config',
   'scripts',
+  'test',
   'package.json',
   'package-lock.json',
   'install.sh',
