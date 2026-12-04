@@ -12,6 +12,7 @@ function load(silenceTimeout?: unknown, overrides: Record<string, unknown> = {})
   const context = vm.createContext({
     // The context's own Date ignores fake timers; run lengths must follow them.
     Date,
+    crypto,
     setTimeout,
     clearTimeout,
     setInterval,
@@ -172,46 +173,59 @@ describe('voice silence timeout', () => {
 });
 
 describe('Groq dictation', () => {
-  it.each([0, 3])('inserts only the completed transcript with a silence setting of %s', (setting) => {
-    const [, , voice, groq] = load(setting, { performance: { now: () => Date.now() } });
-    for (const method of [
-      '_showPreview',
-      '_startDurationTimer',
-      '_stopDurationTimer',
-      '_stopLevelMeter',
-      '_updateButtons',
-      '_hidePreview',
-    ])
-      voice[method] = vi.fn();
-    voice._insertText = vi.fn();
-    let audioLevel = 0.05;
-    voice._analyser = {
-      fftSize: 4,
-      getFloatTimeDomainData: (samples: Float32Array) => samples.fill(audioLevel),
-    };
-    voice._startLevelMeter = vi.fn();
-    groq.start = vi.fn((opts) => opts.onStream());
-    groq.stop = vi.fn(() => true);
+  it.each([0, 3])(
+    'keeps capturing through reconnect and queues the clip on Stop with silence set to %s',
+    async (setting) => {
+      const [, , voice, groq] = load(setting, { performance: { now: () => Date.now() } });
+      for (const method of [
+        '_showPreview',
+        '_startDurationTimer',
+        '_stopDurationTimer',
+        '_stopLevelMeter',
+        '_updateButtons',
+        '_hidePreview',
+      ])
+        voice[method] = vi.fn();
+      voice._insertText = vi.fn();
+      voice._groqDraftOwner = () => 'owner';
+      voice._targetSessionId = 'original-session';
+      voice._saveGroqDraft = vi.fn();
+      voice.resumeGroqDrafts = vi.fn();
+      let audioLevel = 0.05;
+      voice._analyser = {
+        fftSize: 4,
+        getFloatTimeDomainData: (samples: Float32Array) => samples.fill(audioLevel),
+      };
+      voice._startLevelMeter = vi.fn();
+      groq.start = vi.fn((opts) => opts.onStream());
+      groq.stop = vi.fn(() => true);
 
-    voice._startGroq();
-    vi.advanceTimersByTime(5_000);
-    expect(groq.stop).not.toHaveBeenCalled();
-    audioLevel = 0;
-    vi.advanceTimersByTime(3_000);
-    if (setting === 0) {
+      voice._startGroq();
+      voice.cleanup({ reconnect: true });
+      expect(voice.isRecording).toBe(true);
+      vi.advanceTimersByTime(5_000);
       expect(groq.stop).not.toHaveBeenCalled();
-      voice.stop();
+      audioLevel = 0;
+      vi.advanceTimersByTime(3_000);
+      if (setting === 0) {
+        expect(groq.stop).not.toHaveBeenCalled();
+        voice.stop();
+      }
+      expect(groq.stop).toHaveBeenCalledOnce();
+      expect(voice._insertText).not.toHaveBeenCalled();
+      const [callbacks] = groq.start.mock.calls[0];
+      const audio = new Blob(['recording'], { type: 'audio/webm' });
+      await callbacks.onAudio(audio);
+      expect(voice._saveGroqDraft).toHaveBeenCalledWith(
+        expect.objectContaining({ owner: 'owner', sessionId: 'original-session', audio })
+      );
+      callbacks.onEnd();
+      expect(voice._insertText).not.toHaveBeenCalled();
+      expect(voice.resumeGroqDrafts).toHaveBeenCalledOnce();
+      expect(voice.isRecording).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
     }
-    expect(groq.stop).toHaveBeenCalledOnce();
-    expect(voice._insertText).not.toHaveBeenCalled();
-    const [callbacks] = groq.start.mock.calls[0];
-    callbacks.onTranscribing();
-    callbacks.onResult('Dictation complete.');
-    callbacks.onEnd();
-    expect(voice._insertText).toHaveBeenCalledExactlyOnceWith('Dictation complete.');
-    expect(voice.isRecording).toBe(false);
-    expect(vi.getTimerCount()).toBe(0);
-  });
+  );
 });
 
 function claudeSession(setting: number) {

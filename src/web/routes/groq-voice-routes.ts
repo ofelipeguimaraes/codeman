@@ -5,7 +5,9 @@ import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { isAdmin, requireAdmin } from '../route-helpers.js';
 
 const GROQ_TRANSCRIPTIONS_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
-const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
+// Five minutes at 128 kbps already exceed 4 MiB. MediaRecorder can choose
+// a higher bitrate than requested, so allow room for those recordings too.
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
 const TRANSCRIPTION_TIMEOUT_MS = 25_000;
 const AUDIO_EXTENSIONS = new Map([
   ['audio/webm', 'webm'],

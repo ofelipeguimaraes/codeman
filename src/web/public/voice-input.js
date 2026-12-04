@@ -10,8 +10,8 @@
  *   Captures audio via MediaRecorder, streams chunks every 250ms, handles KeepAlive pings,
  *   auto-detects MIME type (opus/webm/mp4), and supports custom key terms for dev vocabulary.
  *
- * - GroqVoiceProvider — Records one clip and uploads it to Codeman for transcription
- *   with the server's Groq API key.
+ * - GroqVoiceProvider — Captures a local clip. VoiceInput saves and retries it
+ *   through Codeman for transcription with the server's Groq API key.
  *
  * - VoiceInput — High-level voice input controller. Toggle mode: tap mic to start, tap
  *   again to stop. Auto-stops after configurable silence. Shows floating preview overlay with recording
@@ -25,6 +25,7 @@
  * @globals {object} VoiceInput
  *
  * @dependency mobile-handlers.js (MobileDetection for device checks)
+ * @dependency voice-recordings.js (local Groq audio queue)
  * @dependency app.js (uses global `app` for _sendInputAsync, _enqueueInput, _prepareExternalInput, showToast, terminal focus)
  * @loadorder 3 of 15 — loaded after mobile-handlers.js, before notification-manager.js
  */
@@ -36,6 +37,7 @@ const DEFAULT_VOICE_KEYTERMS =
   'refactor, endpoint, middleware, callback, async, regex, TypeScript, npm, API, deploy, config, linter, env, webhook, schema, CLI, JSON, CSS, DOM, SSE, backend, frontend, localhost, dependencies, repository, merge, rebase, diff, commit, com';
 
 const VOICE_RECORDING_MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+const GROQ_UPLOAD_TIMEOUT_MS = 180_000;
 
 // ═══════════════════════════════════════════════════════════════
 // Voice Input (Deepgram Nova-3 + Web Speech API fallback)
@@ -260,11 +262,11 @@ const DeepgramProvider = {
 
 const GroqVoiceProvider = {
   _run: null,
-  // At the requested 64 kbps this leaves room under the server's 4 MiB upload limit.
+  // The recorder requests 64 kbps. The server allows for browsers recording at a higher rate.
   MAX_RECORDING_MS: 5 * 60 * 1000,
 
   async start(opts) {
-    const run = { recorder: null, stream: null, timer: null, abort: new AbortController() };
+    const run = { recorder: null, stream: null, timer: null };
     this._run = run;
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -287,17 +289,15 @@ const GroqVoiceProvider = {
       recorder.ondataavailable = (event) => {
         if (event.data.size) chunks.push(event.data);
       };
-      recorder.onerror = () => opts.onError('Microphone recording failed.');
+      // MediaRecorder still delivers its final data and stop after an error.
+      recorder.onerror = () => opts.onWarning('The microphone stopped unexpectedly.');
       recorder.onstop = async () => {
         clearTimeout(run.timer);
         stream.getTracks().forEach(track => track.stop());
         const audio = new Blob(chunks, { type: recorder.mimeType || mimeType });
         try {
           if (audio.size === 0) return;
-          opts.onTranscribing();
-          run.timer = setTimeout(() => run.abort.abort(new Error('Groq transcription timed out.')), 35_000);
-          const text = await this._transcribe(audio, opts, run.abort.signal);
-          if (this._run === run) opts.onResult(text);
+          await opts.onAudio(audio);
         } catch (err) {
           if (this._run === run) opts.onError(err.message);
         } finally {
@@ -325,7 +325,9 @@ const GroqVoiceProvider = {
     });
     const json = await response.json().catch(() => null);
     if (!response.ok || !json?.success || typeof json.data?.text !== 'string') {
-      throw new Error(json?.error || 'Groq transcription failed.');
+      const error = new Error(json?.error || 'Groq transcription failed.');
+      error.retryable = response.ok || response.status === 408 || response.status === 429 || response.status >= 500;
+      throw error;
     }
     return json.data.text;
   },
@@ -342,7 +344,6 @@ const GroqVoiceProvider = {
     if (!run) return;
     this._run = null;
     clearTimeout(run.timer);
-    run.abort.abort();
     if (run.recorder) {
       run.recorder.onstop = null;
       run.recorder.ondataavailable = null;
@@ -709,6 +710,12 @@ const VoiceInput = {
     // on a round trip; a miss just falls through to the next provider.
     this.refreshClaudeStatus();
     this.refreshGroqStatus();
+    window.addEventListener('online', () => this.resumeGroqDrafts());
+    window.addEventListener('offline', () => this._groqUpload?.controller.abort());
+    document.addEventListener('codeman:me', () => this.resumeGroqDrafts());
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) this.resumeGroqDrafts();
+    });
   },
 
   /** Last /api/voice/status answer, or null before the first probe resolves. */
@@ -736,9 +743,9 @@ const VoiceInput = {
     try {
       const res = await fetch('/api/voice/groq/status');
       const json = await res.json();
-      this._groqAvailable = json?.success === true && json.data?.available === true;
+      if (json?.success === true) this._groqAvailable = json.data?.available === true;
     } catch (_e) {
-      this._groqAvailable = false;
+      // Keep the last confirmed answer through a temporary loss of service.
     }
   },
 
@@ -776,13 +783,18 @@ const VoiceInput = {
    *
    * An explicit pick always wins, even when it cannot run — the resulting error
    * ("Claude voice is off", "no Deepgram key") is more useful than silently
-   * transcribing somewhere the user did not choose. `auto` prefers Claude because
-   * it needs no key and no per-word billing, then the configured Deepgram key,
-   * then the browser's own engine.
+   * transcribing somewhere the user did not choose. On phones, Auto prefers
+   * the server's Groq provider so the microphone can keep working offline.
    */
   _resolveProvider() {
     const pinned = this._getDeepgramConfig().provider;
     if (pinned === 'claude' || pinned === 'deepgram' || pinned === 'groq' || pinned === 'webspeech') return pinned;
+    if (
+      this._groqAvailable &&
+      typeof MobileDetection !== 'undefined' &&
+      MobileDetection.isHandheldDevice() &&
+      VOICE_RECORDING_MIME_TYPES.some(type => window.MediaRecorder?.isTypeSupported(type))
+    ) return 'groq';
     if (this._claudeAvailable()) return 'claude';
     if (this._shouldUseDeepgram()) return 'deepgram';
     return 'webspeech';
@@ -984,7 +996,14 @@ const VoiceInput = {
       this.refreshGroqStatus();
       return;
     }
+    const owner = this._groqDraftOwner();
+    if (!owner) {
+      app.showToast('Voice settings are still loading. Try again.', 'warning');
+      return;
+    }
     const cfg = this._getDeepgramConfig();
+    const sessionId = this._targetSessionId;
+    const createdAt = Date.now();
     this.isRecording = true;
     this._activeProvider = 'groq';
     this._accumulatedFinal = '';
@@ -995,28 +1014,36 @@ const VoiceInput = {
     this._startDurationTimer();
 
     GroqVoiceProvider.start({
-      language: cfg.language || 'pt-BR',
-      keyterms: cfg.keyterms || DEFAULT_VOICE_KEYTERMS,
       onStream: (stream) => {
         this._startLevelMeter(stream);
         this._watchGroqSilence();
       },
-      onTranscribing: () => {
+      onAudio: (audio) => {
         clearInterval(this._groqSilenceTimer);
         this._groqSilenceTimer = null;
         this._stopLevelMeter();
         this._stopDurationTimer();
         this._updateButtons('transcribing');
-        this._showPreview('Transcribing...', 'groq');
+        this._showPreview('Saving recording…', 'groq');
+        return this._saveGroqDraft({
+          id: crypto.randomUUID(),
+          owner,
+          sessionId,
+          createdAt,
+          language: cfg.language || 'pt-BR',
+          keyterms: cfg.keyterms || DEFAULT_VOICE_KEYTERMS,
+          audio,
+        });
       },
-      onResult: (text) => {
-        this._accumulatedFinal = text;
-      },
+      onWarning: (message) => app.showToast(message, 'warning'),
       onError: (message) => {
         this.stop(true);
         app.showToast(message, 'error');
       },
-      onEnd: () => this.stop(true),
+      onEnd: () => {
+        this.stop(true);
+        this.resumeGroqDrafts();
+      },
     });
     if (navigator.vibrate) navigator.vibrate(50);
   },
@@ -1040,6 +1067,195 @@ const VoiceInput = {
         this.stop(!heardSpeech);
       }
     }, 100);
+  },
+
+  _groqDraftOwner() {
+    const owner = globalThis.app?._tabLayoutOwnerKey?.();
+    return owner ? JSON.stringify([window.CodemanBase?.base || '', owner]) : null;
+  },
+
+  async _saveGroqDraft(recording) {
+    const saved = await VoiceRecordingStore.save(recording);
+    if (!saved) {
+      app.showToast('This browser could not save the recording to disk. Keep this tab open.', 'warning');
+    }
+    await this._refreshGroqDraftUi();
+  },
+
+  /** One drainer per account and server, even if several Codeman tabs are open. */
+  resumeGroqDrafts() {
+    const owner = this._groqDraftOwner();
+    if (!owner || !app._initGeneration || document.hidden) return;
+    clearTimeout(this._groqRetryTimer);
+    if (this._groqDraftRun) {
+      this._groqDraftAgain = true;
+      return;
+    }
+    const flush = () => this._flushGroqDrafts(owner);
+    this._groqDraftRun = (navigator.locks?.request('codeman-groq:' + owner, flush) ?? flush())
+      .catch(() => app.showToast('Could not update saved recordings.', 'warning'))
+      .finally(() => {
+        this._groqDraftRun = null;
+        if (this._groqDraftAgain) {
+          this._groqDraftAgain = false;
+          this.resumeGroqDrafts();
+        }
+      });
+  },
+
+  async _flushGroqDrafts(owner) {
+    if (owner !== this._groqDraftOwner() || document.hidden) return;
+    this._groqDraftErrors ??= new Map();
+    for (const draft of await VoiceRecordingStore.list(owner)) {
+      if (owner !== this._groqDraftOwner() || document.hidden) break;
+      if (this._groqDraftDiscards?.has(draft.id)) continue;
+      if (this._groqDraftErrors.has(draft.id)) continue;
+      if (!draft.text) {
+        const controller = new AbortController();
+        this._groqUpload = { id: draft.id, controller };
+        const deadline = setTimeout(() => controller.abort(), GROQ_UPLOAD_TIMEOUT_MS);
+        try {
+          draft.text = (await GroqVoiceProvider._transcribe(draft.audio, draft, controller.signal)).trim();
+          this._groqRetryDelay = 0;
+          if (this._groqDraftDiscards?.has(draft.id)) continue;
+          if (!draft.text) {
+            this._groqDraftErrors.set(draft.id, 'No speech detected.');
+            continue;
+          }
+          await VoiceRecordingStore.save(draft);
+        } catch (error) {
+          if (this._groqDraftDiscards?.has(draft.id)) continue;
+          if (error.retryable === false) {
+            this._groqDraftErrors.set(draft.id, error.message);
+            continue;
+          }
+          // A VPN or carrier outage can break fetch while navigator.onLine
+          // still says true. Retry with backoff as well as on reconnect.
+          if (navigator.onLine !== false) {
+            this._groqRetryDelay = Math.min(30_000, (this._groqRetryDelay || 1_000) * 2);
+            this._groqRetryTimer = setTimeout(() => this.resumeGroqDrafts(), this._groqRetryDelay);
+          }
+          break;
+        } finally {
+          clearTimeout(deadline);
+          this._groqUpload = null;
+        }
+      }
+
+      // The transcript stays in the queue when its session is in another
+      // tab or is closed. Review can then recover it without re-uploading.
+      const target = draft.sessionId;
+      const otherCompose = document.querySelector('.voice-compose-overlay')?.dataset.targetSessionId;
+      if (
+        owner === this._groqDraftOwner() && !document.hidden &&
+        !this.isRecording && app.activeSessionId === target && app.sessions.has(target) &&
+        (!otherCompose || otherCompose === target)
+      ) {
+        this._insertText(draft.text, target, { append: true });
+        await VoiceRecordingStore.remove(draft.id);
+      }
+    }
+    await this._refreshGroqDraftUi();
+  },
+
+  async _refreshGroqDraftUi() {
+    const owner = this._groqDraftOwner();
+    if (!owner) return;
+    const drafts = await VoiceRecordingStore.list(owner);
+    if (owner !== this._groqDraftOwner()) return;
+    const dialog = document.getElementById('voiceRecordingsDialog');
+    if (dialog?.open) this._renderGroqDrafts(dialog, drafts);
+    if (!drafts.length) {
+      this._groqDraftToast?.dismiss();
+      this._groqDraftToast = null;
+      return;
+    }
+    const message = drafts.some(draft => !draft.text && !this._groqDraftErrors?.has(draft.id))
+      ? 'Voice recording queued. Transcription will retry automatically.'
+      : 'You have saved voice recordings.';
+    if (this._groqDraftToast) this._groqDraftToast.setMessage(message);
+    else {
+      this._groqDraftToast = app.showToast(message, 'info', {
+        duration: 0,
+        action: { label: 'View recordings', onClick: () => this.openGroqRecordings() },
+      });
+    }
+  },
+
+  async openGroqRecordings() {
+    const dialog = document.getElementById('voiceRecordingsDialog');
+    if (!dialog.open) dialog.showModal();
+    await this._refreshGroqDraftUi();
+  },
+
+  retryGroqDrafts() {
+    this._groqDraftErrors?.clear();
+    this._groqRetryDelay = 0;
+    this.resumeGroqDrafts();
+  },
+
+  _renderGroqDrafts(dialog, drafts) {
+    const list = dialog.querySelector('.voice-recordings-list');
+    list.replaceChildren();
+    dialog.querySelector('.voice-recordings-empty').hidden = drafts.length > 0;
+    for (const draft of drafts) {
+      const item = document.createElement('li');
+      const summary = document.createElement('strong');
+      const session = app.sessions.get(draft.sessionId);
+      const time = new Date(draft.createdAt).toLocaleString(window.CodemanI18n?.formatLocale);
+      summary.textContent = session?.name ? `${session.name} · ${time}` : time;
+      summary.dataset.i18nSkip = '';
+      const status = document.createElement('div');
+      status.textContent = this._groqDraftErrors?.get(draft.id) || (
+        draft.text ? 'Transcript ready to review' : 'Waiting for transcription'
+      );
+      const actions = document.createElement('div');
+      actions.className = 'voice-recording-actions';
+      const action = (label, onClick) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'paste-cancel';
+        button.textContent = label;
+        button.addEventListener('click', onClick);
+        actions.appendChild(button);
+      };
+      action('Download audio', () => {
+        const url = URL.createObjectURL(draft.audio);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `dictation-${draft.createdAt}.${draft.audio.type.startsWith('audio/mp4') ? 'm4a' : 'webm'}`;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      });
+      if (draft.text) {
+        action('Copy transcript', async () => {
+          try {
+            await navigator.clipboard.writeText(draft.text);
+            app.showToast('Transcript copied.', 'success');
+          } catch {
+            app.showToast('Could not copy the transcript.', 'warning');
+          }
+        });
+      }
+      action('Discard', async () => {
+        if (!window.confirm(window.codemanT?.('Discard this saved recording?') || 'Discard this saved recording?')) return;
+        const discards = this._groqDraftDiscards ??= new Set();
+        discards.add(draft.id);
+        if (this._groqUpload?.id === draft.id) this._groqUpload.controller.abort();
+        try {
+          const remove = () => VoiceRecordingStore.remove(draft.id);
+          await (navigator.locks?.request('codeman-groq:' + draft.owner, remove) ?? remove());
+          this._groqDraftErrors?.delete(draft.id);
+          await this._refreshGroqDraftUi();
+        } catch {
+          app.showToast('Could not update saved recordings.', 'warning');
+        } finally {
+          discards.delete(draft.id);
+        }
+      });
+      item.append(summary, status, actions);
+      list.appendChild(item);
+    }
   },
 
   _startWebSpeech() {
@@ -1269,8 +1485,7 @@ const VoiceInput = {
     return Promise.resolve();
   },
 
-  _insertText(text) {
-    const target = this._targetSession();
+  _insertText(text, target = this._targetSession(), { append = false } = {}) {
     if (!target || !text.trim()) return;
     const trimmed = text.trim();
     // The conversation view (reading-pane.js) has its own composer: dictation for
@@ -1283,11 +1498,12 @@ const VoiceInput = {
       const existingTextarea = document.querySelector('.voice-compose-overlay .paste-textarea');
       if (existingTextarea) {
         existingTextarea.closest('.voice-compose-overlay').dataset.targetSessionId = target;
-        existingTextarea.value = trimmed;
+        const previous = append ? existingTextarea.value.trimEnd() : '';
+        existingTextarea.value = [previous, trimmed].filter(Boolean).join(' ');
         existingTextarea.focus();
-        existingTextarea.selectionStart = existingTextarea.selectionEnd = trimmed.length;
+        existingTextarea.selectionStart = existingTextarea.selectionEnd = existingTextarea.value.length;
       } else {
-        this._showComposeOverlay(trimmed);
+        this._showComposeOverlay(trimmed, target);
       }
     } else {
       // Direct mode: inject into local echo overlay if available, else send to PTY.
@@ -1309,7 +1525,7 @@ const VoiceInput = {
       } else {
         this._sendToTarget(target, trimmed).catch(() => {});
       }
-      this._showVoiceSendBtn();
+      this._showVoiceSendBtn(target);
       setTimeout(() => {
         if (!isActive) return;
         // With the grid open the keyboard belongs to the focused tile; the
@@ -1326,16 +1542,17 @@ const VoiceInput = {
   },
 
   /** Show a green Enter button by transforming the gear icon in-place */
-  _showVoiceSendBtn() {
+  _showVoiceSendBtn(target = this._targetSession()) {
     // Find the gear button (mobile or desktop header)
     const gear = document.querySelector('.btn-settings-mobile') || document.querySelector('.btn-settings');
-    if (!gear || gear.classList.contains('voice-send-active')) return;
+    if (!gear || (gear.classList.contains('voice-send-active') && this._voiceSendTarget === target)) return;
 
     // Remove existing if any
     this._hideVoiceSendBtn();
 
     // Save original state
     this._voiceSendGear = gear;
+    this._voiceSendTarget = target;
     this._voiceSendOriginalHTML = gear.innerHTML;
     this._voiceSendOriginalOnclick = gear.getAttribute('onclick');
 
@@ -1347,7 +1564,6 @@ const VoiceInput = {
 
     // Click handler
     this._voiceSendHandler = () => {
-      const target = this._targetSession();
       if (!target) return;
       const pane = app._focusedPane?.();
       const tilesOpen = !!app._tilesOwnTerminal?.();
@@ -1395,17 +1611,18 @@ const VoiceInput = {
     }
     gear.title = 'App Settings';
     this._voiceSendGear = null;
+    this._voiceSendTarget = null;
     this._voiceSendHandler = null;
     this._voiceSendOriginalHTML = null;
     this._voiceSendOriginalOnclick = null;
   },
 
   /** Show an editable compose overlay so the user can review/edit before sending */
-  _showComposeOverlay(text) {
+  _showComposeOverlay(text, target = this._targetSession()) {
     document.querySelector('.voice-compose-overlay')?.remove();
     const overlay = document.createElement('div');
     overlay.className = 'voice-compose-overlay paste-overlay';
-    overlay.dataset.targetSessionId = this._targetSession();
+    overlay.dataset.targetSessionId = target;
     overlay.innerHTML = `
       <div class="paste-dialog">
         <textarea class="paste-textarea">${text.replace(/</g, '&lt;')}</textarea>
@@ -1641,8 +1858,9 @@ const VoiceInput = {
     if (mobileToolbarBtn) mobileToolbarBtn.style.display = '';
   },
 
-  /** Cleanup on SSE reconnect or page unload */
-  cleanup() {
+  /** Cleanup streaming recognition without interrupting local audio capture. */
+  cleanup({ reconnect = false } = {}) {
+    if (reconnect && this._activeProvider === 'groq') return;
     // Hide the Send button first: stop(true) below may insert the words it
     // salvaged and show the button again for them.
     this._hideVoiceSendBtn();

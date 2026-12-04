@@ -5316,8 +5316,9 @@ class CodemanApp {
 
     if (data.version) this.checkWhatsNew?.(data.version);
 
-    // Stop any active voice recording on reconnect
-    VoiceInput.cleanup();
+    // Streaming recognizers need a fresh connection. Groq records on the
+    // device and can keep the microphone open through the reconnect.
+    VoiceInput.cleanup({ reconnect: true });
 
     // A RECONNECT that lands back on the same session must not become a full
     // reload. This used to clear the terminal caches and re-run selectSession()
@@ -5347,6 +5348,7 @@ class CodemanApp {
         });
       }
     });
+    VoiceInput.resumeGroqDrafts?.();
 
     // Server is source of truth for open sessions — don't resurrect stale tabs
     // from localStorage (would show phantom "ended" tabs when a session was closed
@@ -10496,6 +10498,7 @@ class CodemanApp {
     this.onEditHistoryActiveSession?.(sessionId);
     // The docked reading pane follows the active session too (reading-pane.js).
     this.onReadingPaneActiveSession?.(sessionId);
+    VoiceInput.resumeGroqDrafts?.();
 
     // Restore flushed offset AND text IMMEDIATELY so backspace/typing work during
     // the async buffer load.  Without this, the offset is 0 during the

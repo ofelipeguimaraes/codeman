@@ -85,8 +85,9 @@ brings it back.
 
 ## Voice dictation
 
-`Ctrl+Shift+V`, or the microphone button. The default `auto` tries Claude, then
-Deepgram, then Web Speech. Select Groq explicitly in **App Settings → Voice**.
+`Ctrl+Shift+V`, or the microphone button. On phones, `auto` prefers Groq when
+the server offers it and the browser can record audio. Otherwise it tries Claude,
+then Deepgram, then Web Speech. You can also select Groq under **App Settings → Voice**.
 
 | Provider           | Needs                                          | Notes                                                        |
 | ------------------ | ---------------------------------------------- | ------------------------------------------------------------ |
@@ -112,8 +113,8 @@ a recording.
 On Chrome for Android, live words replace earlier partial results without repeating
 them in the input. The browser microphone bars indicate speech activity; streaming
 providers show audio levels. After Stop, dictation briefly waits for the final
-words before inserting text. Reconnecting preserves the available words and resets
-the mic so another recording can start.
+words before inserting text. With streaming providers, reconnecting preserves the
+available words and resets the mic so another recording can start.
 
 ### Dictating with Groq
 
@@ -123,9 +124,12 @@ of a private file containing the key. If no file path is set, the service also a
 **App Settings → Voice → Speech engine**. In multi-user mode, administrators can use
 the provider with the shared server key.
 
-Recording ends when you stop it, when the configured silence timeout expires, or after
-five minutes. The server then sends the recording to Groq, and Codeman inserts the
-final transcript into the session where you started dictating.
+Recording continues locally through a network interruption. It ends when you stop it,
+when the configured silence timeout expires, or after five minutes. Codeman saves the
+clip on the device before uploading it and retries when the connection returns.
+A completed clip can be recovered after reloading the page. The transcript goes into
+the original session's draft when it is open. You can also review, download or discard
+waiting clips under **App Settings → Voice → Saved voice recordings**.
 
 ### Dictating through your Claude login
 

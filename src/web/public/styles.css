@@ -14661,6 +14661,45 @@ body.touch-device.cjk-input-visible .main {
   font-weight: 600;
 }
 
+.voice-recordings-dialog {
+  box-sizing: border-box;
+  max-height: 85dvh;
+  overflow: auto;
+  color: var(--text);
+}
+
+.voice-recordings-dialog::backdrop {
+  background: var(--modal-backdrop);
+}
+
+.voice-recordings-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.voice-recordings-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-recordings-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.voice-recordings-dialog :is(.voice-recording-actions, .paste-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.voice-recordings-dialog button {
+  min-height: 44px;
+}
+
 .prompt-composer-overlay {
   overflow-y: auto;
   padding: min(15dvh, 72px) 0 calc(12px + env(safe-area-inset-bottom));

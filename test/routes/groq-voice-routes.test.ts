@@ -81,10 +81,24 @@ describe('Groq voice', () => {
       app.inject({ method: 'POST', url: TRANSCRIBE, headers, payload });
     expect((await send({ 'content-type': 'audio/webm' })).statusCode).toBe(401);
     expect((await send({ ...AUDIO_HEADERS, origin: 'https://unrelated.example' })).statusCode).toBe(403);
-    expect((await send(AUDIO_HEADERS, Buffer.alloc(4 * 1024 * 1024 + 1))).statusCode).toBe(413);
+    expect((await send(AUDIO_HEADERS, Buffer.alloc(8 * 1024 * 1024 + 1))).statusCode).toBe(413);
     vi.stubEnv('CODEMAN_MULTIUSER', '1');
     expect((await send(AUDIO_HEADERS)).statusCode).toBe(403);
     expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('accepts a five-minute recording at a higher browser-selected bitrate', async () => {
+    upstream.mockResolvedValue(Response.json({ text: 'Complete dictation.' }));
+    const audio = Buffer.alloc((5 * 60 * 128_000) / 8);
+    const res = await app.inject({
+      method: 'POST',
+      url: TRANSCRIBE,
+      headers: { ...AUDIO_HEADERS, 'content-type': 'audio/mp4' },
+      payload: audio,
+    });
+    expect(res.statusCode).toBe(200);
+    const form = upstream.mock.calls[0][1]?.body as FormData;
+    expect((form.get('file') as File).size).toBe(audio.length);
   });
 
   it('does not pass through the upstream error body', async () => {

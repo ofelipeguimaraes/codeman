@@ -3645,7 +3645,7 @@
                   <div class="set-row has-field" data-search="voice provider claude deepgram groq whisper web speech engine">
                     <div class="set-row-text">
                       <span class="set-row-label">Speech engine</span>
-                      <span class="set-row-desc">Auto prefers Claude when this server can transcribe, then Deepgram, then the browser.</span>
+                      <span class="set-row-desc">On phones, Auto prefers Groq when available for offline recording. Otherwise it tries Claude, Deepgram, then the browser.</span>
                     </div>
                     <select id="voiceProvider" class="set-select">
                       <option value="auto">Auto</option>
@@ -3744,9 +3744,13 @@
                   <div class="set-row" data-search="groq whisper voice api key server status">
                     <div class="set-row-text">
                       <span class="set-row-label">Server status</span>
-                      <span class="set-row-desc">Uses this server's Groq API key. The transcript appears after recording stops.</span>
+                      <span class="set-row-desc">Uses this server's Groq API key. Recordings waiting for transcription stay on this device.</span>
                     </div>
                     <span class="voice-provider-status" id="voiceGroqStatus" data-i18n-skip>&mdash;</span>
+                  </div>
+                  <div class="set-row">
+                    <span class="set-row-label">Saved voice recordings</span>
+                    <button type="button" class="btn-toolbar" onclick="VoiceInput.openGroqRecordings()">View recordings</button>
                   </div>
                 </div>
               </div>
@@ -4759,10 +4763,21 @@
     <div class="approvals-list"></div>
   </div>
 
+  <dialog id="voiceRecordingsDialog" class="paste-dialog voice-recordings-dialog" aria-labelledby="voiceRecordingsTitle">
+    <h2 id="voiceRecordingsTitle">Saved voice recordings</h2>
+    <p class="voice-recordings-empty">No saved recordings.</p>
+    <ul class="voice-recordings-list"></ul>
+    <div class="paste-actions">
+      <button type="button" class="paste-new" onclick="VoiceInput.retryGroqDrafts()">Retry transcription</button>
+      <form method="dialog"><button class="paste-cancel">Close</button></form>
+    </div>
+  </dialog>
+
   <script defer src="constants.js"></script>
   <script defer src="i18n-pt-br.js"></script>
   <script defer src="i18n.js"></script>
   <script defer src="mobile-handlers.js"></script>
+  <script defer src="voice-recordings.js"></script>
   <script defer src="voice-input.js"></script>
   <script defer src="notification-manager.js"></script>
   <script defer src="keyboard-accessory.js"></script>

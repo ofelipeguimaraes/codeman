@@ -143,6 +143,7 @@ console.log('\n[build] content-hash cache busting');
     'i18n-pt-br.js',
     'i18n.js',
     'mobile-handlers.js',
+    'voice-recordings.js',
     'voice-input.js',
     'notification-manager.js',
     'keyboard-accessory.js',
