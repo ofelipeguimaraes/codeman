@@ -572,9 +572,7 @@ pointed at.
 ## Confidence per harness
 
 Every harness except Antigravity has now been run end-to-end against a real
-llama-swap server via `scripts/test-local-llm-harnesses.ts` (a dynamic
-script that reads the live CLI registry, so a registry change is picked up
-automatically). Results:
+llama-swap server. Results:
 
 - **Claude, opencode, Pi, Grok, OMP** — verified: a real "hello world" reply
   came back through the endpoint.
@@ -666,9 +664,7 @@ for '<id>' not found. Defaulting to fallback metadata...` on launch —
 - **Antigravity** — no known custom-endpoint mechanism at all; unsupported.
 
 See the confidence table in `custom-model-endpoints-plan.md` for the full detail behind
-each result. `scripts/test-local-llm-harnesses.ts` is the standalone script
-used to check a harness against a real endpoint outside the web UI
-entirely; see its own `--help` for usage.
+each result.
 
 ## The endpoint store has one writer
 

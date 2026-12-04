@@ -6,10 +6,9 @@
         "scripts/*.{mjs,js,mts,ts}",
         "scripts/dev/*.mjs",
         "scripts/remotion/Root.tsx",
-        "scripts/remotion/index.ts",
-        "test/**/*.test.ts"
+        "scripts/remotion/index.ts"
       ],
-      "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx,mjs,js,mts}", "!scripts/remotion/**", "test/**/*.{ts,mjs}"]
+      "project": ["src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx,mjs,js,mts}", "!scripts/remotion/**"]
     }
   },
   "ignoreExportsUsedInFile": true,

@@ -966,7 +966,7 @@ curl -s "$API/api/sessions/$SID/wait?until=stop,exit&timeout=60000" | jq '.data.
 #     catches a marker that printed before the wait landed.
 N=$RANDOM
 curl -s -X POST "$API/api/sessions/$SID/input" -H 'Content-Type: application/json' \
-  -d "{\"input\":\"M=DONE; npm test; echo \${M}_$N rc=\$?\r\",\"useMux\":true}"
+  -d "{\"input\":\"M=DONE; npm run typecheck; echo \${M}_$N rc=\$?\r\",\"useMux\":true}"
 curl -sG "$API/api/sessions/$SID/wait-output" \
   --data-urlencode "match=DONE_$N" --data-urlencode 'from=buffer' \
   --data-urlencode 'timeout=60000' | jq '.data.wait'
@@ -1253,7 +1253,6 @@ flowchart TB
 npm install
 npx tsx src/index.ts web    # Dev mode
 npm run build               # Production build
-npm test                    # Run tests (same suite CI runs; browser/mobile/perf suites have their own commands)
 ```
 
 完全なドキュメントは[CLAUDE.md](./CLAUDE.md)を参照してください。

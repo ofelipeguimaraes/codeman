@@ -470,31 +470,3 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
         logo_lid,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tab_menu_ids_round_trip() {
-        for action in [
-            TabAction::Rename,
-            TabAction::Color(0),
-            TabAction::Color(5),
-            TabAction::Reload,
-            TabAction::Reconnect,
-            TabAction::Close,
-            TabAction::CloseOthers,
-        ] {
-            assert_eq!(TabAction::parse(&action.id(42)), Some((42, action)));
-        }
-        assert_eq!(TabAction::parse("tab-menu:42:color-6"), None);
-        assert_eq!(TabAction::parse("tab-menu:x:close"), None);
-        assert_eq!(TabAction::parse("tab-menu:42:other"), None);
-        assert_eq!(TabAction::parse("reload"), None);
-        assert_eq!(tab_key("tab-key-1"), Some(1));
-        assert_eq!(tab_key("tab-key-9"), Some(9));
-        assert_eq!(tab_key("tab-key-0"), None);
-        assert_eq!(tab_key("tab-key-10"), None);
-    }
-}

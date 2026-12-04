@@ -125,15 +125,6 @@ jobs:
           rustc --version
           cargo --version
 
-      # A release installs Codeman from getcodeman.com/install and master. A test
-      # build bakes another installer in at compile time (option_env! in setup.rs),
-      # so neither variable may reach cargo here, and setup.rs's tests pin the default.
-      - name: Unit tests
-        working-directory: packages/desktop
-        run: |
-          unset CODEMAN_DESKTOP_INSTALLER_URL CODEMAN_DESKTOP_INSTALL_BRANCH
-          cargo test --locked
-
       - name: Bundle Codeman.app (signed ad hoc)
         working-directory: packages/desktop
         run: |

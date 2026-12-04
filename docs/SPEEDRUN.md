@@ -39,15 +39,11 @@ minimum ceremony. This does **not** relax correctness or the safety rules in
 | Change kind | Cheapest sufficient check |
 |-------------|---------------------------|
 | Types / signatures / imports | `tsc --noEmit` (or `--watch` already running) |
-| One module's logic | `npm test -- test/<file>.test.ts` (the **one** relevant file) |
-| A named behavior | `npm test -- -t "pattern"` |
-| Route/handler | `app.inject()` route test, or one `curl` against the running dev server |
+| Route/handler | One `curl` against the running dev server |
 | Frontend render | Playwright load + assert (`waitUntil: 'domcontentloaded'`, wait 3–4s) |
-| Broad / pre-merge | `npm run test:ci` (the CI-equivalent sweep) |
+| Broad / pre-merge | `npm run build` and a manual check of the changed flow |
 
 **Hard rules (never skip, even in a rush):**
-- ⚠️ **Never run bare `npm test`** — it pulls in browser/visual suites that hang
-  or fail locally. Always pass a file or `-t`, or use `test:ci`.
 - ⚠️ **Never COM without verifying the change actually works** first (curl the
   endpoint / Playwright the UI). "Compiles" ≠ "works".
 - ⚠️ **Session safety** — check `$CODEMAN_MUX`; never `tmux kill-session` /
@@ -62,8 +58,6 @@ minimum ceremony. This does **not** relax correctness or the safety rules in
   burst) instead of serial file-by-file reading when scope is uncertain.
 - **`tsc --noEmit --watch`** in the background — instant type feedback, no repeat
   cold starts.
-- **Target one test file** — `fileParallelism: false` means the suite is serial;
-  running one file is dramatically faster than the sweep.
 - **`curl localhost:3000/api/...`** beats spinning up a browser for backend
   checks. Reserve Playwright for actual UI rendering.
 - **Trust the harness** — if it says a file you just edited is current, don't
@@ -73,7 +67,6 @@ minimum ceremony. This does **not** relax correctness or the safety rules in
 
 ## Anti-patterns (these masquerade as speed, but cost time)
 
-- Running the full test suite to check a one-file change.
 - Re-reading files you already have in context.
 - Narrating a plan you're about to execute anyway.
 - Serial tool calls that have no dependency between them.

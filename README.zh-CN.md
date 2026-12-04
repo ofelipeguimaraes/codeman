@@ -959,7 +959,7 @@ curl -s "$API/api/sessions/$SID/wait?until=stop,exit&timeout=60000" | jq '.data.
 #     命令还没跑之前就匹配上。from=buffer 用来接住在等待落地之前就已打印的标记。
 N=$RANDOM
 curl -s -X POST "$API/api/sessions/$SID/input" -H 'Content-Type: application/json' \
-  -d "{\"input\":\"M=DONE; npm test; echo \${M}_$N rc=\$?\r\",\"useMux\":true}"
+  -d "{\"input\":\"M=DONE; npm run typecheck; echo \${M}_$N rc=\$?\r\",\"useMux\":true}"
 curl -sG "$API/api/sessions/$SID/wait-output" \
   --data-urlencode "match=DONE_$N" --data-urlencode 'from=buffer' \
   --data-urlencode 'timeout=60000' | jq '.data.wait'
@@ -1225,7 +1225,6 @@ flowchart TB
 npm install
 npx tsx src/index.ts web    # 开发模式
 npm run build               # 生产构建
-npm test                    # 运行测试（与 CI 相同；浏览器/移动端/性能套件另有独立命令）
 ```
 
 完整文档见 [CLAUDE.md](./CLAUDE.md)。

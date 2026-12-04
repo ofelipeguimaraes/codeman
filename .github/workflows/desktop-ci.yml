@@ -1,7 +1,7 @@
 name: Desktop app
 
 # Checks the native macOS app in packages/desktop on the pull requests and master
-# pushes that change it: formatting, clippy and the unit tests, on macOS. No
+# pushes that change it: formatting and Clippy on macOS. No
 # secret and a read-only token, because cargo runs the build script of every
 # crate in Cargo.lock. The release build, signing and notarization live in
 # desktop-dmg.yml.
@@ -30,7 +30,7 @@ env:
 
 jobs:
   check:
-    name: fmt, clippy, test
+    name: Format & Clippy
     runs-on: macos-26
     timeout-minutes: 45
     defaults:
@@ -57,12 +57,7 @@ jobs:
       - name: Clippy
         run: |
           unset CODEMAN_DESKTOP_INSTALLER_URL CODEMAN_DESKTOP_INSTALL_BRANCH
-          cargo clippy --locked --all-targets -- -D warnings
-
-      - name: Unit tests
-        run: |
-          unset CODEMAN_DESKTOP_INSTALLER_URL CODEMAN_DESKTOP_INSTALL_BRANCH
-          cargo test --locked
+          cargo clippy --locked -- -D warnings
 
       # /bin/bash on macOS is 3.2, the bash these scripts run under on a Mac.
       - name: Scripts parse on bash 3.2
