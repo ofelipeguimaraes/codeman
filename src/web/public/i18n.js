@@ -613,6 +613,19 @@
     'Runs `git fetch` for the repositories the Git window lists on a timer, so the "behind" number is current without a click. Off by default: this is the only git command the Git panel runs that writes, and the only one Codeman runs on a timer (cloning and worktree management write too, but only when you asked for them at the moment you asked), so nothing runs until you turn it on. A session can override both the switch and the interval in Session Options → Git.':
       '按间隔为 Git 窗口列出的仓库运行拉取，这样“落后”的数字无需点击就是最新的。默认关闭：这是 Git 窗口运行的唯一会写入的 git 命令，也是 {name} 唯一会按间隔自行运行的命令（克隆和工作树管理也会写入，但只在您当时要求时才运行），所以在您开启之前不会有任何运行。会话可以在“会话选项 → Git”中同时覆盖开关和间隔。',
     'Git fetch: how often': 'Git 定时拉取：多久一次',
+    // Fork: the Bottom bar rows this fork adds.
+    'Version number': '版本号',
+    "Codeman's version in the bottom-right corner. Off hides it; it stays in App Settings → About. On by default.":
+      '右下角显示 Codeman 的版本。关闭后隐藏；在应用设置 → 关于中仍可查看。默认开启。',
+    'The − 1 + stepper beside Run, for starting several sessions at once. Off hides it, and Run always starts one. On by default.':
+      '运行旁的 − 1 + 步进器，用于一次启动多个会话。关闭后隐藏，运行始终只启动一个。默认开启。',
+    'Case picker shows': '项目选择框显示',
+    "What the case box beside Run shows: the case's name, or its folder, written from ~ when it is inside your home folder (~/projects/codeman) and in full otherwise. Name by default.":
+      '运行旁的项目框显示的内容：项目名称，或其文件夹（位于主目录内时以 ~ 开头，如 ~/projects/codeman，否则为完整路径）。默认显示名称。',
+    'Folder path': '文件夹路径',
+    'Case git info': '项目 Git 信息',
+    "Claude and ChatGPT skins: beside the case box, the case's branch, files not committed and worktrees; click it for the repository's details. Read only. Off by default.":
+      'Claude 与 ChatGPT 皮肤：在项目框旁显示该项目的分支、未提交的文件和工作树；点击可查看仓库详情。只读。默认关闭。',
     'Seconds between runs for a session that has no override of its own (30 to 3600, default 300). Only a session that is on (here, or in Session Options → Git) is fetched, and sessions sharing one folder are fetched by one run.':
       '没有自己覆盖设置的会话，两次运行之间的秒数（30 到 3600，默认 300）。只有已开启的会话（这里，或在“会话选项 → Git”）才会被拉取，共用一个文件夹的会话由一次运行拉取。',
     'Fetch git status': '拉取 Git 状态',

@@ -137,11 +137,17 @@ function bottomBarStrings(doc: Document): Map<string, string> {
 describe('the Bottom bar settings group in zh-CN', () => {
   const englishGroup = bottomBarStrings(source.window.document);
   const chineseGroup = bottomBarStrings(dom.window.document);
-  /** What may stay Latin here: the git and Docker names, and the product name. */
-  const left = (text: string) => text.replace(/\b(Git|git|Docker|Codeman)\b/g, '').match(/[A-Za-z]+/g) ?? [];
+  /** What may stay Latin here: the git and Docker names, the product and skin names, and an example path. */
+  const left = (text: string) =>
+    text
+      .replace(/~\/[\w./-]+/g, '')
+      .replace(/\b(Git|git|Docker|Codeman|Claude|ChatGPT)\b/g, '')
+      .match(/[A-Za-z]+/g) ?? [];
 
   it("finds the heading and the six Git rows, #543's two included and the fetch pair among them (the check is not vacuous)", () => {
-    expect(englishGroup.size).toBe(13);
+    // 13 upstream entries, plus 8 for the fork's four rows (version number, instance count,
+    // case picker label, case git info), each a label and a description.
+    expect(englishGroup.size).toBe(21);
     expect(englishGroup.get('heading')).toBe('Bottom bar');
     expect(englishGroup.get('appSettingsGitStatusMaxRepos label')).toBe('Git status: max repositories');
     expect(englishGroup.get('appSettingsGitStatusTimeout label')).toBe('Git status: git timeout');
