@@ -1089,7 +1089,7 @@ window.CodemanPtBr = Object.freeze({
   'Kill all sessions and their tmux processes': 'Matar todas as sessões e os seus processos tmux',
   'Kill this mux session?': 'Matar esta sessão de mux?',
   'Kill Tmux & Antigravity': 'Matar o Tmux & Antigravidade',
-  'Kill Tmux & Claude Code': 'Matar o Código Tmux & Claude',
+  'Kill Tmux & Claude Code': 'Encerrar o Claude Code & Tmux',
   'Kill Tmux & Codex': 'Encerrar o Codex & Tmux',
   'Kill Tmux & DeepSeek': 'Matar o Tmux & DeepSeek',
   'Kill Tmux & Gemini': 'Matar o Tmux & Gemini',
