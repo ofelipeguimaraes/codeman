@@ -1,7 +1,7 @@
 /**
- * Verifies that web-push payloads include the hostname-aware `hostTitle`
- * field so service-worker OS notifications can disambiguate Codeman
- * instances on multiple machines (laptop / dev box / NAS).
+ * Verifies that web-push payloads include the `hostTitle` prefix so
+ * service-worker OS notifications can tell Codeman instances apart. In this
+ * fork the prefix is the configured display name ("codeman" when none).
  *
  * The in-page Notification path (notification-manager.js) prefixes with
  * `${originalTitle}: ${title}` reading from `document.title`. The service
@@ -33,6 +33,9 @@ vi.mock('web-push', () => ({
   default: { sendNotification, setVapidDetails, generateVAPIDKeys },
 }));
 
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { WebServer } from '../src/web/server.js';
 
 interface PushPayload {
@@ -76,61 +79,55 @@ describe('push payload hostTitle (Web Push hostname plumbing)', () => {
     setVapidDetails.mockClear();
   });
 
-  it('includes hostTitle = codeman:<titleHostname> in the payload', async () => {
+  type Pushes = { sendPushNotifications: (e: string, d: Record<string, unknown>) => Promise<void> };
+
+  // Fork change: the prefix is the configured display name ("codeman" when none), never
+  // `codeman:<host>`; --title-hostname still parses but no longer reaches the title.
+  it('ships hostTitle = "codeman" when no display name is configured, whatever the hostname', async () => {
     const server = makeServerWithHost('laptop');
-    await (
-      server as unknown as {
-        sendPushNotifications: (e: string, d: Record<string, unknown>) => Promise<void>;
-      }
-    ).sendPushNotifications('hook:idle_prompt', {
+    await (server as unknown as Pushes).sendPushNotifications('hook:idle_prompt', {
       sessionId: 's-1',
       sessionName: 'mysession',
     });
 
     const payload = lastPayload();
-    expect(payload.hostTitle).toBe('codeman:laptop');
+    expect(payload.hostTitle).toBe('codeman');
     // The bare event title is preserved separately so the SW can compose them.
     expect(payload.title).toBe('Waiting for Input');
   });
 
-  it('falls back to os.hostname() when --title-hostname is not provided', async () => {
-    const server = makeServerWithHost(''); // empty -> constructor uses getHostname()
-    await (
-      server as unknown as {
-        sendPushNotifications: (e: string, d: Record<string, unknown>) => Promise<void>;
-      }
-    ).sendPushNotifications('hook:permission_prompt', {
-      sessionId: 's-2',
-      sessionName: 'sess',
-      tool_name: 'Bash',
-    });
-
-    const payload = lastPayload();
-    expect(payload.hostTitle).toMatch(/^codeman:.+/);
-    expect(payload.hostTitle).not.toBe('codeman:');
-    expect(payload.title).toBe('Permission Required');
+  it('ships the configured display name once the page has rendered it', async () => {
+    const prev = process.env.CODEMAN_DATA_DIR;
+    process.env.CODEMAN_DATA_DIR = mkdtempSync(join(tmpdir(), 'codeman-push-title-'));
+    try {
+      writeFileSync(join(process.env.CODEMAN_DATA_DIR, 'settings.json'), JSON.stringify({ displayName: 'VPS' }));
+      const server = makeServerWithHost('host-a');
+      await (server as unknown as { renderIndexHtml: () => Promise<string> }).renderIndexHtml();
+      await (server as unknown as Pushes).sendPushNotifications('hook:permission_prompt', {
+        sessionId: 's-2',
+        sessionName: 'sess',
+        tool_name: 'Bash',
+      });
+      const payload = lastPayload();
+      expect(payload.hostTitle).toBe('VPS');
+      expect(payload.title).toBe('Permission Required');
+    } finally {
+      if (prev === undefined) delete process.env.CODEMAN_DATA_DIR;
+      else process.env.CODEMAN_DATA_DIR = prev;
+    }
   });
 
-  it('different WebServer instances ship distinct hostTitles', async () => {
+  it('two instances on different hostnames ship the same default prefix', async () => {
     const a = makeServerWithHost('host-a');
     const b = makeServerWithHost('host-b');
-
-    await (
-      a as unknown as {
-        sendPushNotifications: (e: string, d: Record<string, unknown>) => Promise<void>;
-      }
-    ).sendPushNotifications('hook:stop', { sessionId: 's-a', sessionName: 'A' });
-    await (
-      b as unknown as {
-        sendPushNotifications: (e: string, d: Record<string, unknown>) => Promise<void>;
-      }
-    ).sendPushNotifications('hook:stop', { sessionId: 's-b', sessionName: 'B' });
+    await (a as unknown as Pushes).sendPushNotifications('hook:stop', { sessionId: 's-a', sessionName: 'A' });
+    await (b as unknown as Pushes).sendPushNotifications('hook:stop', { sessionId: 's-b', sessionName: 'B' });
 
     expect(sendNotification).toHaveBeenCalledTimes(2);
     const first = JSON.parse(sendNotification.mock.calls[0][1] as string) as PushPayload;
     const second = JSON.parse(sendNotification.mock.calls[1][1] as string) as PushPayload;
-    expect(first.hostTitle).toBe('codeman:host-a');
-    expect(second.hostTitle).toBe('codeman:host-b');
+    expect(first.hostTitle).toBe('codeman');
+    expect(second.hostTitle).toBe('codeman');
   });
 });
 
