@@ -1787,6 +1787,36 @@
     exited: 'encerrado',
   };
 
+  // Words of the two home screens (mobile-overview.js, home-sessions.js). Those surfaces
+  // skip the page translator, because a bare "idle" or "done" means something else on
+  // other surfaces, so they ask homeText() where they write. Brazilian Portuguese only:
+  // English and Chinese keep the English words, as before.
+  const HOME_WORDS_PT = {
+    'needs you': 'precisa de você',
+    error: 'erro',
+    waiting: 'aguardando',
+    working: 'trabalhando',
+    idle: 'ocioso',
+    done: 'concluído',
+    resume: 'retomar',
+    watching: 'acompanhando',
+    started: 'iniciada',
+    created: 'criada',
+    failed: 'falhou',
+    ended: 'encerrada',
+    'First created': 'Criada em',
+    'just now': 'agora',
+    'Answer in terminal': 'Responder no terminal',
+    'Still running in the background:': 'Ainda em execução em segundo plano:',
+  };
+
+  /** A home-screen word or short phrase in Brazilian Portuguese; the source otherwise. */
+  function homeText(source) {
+    if (typeof source !== 'string' || !source || language !== 'pt-BR') return source;
+    if (Object.hasOwn(HOME_WORDS_PT, source)) return HOME_WORDS_PT[source];
+    return t(source);
+  }
+
   const ptNumber = new Intl.NumberFormat('pt-BR');
   const ptCurrency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' });
   const ptRelative = new Intl.RelativeTimeFormat('pt-BR');
@@ -2458,6 +2488,7 @@
   const api = Object.freeze({
     t,
     cliText,
+    homeText,
     configure,
     start,
     translateNode,

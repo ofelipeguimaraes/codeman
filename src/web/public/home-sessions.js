@@ -332,7 +332,7 @@ Object.assign(CodemanApp.prototype, {
 
     const label = document.createElement('span');
     label.className = 'home-sessions-meta-key';
-    label.textContent = key;
+    label.textContent = homeT(key);
     wrap.appendChild(label);
 
     const value = document.createElement('span');
@@ -342,7 +342,7 @@ Object.assign(CodemanApp.prototype, {
     wrap.appendChild(value);
 
     if (timestamp)
-      wrap.title = `${key === 'created' ? 'First created' : key}: ${new Date(timestamp).toLocaleString(globalThis.CodemanI18n?.formatLocale)}`;
+      wrap.title = `${homeT(key === 'created' ? 'First created' : key)}: ${new Date(timestamp).toLocaleString(globalThis.CodemanI18n?.formatLocale)}`;
     return wrap;
   },
 
@@ -476,7 +476,7 @@ Object.assign(CodemanApp.prototype, {
     // Skipped by i18n on purpose: generic single words ("idle", "done", "error")
     // that collide with state strings on other surfaces.
     pill.setAttribute('data-i18n-skip', '');
-    pill.textContent = row.pill;
+    pill.textContent = homeT(row.pill);
 
     // The stamps line wraps onto its own full-width line (the row is flex-wrap)
     // and the pill rides along at its right end, rather than sitting beside the

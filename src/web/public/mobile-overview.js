@@ -69,7 +69,12 @@ const MOBILE_OVERVIEW_RUN_MODES = [
  * home rail and the rich sidebar rows cannot word the same badge three ways.
  */
 const WATCHING_BADGE_TEXT = 'watching';
-const watchingBadgeTitle = (label) => 'Still running in the background: ' + label;
+const watchingBadgeTitle = (label) => homeT('Still running in the background:') + ' ' + label;
+
+/** A home-screen word in the page's language (i18n.js homeText: Brazilian Portuguese only). */
+function homeT(text) {
+  return globalThis.CodemanI18n?.homeText ? globalThis.CodemanI18n.homeText(text) : text;
+}
 
 function mobileOverviewRunModes() {
   const catalog =
@@ -843,7 +848,7 @@ Object.assign(CodemanApp.prototype, {
     // Skipped by i18n on purpose: the labels are generic single words ("idle",
     // "done", "error") that collide with state strings on other surfaces.
     pill.setAttribute('data-i18n-skip', '');
-    pill.textContent = row.pill;
+    pill.textContent = homeT(row.pill);
     item.appendChild(pill);
 
     if (row.watching) item.appendChild(this._buildWatchingBadge(row.watching, 'mobile-overview-pill'));
@@ -893,7 +898,7 @@ Object.assign(CodemanApp.prototype, {
     const base = baseClass || 'mobile-overview-pill';
     badge.className = base + ' ' + base + '--watching';
     badge.setAttribute('data-i18n-skip', '');
-    badge.textContent = WATCHING_BADGE_TEXT;
+    badge.textContent = homeT(WATCHING_BADGE_TEXT);
     // The label rides in BOTH, because a tooltip is desktop-only: a phone has no hover
     // target, and a screen reader gets the one word either way. This is the surface the
     // badge was built for first, so "watching" with no way to learn what would be the
@@ -943,7 +948,7 @@ Object.assign(CodemanApp.prototype, {
 
     const label = document.createElement('span');
     label.className = 'mobile-overview-meta-key';
-    label.textContent = key;
+    label.textContent = homeT(key);
     wrap.appendChild(label);
 
     const value = document.createElement('span');
@@ -952,7 +957,8 @@ Object.assign(CodemanApp.prototype, {
     value.textContent = this._mobileOverviewStampText(timestamp, format);
     wrap.appendChild(value);
 
-    if (timestamp) wrap.title = `${key}: ${new Date(timestamp).toLocaleString(globalThis.CodemanI18n?.formatLocale)}`;
+    if (timestamp)
+      wrap.title = `${homeT(key)}: ${new Date(timestamp).toLocaleString(globalThis.CodemanI18n?.formatLocale)}`;
     return wrap;
   },
 
@@ -964,7 +970,7 @@ Object.assign(CodemanApp.prototype, {
   _mobileOverviewStampText(timestamp, format) {
     if (!timestamp) return '—';
     if (format === 'ago') {
-      return (this.formatRelativeTime && this.formatRelativeTime(timestamp)) || '—';
+      return homeT((this.formatRelativeTime && this.formatRelativeTime(timestamp)) || '—');
     }
     const ms = Date.now() - timestamp;
     if (ms < 60000) return '<1m';
@@ -1035,7 +1041,7 @@ Object.assign(CodemanApp.prototype, {
     // Alert-only (DeepSeek Harness / supervised hooks): open the session instead
     // of Approve/Deny that the answer route would refuse.
     if (approval.answerInTerminal) {
-      addBtn('Answer in terminal', 'primary', () => {
+      addBtn(homeT('Answer in terminal'), 'primary', () => {
         if (typeof this.selectSession === 'function') this.selectSession(approval.sessionId);
         else if (typeof this.openApprovalSession === 'function') this.openApprovalSession(approval.id);
       });
@@ -1047,8 +1053,8 @@ Object.assign(CodemanApp.prototype, {
         addBtn(`${o.n}. ${label}`, o.n === 1 ? 'primary' : '', () => this.answerApproval(approval.id, 'option', o.n));
       }
     } else {
-      addBtn('Approve', 'primary', () => this.answerApproval(approval.id, 'approve'));
-      addBtn('Deny', 'danger', () => this.answerApproval(approval.id, 'deny'));
+      addBtn(homeT('Approve'), 'primary', () => this.answerApproval(approval.id, 'approve'));
+      addBtn(homeT('Deny'), 'danger', () => this.answerApproval(approval.id, 'deny'));
     }
     return strip;
   },
@@ -1078,7 +1084,7 @@ Object.assign(CodemanApp.prototype, {
     const sub = document.createElement('span');
     sub.className = 'mobile-overview-row-sub';
     sub.setAttribute('data-i18n-skip', '');
-    const when = row.at && this._formatTimeAgo ? this._formatTimeAgo(row.at) : '';
+    const when = row.at && this._formatTimeAgo ? homeT(this._formatTimeAgo(row.at)) : '';
     sub.textContent = [row.caseName || row.dir, when].filter(Boolean).join(' · ');
     body.appendChild(sub);
 
@@ -1086,7 +1092,7 @@ Object.assign(CodemanApp.prototype, {
 
     const pill = document.createElement('span');
     pill.className = 'mobile-overview-pill mobile-overview-pill--past';
-    pill.textContent = 'resume';
+    pill.textContent = homeT('resume');
     pill.setAttribute('data-i18n-skip', '');
     item.appendChild(pill);
 
