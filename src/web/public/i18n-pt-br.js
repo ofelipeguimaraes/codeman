@@ -45,7 +45,7 @@ window.CodemanPtBr = Object.freeze({
   'A backup is removed once a newer one has existed this many days. 0 keeps backups until the count above pushes them out.':
     'Um backup é removido uma vez que um novo tenha existido tantos dias. 0 mantém backups até que a contagem acima os empurre para fora.',
   "A branch, tag or commit. Default: the case's current commit (HEAD).":
-    'Uma branch, etiqueta ou persistência. Por omissão: o commit actual do caso (HEAD).',
+    'Uma branch, etiqueta ou persistência. Padrão: o commit atual do caso (HEAD).',
   'A brief description...': 'Uma breve descrição…',
   'A case is a workspace: a directory, its CLAUDE.md, and where its sessions run.':
     'Um caso é uma área de trabalho: um diretório, seu CLAUDE.md, e onde suas sessões são executadas.',
@@ -118,7 +118,7 @@ window.CodemanPtBr = Object.freeze({
   'Adjust only session names in the vertical sidebar.':
     'Ajustar apenas os nomes das sessões na barra lateral vertical.',
   'Admin Panel': 'Painel administrativo',
-  'Admin Panel (multi-user administration)': 'Painel de administração (administração multi- utilizador)',
+  'Admin Panel (multi-user administration)': 'Painel de administração (multiusuário)',
   Advanced: 'Avançado',
   'Advanced container settings': 'Configurações avançadas do recipiente',
   'Advanced Options': 'Opções Avançadas',
@@ -150,7 +150,7 @@ window.CodemanPtBr = Object.freeze({
   'Allowed Tools': 'Ferramentas permitidas',
   'Allowed Tools Only': 'Apenas Ferramentas Permitidas',
   'Allowed user IDs': 'IDs de usuário permitidos',
-  'Already have a container running?': 'Já tens um contentor a funcionar?',
+  'Already have a container running?': 'Já tem um contêiner em execução?',
   'Also delete its branch (git branch -d keeps a branch that is not merged)':
     'Também delete seu branch (git branch -d mantém um branch que não é mesclado)',
   'Also delete the downloaded model': 'Também excluir o modelo baixado',
@@ -602,7 +602,7 @@ window.CodemanPtBr = Object.freeze({
   'Default effort for new Claude sessions — soft default, switchable anytime in-session via /effort (e.g. /effort ultracode)':
     'Esforço padrão para novas sessões de Claude — padrão suave, comutável a qualquer momento na sessão via /effort (por exemplo /effort ultracode)',
   "Default for Claude sessions that have not chosen on their Respawn tab (a session an agent started needs its own switch): shortly before an idle session's prompt cache would expire, send a one-line keep-alive turn so the next prompt still reads the conversation from cache instead of re-processing it.":
-    'O padrão para as sessões de Claude que não escolheram em sua aba Respawn (uma sessão que um agente iniciou precisa de seu próprio switch): pouco antes que o cache de prompt de uma sessão ociosa expirasse, envie uma volta viva de uma linha para que o próximo prompt ainda leia a conversação do cache em vez de reprocessá-la.',
+    'O padrão para as sessões de Claude que não escolheram em sua aba Respawn (uma sessão que um agente iniciou precisa de seu próprio switch): pouco antes que o cache de prompt de uma sessão ociosa expirasse, envie uma volta viva de uma linha para que o próximo prompt ainda leia a conversa do cache em vez de reprocessá-la.',
   'Default for tasks': 'Predefinição para as tarefas',
   'Default Model': 'Modelo Padrão',
   'Default model': 'Modelo padrão',
@@ -634,7 +634,7 @@ window.CodemanPtBr = Object.freeze({
   'Detach/Attach panel': 'Desanexar/Atacar painel',
   'detached HEAD': 'HEAD sem branch',
   'Detaches only. The tmux session keeps running for whoever started it.':
-    'A sessão tmux continua a correr para quem a começou.',
+    'A sessão tmux continua em execução para quem a iniciou.',
   Detailed: 'Detalhado',
   "Detailed rows carry the home screen's per-session line (created, how long it has been working or idle) and a status pill. Needs ~280px of rail; a rail narrower than 240px drops back to simple rows.":
     'As linhas detalhadas carregam a linha por sessão da tela inicial (criada, por quanto tempo ela está funcionando ou ociosa) e uma pílula de status. Precisa de ~280px de trilho; uma grade mais estreita que 240px cai de volta para linhas simples.',
@@ -1152,8 +1152,8 @@ window.CodemanPtBr = Object.freeze({
   'Load Preset': 'Carregar a Predefinição',
   Loading: 'Carregando',
   'Loading and checking': 'Carregar e verificar',
-  'Loading files...': 'A carregar os arquivos…',
-  'Loading folder...': 'A carregar a pasta…',
+  'Loading files...': 'Carregando arquivos…',
+  'Loading folder...': 'Carregando pasta…',
   'Loading older edits…': 'Carregando edições antigas…',
   'Loading spreadsheet…': 'Carregando planilha…',
   'Loading worktrees…': 'Carregando worktrees…',
@@ -1272,7 +1272,7 @@ window.CodemanPtBr = Object.freeze({
   'Needs attention': 'Precisa de atenção',
   'Needs setup': 'Precisa de configuração',
   'Needs the NVIDIA container toolkit on the host.': 'Precisa do kit de ferramentas do recipiente NVIDIA no host.',
-  'Needs you': 'Precisa de ti',
+  'Needs you': 'Precisa de você',
   'Needs you at the bottom': 'Aguardando sua ação por último',
   'Needs you on top (default)': 'Aguardando sua ação primeiro (padrão)',
   Network: 'Rede',
@@ -1396,7 +1396,7 @@ window.CodemanPtBr = Object.freeze({
     'Nada extra ligado: o cabeçalho mantém apenas o equipamento.',
   'Nothing is marked: this endpoint did not report which model it has loaded, and none of your running sessions uses one. Pick the model to launch.':
     'Nada está marcado: este endpoint não relatou qual o modelo que carregou, e nenhuma das suas sessões em execução usa uma. Escolha o modelo para iniciar.',
-  'Nothing running. Hit Run to start something.': 'Nada a correr.',
+  'Nothing running. Hit Run to start something.': 'Nada em execução. Toque em Executar para começar.',
   'Nothing saved yet.': 'Nenhuma configuração salva.',
   'Nothing to back up yet': 'Nada para fazer backup ainda',
   'Nothing to copy': 'Nada a copiar',
@@ -1767,7 +1767,7 @@ window.CodemanPtBr = Object.freeze({
   'Restore the grid': 'Restaurar a grade',
   resume: 'retomar',
   'Resume Conversation': 'Continuar a Conversa',
-  'Resume conversation': 'Continuar a conversação',
+  'Resume conversation': 'Retomar conversa',
   'Resume last conversation on relaunch': 'Retomar a última conversa ao reiniciar',
   'Resume saved prompt draft': 'Retomar o rascunho de linha de comandos salvo',
   Rethink: 'Repensar',
@@ -1833,7 +1833,7 @@ window.CodemanPtBr = Object.freeze({
   'Save and keep Settings open': 'Salvar e manter as configurações abertas',
   'Save and test': 'Salvar e testar',
   'Save As…': 'Salvar como…',
-  'Save current config as preset': 'Salvar a configuração actual como predefinido',
+  'Save current config as preset': 'Salvar a configuração atual como predefinição',
   'Save failed': 'A gravação falhou',
   'Save Preset': 'Salvar a Predefinição',
   'Save Ralph config': 'Salvar a configuração do Ralph',
@@ -2079,7 +2079,7 @@ window.CodemanPtBr = Object.freeze({
   'SSH Host/IP': 'Máquina SSH/IP',
   'SSH Port': 'Porta SSH',
   'SSH port must be a number between 1 and 65535': 'SSH porta deve ser um número entre 1 e 65535',
-  'SSH Username': 'Utilizador SSH',
+  'SSH Username': 'Usuário SSH',
   'Stale Cleaned': 'Empatado Limpado',
   'Stale threads': 'Tópicos sem aba ativa',
   Standard: 'Padrão',
@@ -2117,7 +2117,7 @@ window.CodemanPtBr = Object.freeze({
   Stop: 'Parar',
   'Stop (Ctrl+C)': 'Parar (Ctrl+C)',
   'Stop after silence': 'Parar após um período de silêncio',
-  'Stop current run': 'Parar a execução actual',
+  'Stop current run': 'Parar a execução atual',
   'Stop Respawn': 'Parar Respawn',
   'Stop respawn': 'Parar respawn',
   'Stop sessions and rename': 'Parar as sessões e renomear',
@@ -2199,7 +2199,7 @@ window.CodemanPtBr = Object.freeze({
   'Tested on a Mac like this': 'Testado em um Mac como este',
   'Testing...': 'Testando…',
   'That endpoint no longer exists': 'Esse parâmetro de avaliação já não existe',
-  'That is not possible in the current state.': 'Isso não é possível no estado actual.',
+  'That is not possible in the current state.': 'Isso não é possível no estado atual.',
   'That session has closed; dictation not sent': 'Essa sessão foi encerrada; o ditado não foi enviado',
   'The "Run a local model" button above the launchers. Turning it off only hides the button: this window stays here, and nothing installed is touched.':
     'O botão "Execute um modelo local" acima dos lançadores. Desligar só esconde o botão: esta janela fica aqui, e nada instalado é tocado.',
@@ -2542,7 +2542,7 @@ window.CodemanPtBr = Object.freeze({
   "Where the cards' names come from. Claude Code gives a subagent no name, so each one gets a name from this pack; changing it renames the cards already shown.":
     'De onde vêm os nomes das cartas. O Claude Code dá a um subagente nenhum nome, para que cada um obtenha um nome deste pacote; alterando- o renomeia as cartas já mostradas.',
   'Where the tmux session was when it was opened here. It was started outside Codeman and keeps running if this tab closes.':
-    'Onde estava a sessão do tmux quando foi aberta aqui. Foi iniciada fora do Codeman e continua a correr se esta aba fechar.',
+    'Onde estava a sessão do tmux quando foi aberta aqui. Foi iniciada fora do Codeman e continua em execução se esta aba for fechada.',
   "Where this session's CLI runs, on the machine hosting Codeman.":
     'Onde é executado o CLI desta sessão, na máquina que hospeda o Codeman.',
   "Where this session's CLI runs, on the remote host it reaches over SSH, not on this machine.":
