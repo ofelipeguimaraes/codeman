@@ -38,6 +38,7 @@ const DEFAULT_VOICE_KEYTERMS =
 
 const VOICE_RECORDING_MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
 const GROQ_UPLOAD_TIMEOUT_MS = 180_000;
+const GROQ_QUEUE_NOTICE_DELAY_MS = 3_000;
 
 // ═══════════════════════════════════════════════════════════════
 // Voice Input (Deepgram Nova-3 + Web Speech API fallback)
@@ -1079,7 +1080,6 @@ const VoiceInput = {
     if (!saved) {
       app.showToast('This browser could not save the recording to disk. Keep this tab open.', 'warning');
     }
-    await this._refreshGroqDraftUi();
   },
 
   /** One drainer per account and server, even if several Codeman tabs are open. */
@@ -1106,6 +1106,7 @@ const VoiceInput = {
   async _flushGroqDrafts(owner) {
     if (owner !== this._groqDraftOwner() || document.hidden) return;
     this._groqDraftErrors ??= new Map();
+    this._groqDraftFailures ??= new Map();
     for (const draft of await VoiceRecordingStore.list(owner)) {
       if (owner !== this._groqDraftOwner() || document.hidden) break;
       if (this._groqDraftDiscards?.has(draft.id)) continue;
@@ -1125,6 +1126,7 @@ const VoiceInput = {
           await VoiceRecordingStore.save(draft);
         } catch (error) {
           if (this._groqDraftDiscards?.has(draft.id)) continue;
+          if (!this._groqDraftFailures.has(draft.id)) this._groqDraftFailures.set(draft.id, Date.now());
           if (error.retryable === false) {
             this._groqDraftErrors.set(draft.id, error.message);
             continue;
@@ -1153,6 +1155,7 @@ const VoiceInput = {
       ) {
         this._insertText(draft.text, target, { append: true });
         await VoiceRecordingStore.remove(draft.id);
+        this._groqDraftFailures.delete(draft.id);
       }
     }
     await this._refreshGroqDraftUi();
@@ -1165,12 +1168,31 @@ const VoiceInput = {
     if (owner !== this._groqDraftOwner()) return;
     const dialog = document.getElementById('voiceRecordingsDialog');
     if (dialog?.open) this._renderGroqDrafts(dialog, drafts);
-    if (!drafts.length) {
+
+    // Saving a clip first is routine. Announce a failure that persists past
+    // the grace period, or a saved clip that needs review.
+    const now = Date.now();
+    let nextNoticeIn = Infinity;
+    const visibleDrafts = drafts.filter(draft => {
+      if (draft.text) return true;
+      const failedAt = this._groqDraftFailures?.get(draft.id);
+      if (failedAt === undefined) return this._groqDraftErrors?.has(draft.id);
+      const remaining = failedAt + GROQ_QUEUE_NOTICE_DELAY_MS - now;
+      if (remaining <= 0) return true;
+      nextNoticeIn = Math.min(nextNoticeIn, remaining);
+      return false;
+    });
+    clearTimeout(this._groqDraftNoticeTimer);
+    this._groqDraftNoticeTimer = Number.isFinite(nextNoticeIn)
+      ? setTimeout(() => this._refreshGroqDraftUi(), nextNoticeIn)
+      : null;
+
+    if (!visibleDrafts.length) {
       this._groqDraftToast?.dismiss();
       this._groqDraftToast = null;
       return;
     }
-    const message = drafts.some(draft => !draft.text && !this._groqDraftErrors?.has(draft.id))
+    const message = visibleDrafts.some(draft => !draft.text && !this._groqDraftErrors?.has(draft.id))
       ? 'Voice recording queued. Transcription will retry automatically.'
       : 'You have saved voice recordings.';
     if (this._groqDraftToast) this._groqDraftToast.setMessage(message);
@@ -1246,6 +1268,7 @@ const VoiceInput = {
           const remove = () => VoiceRecordingStore.remove(draft.id);
           await (navigator.locks?.request('codeman-groq:' + draft.owner, remove) ?? remove());
           this._groqDraftErrors?.delete(draft.id);
+          this._groqDraftFailures?.delete(draft.id);
           await this._refreshGroqDraftUi();
         } catch {
           app.showToast('Could not update saved recordings.', 'warning');

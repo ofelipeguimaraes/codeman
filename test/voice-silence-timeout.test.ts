@@ -228,6 +228,85 @@ describe('Groq dictation', () => {
   );
 });
 
+function groqNoticeSession() {
+  const recording = {
+    id: 'clip',
+    owner: 'owner',
+    sessionId: 'original-session',
+    audio: new Blob(['recording']),
+    text: '',
+  };
+  const saved = new Map<string, typeof recording>();
+  const dismiss = vi.fn();
+  const showToast = vi.fn(() => ({ dismiss, setMessage: vi.fn() }));
+  const [, , voice, groq] = load(0, {
+    AbortController,
+    app: { activeSessionId: recording.sessionId, sessions: new Set([recording.sessionId]), showToast },
+    document: { hidden: false, getElementById: () => null, querySelector: () => null },
+    navigator: { onLine: false },
+    VoiceRecordingStore: {
+      save: async (draft: typeof recording) => {
+        saved.set(draft.id, { ...draft });
+        return true;
+      },
+      list: async () => [...saved.values()].map((draft) => ({ ...draft })),
+      remove: async (id: string) => saved.delete(id),
+    },
+  });
+  voice._groqDraftOwner = () => recording.owner;
+  voice._insertText = vi.fn();
+  return { voice, groq, recording, saved, showToast, dismiss };
+}
+
+describe('Groq queue notices', () => {
+  it('keeps the first transcription silent even if it takes longer than the notice delay', async () => {
+    const { voice, groq, recording, saved, showToast } = groqNoticeSession();
+    const transcription = Promise.withResolvers<string>();
+    groq._transcribe = vi.fn(() => transcription.promise);
+
+    await voice._saveGroqDraft(recording);
+    expect(saved.has(recording.id)).toBe(true);
+    const flush = voice._flushGroqDrafts(recording.owner);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(groq._transcribe).toHaveBeenCalledOnce();
+    expect(showToast).not.toHaveBeenCalled();
+
+    transcription.resolve('Dictation complete.');
+    await flush;
+    expect(voice._insertText).toHaveBeenCalledOnce();
+    expect(saved.size).toBe(0);
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('delays a failed upload notice, with early recovery: %s', async (earlyRecovery) => {
+    const { voice, groq, recording, saved, showToast, dismiss } = groqNoticeSession();
+    groq._transcribe = vi.fn().mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue('Recovered.');
+
+    await voice._saveGroqDraft(recording);
+    await voice._flushGroqDrafts(recording.owner);
+    expect(saved.has(recording.id)).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(showToast).not.toHaveBeenCalled();
+
+    if (earlyRecovery) {
+      await voice._flushGroqDrafts(recording.owner);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(showToast).not.toHaveBeenCalled();
+    } else {
+      await vi.advanceTimersByTimeAsync(1);
+      expect(showToast).toHaveBeenCalledOnce();
+      expect(showToast).toHaveBeenCalledWith(
+        'Voice recording queued. Transcription will retry automatically.',
+        'info',
+        expect.objectContaining({ duration: 0 })
+      );
+      await voice._flushGroqDrafts(recording.owner);
+      expect(dismiss).toHaveBeenCalledOnce();
+    }
+    expect(saved.size).toBe(0);
+  });
+});
+
 function claudeSession(setting: number) {
   const [, provider, voice] = load(setting);
   voice._claudeStatus = { available: true };
