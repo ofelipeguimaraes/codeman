@@ -2519,8 +2519,8 @@ window.CodemanPtBr = Object.freeze({
     'O que Claude imprime quando o loop é feito, sem tags <promessa>.',
   'What do you want to build?': 'O que queres construir?',
   'What reaches you, and on which channel.': 'Escolha o que receber e por qual canal.',
-  "What the case box beside Run shows: the case's name, or its folder, written from ~ when it is inside your home folder (~/Projetos/codeman) and in full otherwise. Name by default.":
-    'O seletor de casos ao lado de Executar pode mostrar o nome do caso ou o caminho da pasta. Dentro da sua pasta pessoal, o caminho começa com ~ (ex.: ~/Projetos/codeman). Fora dela, o caminho é exibido por inteiro.',
+  "What the case box beside Run shows: the case's name, or its folder, written from ~ when it is inside your home folder (~/projects/codeman) and in full otherwise. Name by default.":
+    'O seletor de casos ao lado de Executar pode mostrar o nome do caso ou o caminho da pasta. Dentro da sua pasta pessoal, o caminho começa com ~ (ex.: ~/projetos/codeman). Fora dela, o caminho é exibido por inteiro.',
   'What the Run-menu picker applies for this endpoint. Discover models first.':
     'O que o seletor de menu de execução aplica para este ponto final. Descubra os modelos primeiro.',
   'What this session has done: respawns, errors, idle stretches.':
