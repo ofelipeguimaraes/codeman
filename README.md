@@ -1,3 +1,52 @@
+> [!NOTE]
+> **This is Felipe Guimarães's personal fork of [Codeman](https://github.com/Ark0N/Codeman), created by [Ark0N](https://github.com/Ark0N).**
+>
+> Everything that makes this tool great was built by Ark0N and shared freely as open-source software, and that alone is remarkable. This fork only adds small changes that make my own daily work better. Thank you, Ark0N, for building Codeman and giving it to everyone.
+
+## What this fork adds
+
+Every change below was made for daily use, mostly from a phone, in Brazilian Portuguese. The full technical list, with the files each change touches, is in [FORK.md](FORK.md).
+
+### Claude-like and ChatGPT-like skins
+Two new skins, light and dark, that follow the system appearance. Under them, Codeman looks and reads like the Claude and ChatGPT websites: a conversation view replaces the raw terminal, the bottom bar becomes an icon bar, and the Run buttons and phone toolbar take the skin's colours.
+
+### Conversation view
+The session's conversation, rendered like a chat, with a reply box that carries the model picker, attachments and dictation. It shows a live card of what the agent is doing, the prompts still waiting in Claude Code's queue, and buttons to answer the agent's questions without opening the terminal. A jump button returns to the end of a long conversation. The terminal is one click away.
+
+### Subagent cards (opt-in)
+Background agents appear in the conversation as named helpers with their steps live, and each one opens as a timeline of its own messages. Names come from a pack you choose (Bible, saints, Hindu and Buddhist names).
+
+### Brazilian Portuguese interface
+The whole interface, the home screens included, is translated to Brazilian Portuguese.
+
+### Voice dictation with Groq
+Dictation through Groq's Whisper, with Portuguese (Brazil) as the default language. A recording is saved before it is sent, so a network drop never loses it, and a gold ring turns on the mic until the words reach the screen.
+
+### Case git button
+An optional button beside the case shows whether its repository has changes, unpushed commits or worktrees, and opens a window with the details. It is read-only. On a phone it is a small icon with a check or a warning mark.
+
+### Phone header and home screen
+- The header shows plan usage, connection health, CPU and memory, with charts.
+- Home cards show the session's description instead of its technical name.
+- Past sessions fold behind a button.
+- Codeman opens on Home when there is no tab to resume.
+
+### Plan usage that stays current
+Claude's plan usage, the Fable weekly limit included, is read from Anthropic every 2 minutes, so it stays current even when no Claude session is running. The chip can show what was used or what remains.
+
+### Smaller touches
+- A browser-tab icon chosen from a built-in library, with character heads peeking in from the corner.
+- Settings to hide the server name and the version number.
+- The page title shows only the configured name.
+- No default `testcase` case: a session always starts in a chosen case.
+- Meslo Nerd Font at size 12 is the default, bundled so it works on an iPhone.
+
+## For Ark0N
+
+**Everything in this fork is yours to take.** Use any feature, code or idea from it in Codeman as you see fit, without asking and without credit. It is all under the same MIT license as the original.
+
+---
+
 <p align="center">
   <img src="docs/images/codeman-title.svg" alt="Codeman" height="60">
 </p>
