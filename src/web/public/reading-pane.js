@@ -145,6 +145,7 @@ Object.assign(CodemanApp.prototype, {
     const site = this._readingPaneSkin();
     const eligible = this._readingPaneEligible();
     const show = eligible && !this._readingPaneHiddenByUser();
+    if (!show) this._stopReadingPaneSpeech?.();
     // The conversation's composer has its own mic and attach buttons, so the bottom
     // bar drops its copies while the view is on screen (CSS: html.reading-pane-shown).
     document.documentElement.classList.toggle('reading-pane-shown', show);
@@ -431,6 +432,8 @@ Object.assign(CodemanApp.prototype, {
       );
     });
     actions.appendChild(copy);
+    const read = this._buildReadAloudButton?.(answer);
+    if (read) actions.appendChild(read);
     return actions;
   },
 
@@ -1302,6 +1305,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** Active session changed (selectSession). */
   onReadingPaneActiveSession() {
+    this._stopReadingPaneSpeech?.();
     this.showReadingPaneMain?.();
     this._readingPaneSignature = '';
     this._readingPaneFooterKey = null;

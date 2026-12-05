@@ -720,6 +720,7 @@ Object.assign(CodemanApp.prototype, {
   /** Show one subagent's conversation and steps in the view, read only. */
   showReadingPaneAgent(agentId) {
     if (!agentId || this._readingPaneAgentView === agentId) return;
+    this._stopReadingPaneSpeech?.();
     this._readingPaneAgentView = agentId;
     this._readingPaneSignature = '';
     this._readingPaneStickToBottom = true;
@@ -735,6 +736,7 @@ Object.assign(CodemanApp.prototype, {
   /** Back to the session's own conversation. */
   showReadingPaneMain() {
     if (!this._readingPaneAgentView) return;
+    this._stopReadingPaneSpeech?.();
     this._readingPaneAgentView = null;
     clearInterval(this._readingPaneAgentPoll);
     this._readingPaneAgentPoll = null;

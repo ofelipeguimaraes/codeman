@@ -3655,7 +3655,7 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>
                 <h2>Voice</h2>
               </div>
-              <p class="set-section-blurb">Dictation into the composer.</p>
+              <p class="set-section-blurb">Dictation and reading replies aloud.</p>
 
               <div class="set-group">
                 <div class="set-group-head"><h4>Provider</h4><span class="set-scope">device</span></div>
@@ -3724,6 +3724,32 @@
                     </div>
                     <input type="text" id="voiceKeyterms" class="set-input" placeholder="codeman, tmux, respawn, subagent">
                   </div>
+                </div>
+              </div>
+
+              <div class="set-group">
+                <div class="set-group-head"><h4>Read aloud</h4></div>
+                <div class="set-group-body">
+                  <div class="set-row has-field" data-search="read aloud tts text to speech edge browser voice">
+                    <div class="set-row-text">
+                      <label class="set-row-label" for="readAloudProvider">Playback provider</label>
+                      <span class="set-row-desc">Microsoft Edge receives the text of each reply you choose to play.</span>
+                    </div>
+                    <select id="readAloudProvider" class="set-select">
+                      <option value="browser">Browser (Web Speech)</option>
+                      <option value="edge">Microsoft Edge</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </div>
+                  <div class="set-row has-field" data-search="read aloud language">
+                    <div class="set-row-text"><label class="set-row-label" for="readAloudLanguage">Language</label></div>
+                    <select id="readAloudLanguage" class="set-select"><option value="">Use interface language</option></select>
+                  </div>
+                  <div class="set-row has-field" data-search="read aloud voice">
+                    <div class="set-row-text"><label class="set-row-label" for="readAloudVoice">Voice</label></div>
+                    <select id="readAloudVoice" class="set-select"><option value="">Default voice</option></select>
+                  </div>
+                  <div class="set-note" id="readAloudVoiceStatus" role="status"></div>
                 </div>
               </div>
 
@@ -4840,6 +4866,7 @@
   <script defer src="git-status-ui.js"></script>
   <script defer src="edit-history-ui.js"></script>
   <script defer src="reading-pane.js"></script>
+  <script defer src="read-aloud.js"></script>
   <script defer src="reading-pane-choices.js"></script>
   <script defer src="agent-name-packs.js"></script>
   <script defer src="reading-pane-agents.js"></script>

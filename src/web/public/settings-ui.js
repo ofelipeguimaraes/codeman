@@ -844,6 +844,8 @@ Object.assign(CodemanApp.prototype, {
       if (perm === 'granted') permStatus.classList.add('granted');
       else if (perm === 'denied') permStatus.classList.add('denied');
     }
+    this._openReadAloudSettings?.();
+
     // Voice settings (loaded from localStorage only)
     const voiceCfg = VoiceInput._getDeepgramConfig();
     document.getElementById('voiceDeepgramKey').value = voiceCfg.apiKey || '';
@@ -3365,6 +3367,7 @@ Object.assign(CodemanApp.prototype, {
         ? undefined : Number(document.getElementById('voiceSilenceTimeout').value),
     };
     VoiceInput._saveDeepgramConfig(voiceSettings);
+    const readAloudSettings = this._saveReadAloudSettings?.();
 
     // Save notification preferences separately
     const notifPrefsToSave = {
@@ -3609,6 +3612,7 @@ Object.assign(CodemanApp.prototype, {
         ...(tunnelGate.acknowledge ? { acknowledgeUnauthTunnel: true } : {}),
         notificationPreferences: notifPrefsToSave,
         voiceSettings,
+        readAloudSettings,
       };
       const res = settingsReadOnly ? null : await this._apiPut('/api/settings', body);
 
@@ -5540,7 +5544,8 @@ Object.assign(CodemanApp.prototype, {
       const settings = settingsPromise ? await settingsPromise : await fetch('/api/settings').then(r => r.ok ? r.json() : null).then(env => env?.success === true ? env.data : env);
       if (settings) {
         // Extract notification prefs before merging app settings
-        const { notificationPreferences, voiceSettings, respawnPresets, runMode, caseSettings: _sharedCases, ...appSettings } = settings;
+        const { notificationPreferences, voiceSettings, readAloudSettings, respawnPresets, runMode, caseSettings: _sharedCases, ...appSettings } = settings;
+        this._seedReadAloudConfig?.(readAloudSettings);
         // Display settings are device-specific (mobile vs desktop) and must not be synced
         // from the server: see _displaySettingKeySet().
         const displayKeys = this._displaySettingKeySet();

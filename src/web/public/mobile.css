@@ -906,6 +906,11 @@ html.mobile-init .file-browser-panel {
     min-height: 44px;
   }
 
+  .rp-answer-actions button {
+    width: 44px;
+    height: 44px;
+  }
+
   .reading-pane-jump:not([hidden]) + .reading-pane-switch--terminal {
     inset-inline-end: 76px;
   }
