@@ -24714,7 +24714,6 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 }
 .rp-answer-actions [data-read-aloud-state='loading'] {
   cursor: progress;
-  opacity: 0.55;
 }
 .rp-read-pause {
   display: none;
@@ -27065,11 +27064,8 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
   display: none !important;
 }
 
-/* A finished recording whose words are not on the screen yet (uploading, or queued
-   for a retry): the mic wears a gold-to-orange ring that turns around it until the
-   text lands (voice-input.js _paintVoiceProcessing). The ring is a conic gradient
-   cut down to the button's edge, and the gradient's angle turns, never the box, so
-   it follows a square button as well as a round one. */
+/* Shared voice progress ring for a recording awaiting transcription and a
+   response awaiting playback. The gradient rotates inside the button's outline. */
 @property --voice-ring-angle {
   syntax: '<angle>';
   inherits: false;

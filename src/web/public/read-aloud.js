@@ -197,6 +197,9 @@ Object.assign(CodemanApp.prototype, {
     button.title = label;
     button.setAttribute('aria-label', label);
     button.dataset.readAloudState = state;
+    button.classList.toggle('voice-processing', state === 'loading');
+    if (state === 'loading') button.setAttribute('aria-busy', 'true');
+    else button.removeAttribute('aria-busy');
   },
 
   _updateReadAloudButtons() {
