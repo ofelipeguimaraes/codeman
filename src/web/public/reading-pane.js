@@ -1381,6 +1381,7 @@ Object.assign(CodemanApp.prototype, {
     this._readingPaneInit = true;
     this._initReadingPaneComposer();
     this._initReadingPaneJump();
+    this._initReadAloudPlayer?.();
     // The skin is set on <html data-skin> by applySkin() (settings-ui.js) and by the
     // pre-paint script; following the attribute covers both without touching either.
     new MutationObserver(() => this.refreshReadingPane()).observe(document.documentElement, {

@@ -2,6 +2,10 @@
 const READ_ALOUD_KEY = 'codeman:readAloud';
 const READ_ALOUD_PATH = '/api/voice/read-aloud';
 const READ_ALOUD_PLAY_ICON = 'M5 3.5 20 12 5 20.5z';
+const READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const READ_ALOUD_SKIP = 15;
+// Speech synthesis exposes character boundaries, but neither a duration nor a seek API.
+const READ_ALOUD_CHARS_PER_SECOND = 15;
 const READ_ALOUD_ACTION = {
   loading: 'Cancel audio loading',
   playing: 'Pause reading',
@@ -26,6 +30,11 @@ function* readAloudChunks(text, limit) {
     if (chunk) yield chunk;
     start = end;
   }
+}
+
+function formatReadAloudTime(position) {
+  const seconds = Math.floor(position);
+  return [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
 }
 
 Object.assign(CodemanApp.prototype, {
@@ -202,29 +211,129 @@ Object.assign(CodemanApp.prototype, {
     else button.removeAttribute('aria-busy');
   },
 
-  _updateReadAloudButtons() {
+  _initReadAloudPlayer() {
+    const player = document.getElementById('readingPanePlayer');
+    if (!player) return;
+    this._readAloudPlayer = player;
+    this._readAloudTimer = player.querySelector('[data-player-time]');
+    player.addEventListener('click', (event) => {
+      const action = event.target.closest('button')?.dataset.playerAction;
+      const playback = this._readingPaneSpeech;
+      if (!playback) return;
+      switch (action) {
+        case 'toggle':
+          this._changeReadingPaneSpeech(playback);
+          break;
+        case 'speed':
+          this._changeReadAloudRate(playback);
+          break;
+        case 'back':
+          this._seekReadAloud(playback, -READ_ALOUD_SKIP);
+          break;
+        case 'forward':
+          this._seekReadAloud(playback, READ_ALOUD_SKIP);
+          break;
+        case 'close':
+          this._stopReadingPaneSpeech();
+          break;
+      }
+    });
+  },
+
+  _updateReadAloudControls() {
     document
       .querySelectorAll('#readingPaneBody [data-read-aloud]')
       .forEach((button) => this._setReadAloudButtonState(button));
+    const player = this._readAloudPlayer;
+    if (!player) return;
+    const playback = this._readingPaneSpeech;
+    player.hidden = !playback;
+    if (!playback) return;
+    const { state, rate } = playback;
+    const loading = state === 'loading';
+    player.dataset.state = state;
+    const toggle = player.querySelector('[data-player-action="toggle"]');
+    toggle.title = this._rpT(READ_ALOUD_ACTION[state]);
+    toggle.setAttribute('aria-label', toggle.title);
+    toggle.classList.toggle('voice-processing', loading);
+    if (loading) toggle.setAttribute('aria-busy', 'true');
+    else toggle.removeAttribute('aria-busy');
+    player.querySelector('[data-player-action="back"]').disabled = loading;
+    player.querySelector('[data-player-action="forward"]').disabled = loading;
+    const speed = player.querySelector('[data-player-action="speed"]');
+    speed.textContent = `${rate.toLocaleString(window.CodemanI18n?.language)}×`;
+    speed.title = this._rpT('Playback speed {speed}', { speed: speed.textContent });
+    speed.setAttribute('aria-label', speed.title);
+    this._updateReadAloudTime(playback);
+  },
+
+  _updateReadAloudTime(playback) {
+    const timer = this._readAloudTimer;
+    if (!timer) return;
+    const text = formatReadAloudTime(this._readAloudPosition(playback));
+    if (timer.textContent !== text) timer.textContent = text;
+  },
+
+  _readAloudClock(playback) {
+    return playback.context?.currentTime ?? performance.now() / 1000;
+  },
+
+  _readAloudPosition(playback) {
+    if (playback.startedAt == null) return playback.position;
+    const elapsed = this._readAloudClock(playback) - playback.startedAt;
+    return Math.min(playback.partEnd, playback.position + elapsed * playback.rate);
+  },
+
+  _seekReadAloud(playback, delta) {
+    if (playback.state === 'loading') return;
+    const position = Math.max(0, this._readAloudPosition(playback) + delta);
+    const duration = playback.browser?.duration ?? Infinity;
+    playback.position = Math.min(position, duration - 0.01);
+    playback.startedAt = null;
+    if (playback.context) playback.interrupt?.();
+    else this._restartBrowserReading(playback);
+    this._updateReadAloudTime(playback);
+  },
+
+  _changeReadAloudRate(playback) {
+    const next = (READ_ALOUD_RATES.indexOf(playback.rate) + 1) % READ_ALOUD_RATES.length;
+    playback.position = this._readAloudPosition(playback);
+    if (playback.startedAt != null) playback.startedAt = this._readAloudClock(playback);
+    playback.rate = this._readAloudRate = READ_ALOUD_RATES[next];
+    if (playback.source) {
+      playback.source.playbackRate.value = playback.rate;
+    } else if (playback.utterance) {
+      this._restartBrowserReading(playback);
+    }
+    this._updateReadAloudControls();
   },
 
   _stopReadingPaneSpeech() {
     const playback = this._readingPaneSpeech;
     if (!playback) return;
+    const restoreFocus = this._readAloudPlayer?.contains(document.activeElement);
     this._readingPaneSpeech = null;
     clearTimeout(playback.startTimer);
+    clearInterval(playback.clockTimer);
     playback.controller.abort();
     if (playback.context) void playback.context.close().catch(() => {});
     if (playback.provider === 'browser') window.speechSynthesis.cancel();
     if (playback.audioSession?.type === 'playback') playback.audioSession.type = playback.previousAudioType;
-    this._updateReadAloudButtons();
+    this._updateReadAloudControls();
+    if (restoreFocus) {
+      const button = Array.from(document.querySelectorAll('#readingPaneBody [data-read-aloud]')).find(
+        (control) => control.dataset.readAloud === playback.key
+      );
+      button?.focus({ preventScroll: true });
+    }
   },
 
   _readingPaneSpeechStarted(playback) {
     if (this._readingPaneSpeech !== playback || playback.state !== 'loading') return;
     clearTimeout(playback.startTimer);
     playback.state = 'playing';
-    this._updateReadAloudButtons();
+    playback.clockTimer = setInterval(() => this._updateReadAloudTime(playback), 250);
+    this._updateReadAloudControls();
   },
 
   _changeReadingPaneSpeech(playback) {
@@ -233,15 +342,19 @@ Object.assign(CodemanApp.prototype, {
       return;
     }
     const paused = playback.state === 'playing';
+    playback.position = this._readAloudPosition(playback);
+    playback.startedAt = !paused && (playback.source || playback.utterance) ? this._readAloudClock(playback) : null;
     playback.state = paused ? 'paused' : 'playing';
-    this._updateReadAloudButtons();
+    this._updateReadAloudControls();
     if (playback.context) {
       const change = paused ? playback.context.suspend() : playback.context.resume();
       void change.catch(() => this._readingPaneSpeechFailed(playback));
     } else if (paused) {
       window.speechSynthesis.pause();
-    } else {
+    } else if (playback.utterance) {
       window.speechSynthesis.resume();
+    } else {
+      this._playBrowserReading(playback);
     }
   },
 
@@ -280,14 +393,22 @@ Object.assign(CodemanApp.prototype, {
       controller: new AbortController(),
       provider: config.provider,
       state: 'loading',
+      rate: this._readAloudRate || 1,
+      position: 0,
+      startedAt: null,
     };
     this._readingPaneSpeech = playback;
-    this._updateReadAloudButtons();
+    this._updateReadAloudControls();
     playback.startTimer = setTimeout(
       () => this._readingPaneSpeechFailed(playback),
       config.provider === 'edge' ? 20_000 : 6_000
     );
     try {
+      const text = this._readAloudText(answer.parts);
+      if (!text) {
+        this._stopReadingPaneSpeech();
+        return;
+      }
       // Explicit media playback on iOS uses the playback channel even in silent mode.
       // Restore the previous category afterwards so it does not affect the mic.
       if (navigator.audioSession) {
@@ -296,8 +417,6 @@ Object.assign(CodemanApp.prototype, {
         playback.audioSession.type = 'playback';
       }
 
-      const text = this._readAloudText(answer.parts);
-      if (!text) return;
       const language = this._readAloudLanguage(config);
       if (config.provider === 'edge') {
         const Audio = window.AudioContext || window.webkitAudioContext;
@@ -309,48 +428,84 @@ Object.assign(CodemanApp.prototype, {
         const voice = matching.find((item) => item.id === config.voice) || matching[0];
         if (!voice) {
           this.showToast(this._rpT('No voices for this language'), 'error');
+          this._stopReadingPaneSpeech();
           return;
         }
         await this._playEdgeReading(text, voice.id, playback);
+        if (this._readingPaneSpeech === playback) this._stopReadingPaneSpeech();
       } else {
         const voices = this._readAloudVoices('browser');
         const voice = voices.find((item) => item.id === config.voice && item.language === language)?.voice;
+        let start = 0;
+        const parts = Array.from(readAloudChunks(text, 200), (chunk) => {
+          const end = start + chunk.length;
+          const part = { text: chunk, start, end };
+          start = end;
+          return part;
+        });
+        playback.browser = { parts, voice, language, duration: start / READ_ALOUD_CHARS_PER_SECOND };
         // Safari needs the first speak() on the original click stack.
-        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
-        await this._playBrowserReading(text, voice, language, playback);
+        this._playBrowserReading(playback);
       }
     } catch {
       this._readingPaneSpeechFailed(playback);
-    } finally {
-      if (this._readingPaneSpeech === playback) this._stopReadingPaneSpeech();
     }
   },
 
-  async _playBrowserReading(text, voice, language, playback) {
-    const { signal } = playback.controller;
-    for (const chunk of readAloudChunks(text, 200)) {
-      if (signal.aborted) return;
-      await new Promise((resolve, reject) => {
-        const utterance = new SpeechSynthesisUtterance(chunk);
-        // Keep the native utterance alive until the browser calls onend.
-        playback.utterance = utterance;
-        utterance.lang = language;
-        if (voice) utterance.voice = voice;
-        const done = () => {
-          signal.removeEventListener('abort', done);
-          playback.utterance = null;
-          resolve();
-        };
-        signal.addEventListener('abort', done, { once: true });
-        utterance.onstart = () => this._readingPaneSpeechStarted(playback);
-        utterance.onend = done;
-        utterance.onerror = () => {
-          signal.removeEventListener('abort', done);
-          playback.utterance = null;
-          reject(new Error('Browser speech failed'));
-        };
-        window.speechSynthesis.speak(utterance);
-      });
+  _restartBrowserReading(playback) {
+    playback.startedAt = null;
+    playback.utterance = null;
+    window.speechSynthesis.cancel();
+    if (playback.state !== 'paused') this._playBrowserReading(playback);
+  },
+
+  _playBrowserReading(playback) {
+    const { parts, voice, language } = playback.browser;
+    const cursor = Math.floor(playback.position * READ_ALOUD_CHARS_PER_SECOND + 1e-6);
+    const part = parts.find(({ end }) => end > cursor);
+    if (!part) {
+      this._stopReadingPaneSpeech();
+      return;
+    }
+    const offset = cursor - part.start;
+    // Restart at a word boundary when possible, without rewinding long unspaced text.
+    const word = /\S*$/.exec(part.text.slice(0, offset))[0];
+    let start = word.length < 24 ? offset - word.length : offset;
+    if (/[\uDC00-\uDFFF]/.test(part.text.charAt(start))) start--;
+    const utterance = new SpeechSynthesisUtterance(part.text.slice(start));
+    const current = () => this._readingPaneSpeech === playback && playback.utterance === utterance;
+    // Keep the native utterance alive until the browser calls onend.
+    playback.utterance = utterance;
+    playback.position = (part.start + start) / READ_ALOUD_CHARS_PER_SECOND;
+    playback.partEnd = part.end / READ_ALOUD_CHARS_PER_SECOND;
+    utterance.lang = language;
+    utterance.rate = playback.rate;
+    if (voice) utterance.voice = voice;
+    utterance.onstart = () => {
+      if (!current()) return;
+      if (playback.state !== 'paused') playback.startedAt = this._readAloudClock(playback);
+      this._readingPaneSpeechStarted(playback);
+    };
+    utterance.onboundary = ({ charIndex }) => {
+      if (!current() || playback.state !== 'playing') return;
+      playback.position = (part.start + start + charIndex) / READ_ALOUD_CHARS_PER_SECOND;
+      playback.startedAt = this._readAloudClock(playback);
+    };
+    utterance.onend = () => {
+      if (!current()) return;
+      playback.utterance = null;
+      playback.position = playback.partEnd;
+      playback.startedAt = null;
+      if (playback.state === 'playing') this._playBrowserReading(playback);
+    };
+    utterance.onerror = () => {
+      if (current()) this._readingPaneSpeechFailed(playback);
+    };
+    try {
+      if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      this._readingPaneSpeechFailed(playback);
     }
   },
 
@@ -359,31 +514,74 @@ Object.assign(CodemanApp.prototype, {
       context,
       controller: { signal },
     } = playback;
-    for (const chunk of readAloudChunks(text, 850)) {
-      const response = await fetch(`${READ_ALOUD_PATH}/synthesize`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: chunk, voice }),
-        signal,
+    const parts = Array.from(readAloudChunks(text, 850), (chunk) => ({ text: chunk, duration: Infinity }));
+    // Retain known durations for seeking through long replies and only a few decoded buffers.
+    const buffers = new Map();
+    while (!signal.aborted) {
+      let start = 0;
+      const part = parts.find((item) => {
+        if (playback.position < start + item.duration) return true;
+        start += item.duration;
+        return false;
       });
-      if (!response.ok) throw new Error('Speech synthesis failed');
-      const buffer = await context.decodeAudioData(await response.arrayBuffer());
-      if (signal.aborted) return;
-      await new Promise((resolve) => {
-        const source = context.createBufferSource();
-        source.buffer = buffer;
-        source.connect(context.destination);
-        const done = () => {
-          signal.removeEventListener('abort', done);
-          source.onended = null;
-          source.disconnect();
-          resolve();
-        };
-        signal.addEventListener('abort', done, { once: true });
-        source.onended = done;
-        source.start();
-        this._readingPaneSpeechStarted(playback);
-      });
+      if (!part) {
+        if (playback.state !== 'paused') return;
+        // A seek past the last part can still be reversed before playback resumes.
+        playback.position = Math.max(0, start - 0.01);
+        this._updateReadAloudTime(playback);
+        continue;
+      }
+      let buffer = buffers.get(part);
+      if (!buffer) {
+        const response = await fetch(`${READ_ALOUD_PATH}/synthesize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text: part.text, voice }),
+          signal,
+        });
+        if (!response.ok) throw new Error('Speech synthesis failed');
+        buffer = await context.decodeAudioData(await response.arrayBuffer());
+        if (signal.aborted) return;
+        part.duration = buffer.duration;
+        if (buffers.size === 3) buffers.delete(buffers.keys().next().value);
+        buffers.set(part, buffer);
+        // The user may have moved again while this audio was arriving.
+        continue;
+      }
+      await this._playReadAloudBuffer(playback, buffer, start);
     }
+  },
+
+  _playReadAloudBuffer(playback, buffer, start) {
+    const {
+      context,
+      controller: { signal },
+    } = playback;
+    return new Promise((resolve) => {
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = playback.rate;
+      source.connect(context.destination);
+      playback.partEnd = start + buffer.duration;
+      source.start(0, playback.position - start);
+      playback.source = source;
+      playback.startedAt = playback.state === 'paused' ? null : context.currentTime;
+      const finish = (ended) => {
+        signal.removeEventListener('abort', interrupt);
+        source.onended = null;
+        if (!ended) source.stop();
+        source.disconnect();
+        playback.source = null;
+        playback.interrupt = null;
+        playback.startedAt = null;
+        if (ended) playback.position = playback.partEnd;
+        resolve();
+      };
+      const interrupt = () => finish(false);
+      signal.addEventListener('abort', interrupt, { once: true });
+      playback.interrupt = interrupt;
+      source.onended = () => finish(true);
+      this._readingPaneSpeechStarted(playback);
+    });
   },
 });

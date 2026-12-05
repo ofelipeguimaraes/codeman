@@ -502,6 +502,12 @@ window.CodemanPtBr = Object.freeze({
   'Pause reading': 'Pausar leitura',
   'Resume reading': 'Retomar leitura',
   'Cancel audio loading': 'Cancelar carregamento do áudio',
+  'Read-aloud player': 'Player de leitura em voz alta',
+  'Playback position': 'Posição da leitura',
+  'Back 15 seconds': 'Voltar 15 segundos',
+  'Forward 15 seconds': 'Avançar 15 segundos',
+  'Playback speed {speed}': 'Velocidade da leitura {speed}',
+  'Close audio player': 'Fechar player de áudio',
   'Playback provider': 'Provedor de leitura',
   'Microsoft Edge receives the text of each reply you choose to play.':
     'O Microsoft Edge recebe o texto de cada resposta que você escolher ouvir.',

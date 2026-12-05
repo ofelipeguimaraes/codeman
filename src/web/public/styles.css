@@ -24735,6 +24735,76 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 #readAloudVoiceStatus:empty {
   display: none;
 }
+
+/* The player stays above the scrollable transcript and shares the composer palette. */
+.rp-player {
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  gap: 2px;
+  max-width: calc(100% - 16px);
+  margin: 8px 0 4px;
+  padding: 3px 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--rp-composer);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 10%);
+  font-variant-numeric: tabular-nums;
+}
+.rp-player[hidden] {
+  display: none;
+}
+.rp-player button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rp-player button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--control-bg-hover);
+}
+.rp-player button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.rp-player button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.rp-player .rp-player-toggle {
+  position: relative;
+  background: var(--rp-send-bg);
+  color: var(--rp-send-ink);
+}
+.rp-player .rp-player-toggle:is(:hover, :focus-visible) {
+  background: var(--rp-send-bg);
+  filter: brightness(0.9);
+}
+.rp-player:not([data-state='playing']) .rp-player-pause,
+.rp-player[data-state='playing'] .rp-player-play {
+  display: none;
+}
+.rp-player-time {
+  min-width: 5ch;
+  margin-inline: 5px;
+  color: var(--text-dim);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.rp-player .rp-player-speed {
+  min-width: max(44px, 6ch);
+  background: var(--control-bg-hover);
+}
+
 /* Composer: the sites' rounded prompt box, send button inside. */
 .reading-pane-composer {
   position: relative;
