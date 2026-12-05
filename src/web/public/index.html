@@ -549,15 +549,12 @@
              its size underneath (never resized for this, #464). The status strip and the live
              activity card are read off the terminal's own screen. -->
         <aside class="reading-pane" id="readingPane" aria-label="Conversation" hidden>
-          <div class="reading-pane-head">
-            <span class="reading-pane-title">Conversation</span>
-            <button type="button" class="reading-pane-btn reading-pane-btn--label" onclick="app.toggleReadingPane()" title="Show the full terminal" aria-label="Show the full terminal"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span>Terminal</span></button>
-          </div>
           <div class="reading-pane-body" id="readingPaneBody"><span id="readingPaneEnd" aria-hidden="true"></span></div>
           <div class="reading-pane-composer">
             <button type="button" class="reading-pane-jump" id="readingPaneJump" aria-label="Jump to the end of the conversation" aria-controls="readingPaneBody" hidden>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
             </button>
+            <button type="button" class="reading-pane-switch reading-pane-switch--terminal" id="readingPaneTerminal" onclick="app.toggleReadingPane()" title="Show the full terminal" aria-controls="terminalContainer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span>Terminal</span></button>
             <div class="rp-attachments" id="readingPaneAttachments" hidden></div>
             <div class="reading-pane-composer-box">
               <textarea id="readingPaneInput" rows="1" placeholder="Ask anything" aria-label="Message the agent" autocomplete="off" spellcheck="true"></textarea>
@@ -572,7 +569,7 @@
             <div class="rp-footer" id="readingPaneFooter" data-i18n-skip aria-label="Session status"></div>
           </div>
         </aside>
-        <button type="button" class="reading-pane-return" id="readingPaneReturn" onclick="app.toggleReadingPane()" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Conversation</span></button>
+        <button type="button" class="reading-pane-switch reading-pane-switch--conversation" id="readingPaneReturn" onclick="app.toggleReadingPane()" aria-controls="readingPane" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Conversation</span></button>
       </div>
 
       <!-- Tile grid (tile-grid.js): 1 to 6 sessions side by side, each a

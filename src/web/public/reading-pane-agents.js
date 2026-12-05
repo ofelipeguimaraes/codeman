@@ -427,8 +427,7 @@ Object.assign(CodemanApp.prototype, {
     let host = document.getElementById('readingPaneAgents');
     if (host) return host;
     const pane = document.getElementById('readingPane');
-    const head = pane?.querySelector('.reading-pane-head');
-    if (!pane || !head) return null;
+    if (!pane) return null;
     host = document.createElement('div');
     host.className = 'rp-agents';
     host.id = 'readingPaneAgents';
@@ -447,7 +446,7 @@ Object.assign(CodemanApp.prototype, {
     reel.appendChild(clear);
     right.appendChild(reel);
     host.append(left, right);
-    head.after(host);
+    pane.prepend(host);
     host.addEventListener('click', (e) => {
       if (this._rpAgentDragged) return;
       if (e.target.closest?.('.rp-agents-clear')) {
@@ -761,15 +760,12 @@ Object.assign(CodemanApp.prototype, {
     return card ? { agentId, ...card } : null;
   },
 
-  /** The composer, the title and the cards follow which conversation is shown. */
+  /** The composer and the cards follow which conversation is shown. */
   _applyReadingPaneAgentMode() {
     const agentId = this._readingPaneAgentView;
     const pane = document.getElementById('readingPane');
     pane?.classList.toggle('reading-pane--agent-view', !!agentId);
     const agent = agentId ? this._readingPaneAgentCardFor(agentId) : null;
-    const title = pane?.querySelector('.reading-pane-title');
-    if (title)
-      title.textContent = agent ? `${agent.name}${agent.task ? ' · ' + agent.task : ''}` : this._rpT('Conversation');
     const composer = pane?.querySelector('.reading-pane-composer');
     let banner = document.getElementById('readingPaneAgentBanner');
     if (agentId && composer) {

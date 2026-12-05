@@ -24527,36 +24527,6 @@ html[data-skin='claude-like-dark'] .reading-pane {
   --rp-code-bg: #141414;
   --rp-inline-code: #303030;
 }
-.reading-pane-head {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 14px 6px 20px;
-  flex: 0 0 auto;
-}
-.reading-pane-title {
-  flex: 1;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text);
-  letter-spacing: -0.01em;
-}
-.reading-pane-btn {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-dim);
-  cursor: pointer;
-}
-.reading-pane-btn:hover {
-  background: var(--control-bg-hover);
-  color: var(--text);
-}
 .reading-pane-body {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -24706,6 +24676,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 }
 /* Composer: the sites' rounded prompt box, send button inside. */
 .reading-pane-composer {
+  position: relative;
   flex: 0 0 auto;
   padding: 8px 24px 12px;
 }
@@ -24781,21 +24752,14 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   cursor: default;
 }
 
-.reading-pane-btn--label {
-  width: auto;
-  gap: 6px;
-  padding: 0 10px;
-  font-size: 13px;
-}
-.reading-pane-return {
+.reading-pane-switch {
   position: absolute;
-  inset-inline-end: 14px;
-  bottom: 14px;
   z-index: 6;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  min-height: 36px;
+  padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--border-light);
   background: var(--bg-card);
@@ -24804,8 +24768,23 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   box-shadow: var(--elevated-shadow);
   cursor: pointer;
 }
-.reading-pane-return[hidden] {
+.reading-pane-switch:hover {
+  background: var(--control-bg-hover);
+}
+.reading-pane-switch[hidden] {
   display: none;
+}
+.reading-pane-switch--conversation {
+  inset-inline-end: 14px;
+  top: 8px;
+}
+.reading-pane-switch--terminal {
+  inset-inline-end: 24px;
+  bottom: calc(100% + 8px);
+}
+/* Leave room to reach the last response actions alongside the floating switch. */
+.reading-pane-body > #readingPaneEnd {
+  flex: 0 0 36px;
 }
 .reading-pane--drop .reading-pane-composer-box {
   border-color: var(--accent);
@@ -25486,7 +25465,7 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
    Only while the shown session has subagents. Wide pane: the main agent alone on
    the left, the subagents on the right in a reel that scrolls with no scrollbar
    (drag or wheel) and gives the cards near its edges depth. Narrow pane (phone,
-   small window): one strip under the header. Cards rise and fade in, and fade
+   small window): one strip above the transcript. Cards rise and fade in, and fade
    out, never pop. */
 .reading-pane {
   container: rp / inline-size;
@@ -25500,9 +25479,9 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   scrollbar-width: none;
   /* A scroller clips on both axes: room above and below for a card's hover lift,
      shadow and focus ring, which were cut off (the border looked sliced). The
-     negative margins keep the strip where it was. */
+     bottom margin keeps the gap before the transcript. */
   padding: 8px 16px 18px;
-  margin: -6px 0 -8px;
+  margin-bottom: -8px;
   animation: rp-agents-in 0.32s ease both;
 }
 .rp-agents::-webkit-scrollbar,

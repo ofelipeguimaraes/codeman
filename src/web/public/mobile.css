@@ -902,12 +902,16 @@ html.mobile-init .file-browser-panel {
     height: 18px;
   }
 
-  #readingPaneEnd {
-    flex: 0 0 1px;
+  .reading-pane-switch {
+    min-height: 44px;
   }
 
-  .reading-pane-composer {
-    position: relative;
+  .reading-pane-jump:not([hidden]) + .reading-pane-switch--terminal {
+    inset-inline-end: 76px;
+  }
+
+  .reading-pane-body > #readingPaneEnd {
+    flex-basis: 44px;
   }
 
   .reading-pane-jump:not([hidden]) {

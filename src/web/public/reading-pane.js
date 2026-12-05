@@ -25,7 +25,7 @@
  *   prompt or question (`permission_prompt` / `elicitation_dialog`, via
  *   `updateTabAlertFromHooks`) opens the card by itself with the dialog in it and a
  *   button to answer in the terminal.
- * - "Terminal" in the view's header lifts the view away entirely; a pill brings it back.
+ * - Floating switches open the full terminal and bring the conversation back.
  * - The composer attaches like the terminal does: a button, paste and drop go
  *   through image-input.js (`_admitPromptAttachments`, `_uploadAndInsertImages`
  *   with `insert: false`) and the uploaded paths ride the prompt; dictation lands
@@ -182,9 +182,12 @@ Object.assign(CodemanApp.prototype, {
     this.renderReadingPaneAgents?.();
   },
 
-  /** Conversation <-> full terminal for this device (header button, the view's "Terminal", the pill). */
+  /** Conversation <-> full terminal for this device (header and floating switches). */
   toggleReadingPane() {
     const hide = !this._readingPaneHiddenByUser();
+    const from = hide ? 'readingPaneTerminal' : 'readingPaneReturn';
+    const to = hide ? 'readingPaneReturn' : 'readingPaneTerminal';
+    const moveFocus = document.activeElement?.id === from;
     // One draft, two views: what is typed in the conversation moves onto the
     // terminal's composer (no Enter), and the terminal's comes back on return.
     if (hide) this._giveDraftToTerminal();
@@ -195,6 +198,7 @@ Object.assign(CodemanApp.prototype, {
       /* private mode: the toggle still applies for this page */
     }
     this.refreshReadingPane();
+    if (moveFocus) document.getElementById(to)?.focus();
     if (hide) this.terminal?.focus?.();
   },
 
