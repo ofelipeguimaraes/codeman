@@ -84,17 +84,23 @@ describe('Phone conversation layout', () => {
       await jump.waitFor();
 
       const input = page.locator('#readingPaneInput');
-      await input.fill('Texto longo para o campo de mensagem. '.repeat(50));
-      const composer = await input.evaluate((textarea: HTMLTextAreaElement) => {
-        textarea.scrollTop = textarea.scrollHeight;
-        return {
-          lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
-          height: textarea.clientHeight,
-          fullHeight: textarea.scrollHeight,
-          top: textarea.scrollTop,
-        };
-      });
-      expect(composer.height).toBe(composer.lineHeight);
+      const draft = 'Texto longo para o campo de mensagem. '.repeat(50);
+      await input.fill(draft);
+      const composerSize = () =>
+        input.evaluate((textarea: HTMLTextAreaElement) => {
+          textarea.scrollTop = textarea.scrollHeight;
+          return {
+            lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
+            height: textarea.clientHeight,
+            fullHeight: textarea.scrollHeight,
+            top: textarea.scrollTop,
+            cardHeight: textarea.closest('dialog')!.getBoundingClientRect().height,
+            viewportHeight: window.visualViewport!.height,
+          };
+        });
+      const composer = await composerSize();
+      expect(composer.height).toBeGreaterThan(composer.lineHeight);
+      expect(composer.cardHeight).toBeLessThanOrEqual(composer.viewportHeight / 4 + 1);
       expect(composer.fullHeight).toBeGreaterThan(composer.height);
       expect(composer.top).toBeGreaterThan(0);
       const terminal = page.getByRole('button', { name: 'Terminal', exact: true });
@@ -110,6 +116,36 @@ describe('Phone conversation layout', () => {
       expect((await history.boundingBox())!.height).toBeGreaterThan(150);
       expect(await page.locator('.keyboard-accessory-bar').isVisible()).toBe(false);
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
+
+      const keyboardComposer = await composerSize();
+      expect(keyboardComposer.cardHeight).toBeLessThanOrEqual(keyboardComposer.viewportHeight / 4 + 1);
+      expect(keyboardComposer.height).toBeLessThan(composer.height);
+
+      const expand = page.getByRole('button', { name: 'Expandir editor' });
+      const collapse = page.getByRole('button', { name: 'Recolher editor' });
+      const editor = page.locator('#readingPaneEditor');
+      const cursor = 64;
+      await input.evaluate((textarea, cursor) => textarea.setSelectionRange(cursor, cursor), cursor);
+      await expand.tap();
+      await collapse.waitFor();
+      expect(await editor.evaluate((el) => el.matches(':modal'))).toBe(true);
+      expect((await editor.boundingBox())!.height).toBeCloseTo(keyboardComposer.viewportHeight, 0);
+      expect(await input.evaluate((textarea: HTMLTextAreaElement) => textarea.selectionStart)).toBe(cursor);
+      await input.press('Enter');
+      const edited = draft.slice(0, cursor) + '\n' + draft.slice(cursor);
+      expect(await input.inputValue()).toBe(edited);
+
+      await collapse.tap();
+      await expand.waitFor();
+      expect(await editor.evaluate((el) => el.matches(':modal'))).toBe(false);
+      expect(await input.inputValue()).toBe(edited);
+      await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
+
+      await expand.tap();
+      await collapse.waitFor();
+      await input.press('Escape');
+      await expand.waitFor();
+      expect(await input.inputValue()).toBe(edited);
 
       const readPosition = await history.evaluate((el) => {
         el.scrollTop = 300;

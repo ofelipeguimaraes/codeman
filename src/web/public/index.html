@@ -571,8 +571,12 @@
             </button>
             <button type="button" class="reading-pane-switch reading-pane-switch--terminal" id="readingPaneTerminal" onclick="app.toggleReadingPane()" title="Show the full terminal" aria-label="Terminal" aria-controls="terminalContainer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span>Terminal</span></button>
             <div class="rp-attachments" id="readingPaneAttachments" hidden></div>
-            <div class="reading-pane-composer-box">
+            <dialog class="reading-pane-composer-box" id="readingPaneEditor" aria-label="Message editor" open>
               <textarea id="readingPaneInput" rows="1" placeholder="Ask anything" aria-label="Message the agent" autocomplete="off" spellcheck="true"></textarea>
+              <button type="button" class="rp-icon-btn rp-editor-toggle" id="readingPaneEditorToggle" title="Expand editor" aria-label="Expand editor" aria-expanded="false" aria-controls="readingPaneInput">
+                <svg class="rp-editor-expand" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6"/></svg>
+                <svg class="rp-editor-collapse" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6"/></svg>
+              </button>
               <div class="rp-composer-actions">
                 <button type="button" class="rp-icon-btn" id="readingPaneAttach" title="Attach images, videos or documents" aria-label="Attach files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                 <span class="rp-composer-spacer"></span>
@@ -580,7 +584,7 @@
                 <button type="button" class="rp-icon-btn" id="readingPaneMic" title="Dictate" aria-label="Start voice input" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg><span class="rp-mic-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></button>
                 <button type="button" id="readingPaneSend" class="reading-pane-send" aria-label="Send" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg></button>
               </div>
-            </div>
+            </dialog>
             <div class="rp-footer" id="readingPaneFooter" data-i18n-skip aria-label="Session status"></div>
           </div>
         </aside>

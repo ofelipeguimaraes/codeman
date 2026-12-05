@@ -59,8 +59,6 @@ const READING_PANE_SKINS = {
 const READING_PANE_POLL_MS = 4000;
 /** While the session is idle the shown conversation is still re-read this often. */
 const READING_PANE_IDLE_POLL_MS = 15000;
-const READING_PANE_DESKTOP_MIN_LINES = 2;
-const READING_PANE_DESKTOP_MAX_LINES = 3;
 const READING_PANE_DEBOUNCE_MS = 400;
 const READING_PANE_MAX_MESSAGES = 120;
 /** A row of the CLI's task list under its composer: a status glyph, then the task. */
@@ -144,7 +142,10 @@ Object.assign(CodemanApp.prototype, {
     const site = this._readingPaneSkin();
     const eligible = this._readingPaneEligible();
     const show = eligible && !this._readingPaneHiddenByUser();
-    if (!show) this._stopReadingPaneSpeech?.();
+    if (!show) {
+      this._stopReadingPaneSpeech?.();
+      this._setReadingPaneEditorExpanded?.(false);
+    }
     // The conversation's composer has its own mic and attach buttons, so the bottom
     // bar drops its copies while the view is on screen (CSS: html.reading-pane-shown).
     document.documentElement.classList.toggle('reading-pane-shown', show);
@@ -994,31 +995,60 @@ Object.assign(CodemanApp.prototype, {
   _initReadingPaneComposer() {
     const input = document.getElementById('readingPaneInput');
     const send = document.getElementById('readingPaneSend');
-    if (!input || input.dataset.bound) return;
+    const editor = document.getElementById('readingPaneEditor');
+    const toggle = document.getElementById('readingPaneEditorToggle');
+    if (!input || !editor || !toggle || input.dataset.bound) return;
     input.dataset.bound = '1';
-    // Whole lines only. On a phone keep the height stable while typing so the
-    // textarea can scroll to the caret and leave the rest of the chat visible.
     const grow = () => {
       send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
-      // Measured only while laid out: a hidden view reports scrollHeight 0.
-      if (!input.offsetParent) return;
-      const line = parseFloat(getComputedStyle(input).lineHeight) || 24;
-      if (MobileDetection.isSmallScreen() || MobileDetection.isHandheldDevice()) {
-        input.style.height = `${line}px`;
-        return;
-      }
+      // The box caps this natural height. The textarea scrolls internally beyond it.
+      if (!input.offsetParent || editor.matches(':modal')) return;
+      const scrollTop = input.scrollTop;
       input.style.height = 'auto';
-      const lines = Math.ceil(input.scrollHeight / line - 0.05);
-      const shown = Math.min(Math.max(lines, READING_PANE_DESKTOP_MIN_LINES), READING_PANE_DESKTOP_MAX_LINES);
-      input.style.height = `${shown * line}px`;
+      input.style.height = `${input.scrollHeight}px`;
+      input.scrollTop = scrollTop;
     };
-    window.addEventListener('resize', () => grow());
+    window.addEventListener('resize', grow);
     this._growReadingPaneInput = grow;
     input.addEventListener('input', grow);
+
+    const viewport = window.visualViewport;
+    const positionEditor = () => editor.style.setProperty('--rp-editor-top', `${viewport?.offsetTop || 0}px`);
+    this._setReadingPaneEditorExpanded = (expanded, focus = false) => {
+      if (expanded === editor.matches(':modal')) return;
+      const scrollTop = input.scrollTop;
+      if (expanded) {
+        positionEditor();
+        viewport?.addEventListener('resize', positionEditor);
+        viewport?.addEventListener('scroll', positionEditor);
+        editor.open = false;
+        editor.showModal();
+      } else {
+        viewport?.removeEventListener('resize', positionEditor);
+        viewport?.removeEventListener('scroll', positionEditor);
+        editor.close();
+        editor.open = true;
+        grow();
+      }
+      const label = expanded ? 'Collapse editor' : 'Expand editor';
+      toggle.setAttribute('aria-expanded', String(expanded));
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+      if (focus) input.focus({ preventScroll: true });
+      input.scrollTop = scrollTop;
+    };
+    toggle.addEventListener('pointerdown', (event) => {
+      if (document.activeElement === input) event.preventDefault();
+    });
+    toggle.addEventListener('click', () => this._setReadingPaneEditorExpanded(!editor.matches(':modal'), true));
+    editor.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      this._setReadingPaneEditorExpanded(false, true);
+    });
     // What is typed survives a reload or a tab switch, as the terminal's composer does.
     input.addEventListener('input', () => this._saveReadingPaneDraft(this.activeSessionId));
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !editor.matches(':modal')) {
         event.preventDefault();
         this.sendReadingPanePrompt();
       }
@@ -1314,6 +1344,7 @@ Object.assign(CodemanApp.prototype, {
     const text = [attached.join(' '), typed].filter(Boolean).join(' ');
     // A subagent's conversation is read only (reading-pane-agents.js).
     if (!input || !sessionId || !text || this._readingPaneAgentView) return;
+    this._setReadingPaneEditorExpanded?.(false);
     this._readingPaneAttachments = [];
     this._renderReadingPaneAttachments();
     input.value = '';
@@ -1349,6 +1380,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** Active session changed (selectSession). */
   onReadingPaneActiveSession() {
+    this._setReadingPaneEditorExpanded?.(false);
     this._stopReadingPaneSpeech?.();
     this.showReadingPaneMain?.();
     this._readingPaneSignature = '';

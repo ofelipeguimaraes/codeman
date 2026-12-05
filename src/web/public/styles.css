@@ -24815,7 +24815,11 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   display: none;
 }
 .reading-pane-composer-box {
+  position: relative;
+  inset: auto;
+  width: auto;
   max-width: var(--rp-column);
+  max-height: calc(var(--app-height, 100dvh) / 4);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -24826,7 +24830,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   border: 1px solid var(--border);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.12);
 }
-.reading-pane[data-site='claude'] .reading-pane-composer-box {
+.reading-pane[data-site='claude'] .reading-pane-composer-box:not(:modal) {
   border-radius: 20px;
   padding: 14px 12px 10px 14px;
 }
@@ -24838,14 +24842,13 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   color: var(--text);
   font-family: var(--ui-font);
   font-size: 16px;
-  /* A column flex item: never let flex sizing override the measured height
-     (flex: 1 in a column is basis 0, which left one cut-off line showing). */
-  flex: none;
+  flex: 0 1 auto;
   line-height: 24px;
-  min-height: 24px;
-  padding: 0 6px;
+  min-height: 0;
+  padding: 0 38px 0 6px;
   box-sizing: content-box;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .reading-pane-composer-box textarea:focus,
 .reading-pane-composer-box textarea:focus-visible {
@@ -24858,6 +24861,52 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 }
 .reading-pane-composer-box textarea::placeholder {
   color: var(--text-muted);
+}
+.reading-pane-composer-box .rp-editor-toggle {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 6px;
+  width: 36px;
+  height: 36px;
+}
+.rp-editor-toggle[aria-expanded='false'] .rp-editor-collapse,
+.rp-editor-toggle[aria-expanded='true'] .rp-editor-expand {
+  display: none;
+}
+
+/* The same textarea enters the browser's modal top layer, which makes the
+   transcript and app controls inert while the draft is being edited. */
+.reading-pane-composer-box:modal {
+  position: fixed;
+  inset: var(--rp-editor-top, 0px) var(--fold-inline-end, 0px) auto 0;
+  height: calc(var(--app-height, 100dvh) - var(--fold-block-end, 0px));
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: calc(var(--safe-area-top) + 52px) max(16px, var(--safe-area-right))
+    max(12px, var(--safe-area-bottom)) max(16px, var(--safe-area-left));
+  border: 0;
+  border-radius: 0;
+}
+.reading-pane-composer-box:modal::backdrop {
+  background: var(--rp-composer);
+}
+.reading-pane-composer-box:modal .rp-editor-toggle {
+  inset-block-start: calc(var(--safe-area-top) + 8px);
+  inset-inline-end: max(8px, var(--safe-area-right));
+}
+.reading-pane-composer-box:modal textarea {
+  flex: 1 1 0;
+  padding: 0;
+}
+.reading-pane-composer-box:modal .rp-composer-actions {
+  justify-content: flex-end;
+}
+.reading-pane-composer-box:modal .rp-composer-actions > :not(.reading-pane-send) {
+  display: none;
+}
+.keyboard-visible .reading-pane-composer-box:modal {
+  padding-bottom: 12px;
 }
 .reading-pane-send {
   width: 36px;
@@ -24941,6 +24990,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 
 /* Composer actions row: attach on the left, dictate and send on the right. */
 .rp-composer-actions {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
