@@ -21,6 +21,7 @@ describe('Phone conversation layout', () => {
 
   it.each([
     ['claude-like-light', 'webkit'],
+    ['chatgpt-like-light', 'webkit'],
     ['chatgpt-like-dark', 'chromium'],
   ] as const)('keeps the transcript and composer usable in %s', async (skin, engine) => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], engine);
@@ -34,6 +35,7 @@ describe('Phone conversation layout', () => {
       sessionId = result.data.session.id;
 
       const page = await context.newPage();
+      await page.emulateMedia({ colorScheme: skin.endsWith('-dark') ? 'dark' : 'light' });
       await setupViewportMock(page);
       await page.addInitScript(
         ({ skin, sessionId }) => {
@@ -60,6 +62,20 @@ describe('Phone conversation layout', () => {
       const distanceFromEnd = () => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
 
       await history.getByText('Mensagem de teste número 30', { exact: true }).waitFor();
+      expect(await page.locator('html').getAttribute('data-skin')).toBe(skin);
+      if (skin.startsWith('chatgpt-like')) {
+        const dark = skin.endsWith('-dark');
+        const bubble = history.locator('.reading-pane-bubble').last();
+        const colors = await bubble.evaluate((el) => {
+          const { backgroundColor, color } = getComputedStyle(el);
+          return { backgroundColor, color };
+        });
+        expect(colors).toEqual(
+          dark
+            ? { backgroundColor: 'rgb(16, 52, 73)', color: 'rgb(165, 221, 245)' }
+            : { backgroundColor: 'rgb(225, 243, 252)', color: 'rgb(12, 99, 137)' }
+        );
+      }
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await jump.waitFor({ state: 'hidden' });
       const lastRow = (await history.locator('.rp-answer-actions:last-child, .rp-live:not([hidden])').last().boundingBox())!;
