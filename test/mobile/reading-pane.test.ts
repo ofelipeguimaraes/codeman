@@ -62,6 +62,12 @@ describe('Phone conversation layout', () => {
       await history.getByText('Mensagem de teste número 30', { exact: true }).waitFor();
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await jump.waitFor({ state: 'hidden' });
+      const lastRow = (await history.locator('.rp-answer-actions:last-child, .rp-live:not([hidden])').last().boundingBox())!;
+      const terminalSwitch = (await page.locator('#readingPaneTerminal').boundingBox())!;
+      const composerAtEnd = (await page.locator('.reading-pane-composer-box').boundingBox())!;
+      expect(composerAtEnd.y - (lastRow.y + lastRow.height)).toBeLessThanOrEqual(12);
+      expect(terminalSwitch.y).toBeLessThan(lastRow.y + lastRow.height);
+      expect(terminalSwitch.y + terminalSwitch.height).toBeGreaterThan(lastRow.y);
 
       await history.evaluate((el) => (el.scrollTop = 0));
       await expect.poll(distanceFromEnd).toBeGreaterThan(50);

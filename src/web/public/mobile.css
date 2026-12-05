@@ -917,8 +917,23 @@ html.mobile-init .file-browser-panel {
     inset-inline-end: 76px;
   }
 
+  /* The end marker drives the jump button. Keep it a pixel tall so the
+     floating switches share the last row with the transcript actions. */
+  .reading-pane-body {
+    padding-bottom: 2px;
+  }
+
   .reading-pane-body > #readingPaneEnd {
-    flex-basis: 44px;
+    flex-basis: 1px;
+  }
+
+  .reading-pane-column > :is(.rv-message, .rp-answer-actions):last-child {
+    margin-bottom: 0;
+  }
+
+  .reading-pane-column > .reading-pane-user:last-child,
+  .reading-pane-body > .rp-live {
+    padding-inline-end: 52px;
   }
 
   .reading-pane-jump:not([hidden]) {
