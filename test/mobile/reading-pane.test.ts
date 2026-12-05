@@ -73,8 +73,18 @@ describe('Phone conversation layout', () => {
         });
         expect(colors).toEqual(
           dark
-            ? { backgroundColor: 'rgb(16, 52, 73)', color: 'rgb(165, 221, 245)' }
+            ? { backgroundColor: 'rgb(7, 44, 66)', color: 'rgb(165, 221, 245)' }
             : { backgroundColor: 'rgb(225, 243, 252)', color: 'rgb(12, 99, 137)' }
+        );
+        const surfaces = await page.locator('#readingPane').evaluate((pane) => ({
+          transcript: getComputedStyle(pane).backgroundColor,
+          editor: getComputedStyle(pane.querySelector('#readingPaneEditor')!).backgroundColor,
+          send: getComputedStyle(pane.querySelector('#readingPaneSend')!).backgroundColor,
+        }));
+        expect(surfaces).toEqual(
+          dark
+            ? { transcript: 'rgb(11, 11, 11)', editor: 'rgb(32, 32, 32)', send: 'rgb(53, 181, 237)' }
+            : { transcript: 'rgb(248, 248, 248)', editor: 'rgb(255, 255, 255)', send: 'rgb(0, 117, 168)' }
         );
       }
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
@@ -172,10 +182,11 @@ describe('Phone conversation layout', () => {
       expect(await input.inputValue()).toBe(edited);
 
       // The keyboard and its accessory UI can leave only about 400 CSS px.
-      const keyboardHeight = page.viewportSize()!.height - 398;
+      const keyboardHeight = await page.evaluate(() => window.innerHeight - 398);
       expect(await showKeyboardViaMock(page, keyboardHeight)).toBe(true);
+      await expect.poll(async () => (await composerSize()).height).toBe(2 * empty.lineHeight);
       const shortViewport = await composerSize();
-      expect(shortViewport.height).toBe(2 * shortViewport.lineHeight);
+      expect(shortViewport.viewportHeight).toBe(398);
       expect(shortViewport.cardHeight).toBeLessThanOrEqual(shortViewport.viewportHeight / 4 + 1);
 
       const readPosition = await history.evaluate((el) => {
