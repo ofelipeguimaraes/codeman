@@ -496,6 +496,9 @@ window.CodemanPtBr = Object.freeze({
   'Copy content': 'Copiar o conteúdo',
   'Copy failed': 'A cópia falhou',
   'Copy Markdown': 'Copiar Markdown',
+  'Copy response': 'Copiar resposta',
+  'Response copied': 'Resposta copiada',
+  'Could not copy the response': 'Não foi possível copiar a resposta',
   'Copy response as Markdown': 'Copiar a resposta como Markdown',
   'Copy Selection': 'Copiar a Seleção',
   'Copy Selection (interrupts when nothing is selected)':

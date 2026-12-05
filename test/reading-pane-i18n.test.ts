@@ -62,6 +62,43 @@ describe('conversation view in Brazilian Portuguese', () => {
     dom.window.close();
   });
 
+  it('copies every response fragment from the selected turn with its original Markdown', async () => {
+    const { dom, window, app, api } = makeDom('<div id="readingPaneBody"></div>');
+    api.configure({ language: 'pt-BR' });
+    let copied: unknown;
+    app._copyText = async (text) => {
+      copied = text;
+      return true;
+    };
+    for (const method of ['_setCopyControlState', 'showToast', '_bindResponseViewerInteractions']) {
+      app[method] = () => undefined;
+    }
+    app._readingPaneLiveElement = () => window.document.createElement('div');
+    app._buildResponseViewerMessage = (text) => {
+      const row = window.document.createElement('div');
+      row.textContent = String(text);
+      return row;
+    };
+
+    app._renderReadingPane('session', [
+      { role: 'assistant', kind: 'response', text: 'First **paragraph**', turn: 1 },
+      ...Array.from({ length: 120 }, () => ({ role: 'assistant', kind: 'tool', text: 'Tool details', turn: 1 })),
+      { role: 'assistant', kind: 'response', text: 'Last paragraph', turn: 1 },
+      { role: 'user', text: 'Follow-up', turn: 2 },
+      { role: 'assistant', text: 'Separate answer' },
+    ]);
+
+    const buttons = window.document.querySelectorAll<HTMLButtonElement>('[aria-label="Copiar resposta"]');
+    expect(buttons).toHaveLength(2);
+    buttons[0].click();
+    await flush(window);
+    expect(copied).toBe('First **paragraph**\n\nLast paragraph');
+    buttons[1].click();
+    await flush(window);
+    expect(copied).toBe('Separate answer');
+    dom.window.close();
+  });
+
   it("words the CLIs' model pickers for display, and only in Portuguese", () => {
     const { dom, api } = makeDom();
     const claude = [

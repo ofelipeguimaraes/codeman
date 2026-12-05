@@ -304,7 +304,6 @@ Object.assign(CodemanApp.prototype, {
       if (!messages.length && typeof data.text === 'string' && data.text.trim()) {
         messages = [{ role: 'assistant', text: data.text }];
       }
-      if (messages.length > READING_PANE_MAX_MESSAGES) messages = messages.slice(-READING_PANE_MAX_MESSAGES);
       const pending = (Array.isArray(data.pending) ? data.pending : []).filter(
         (q) => typeof q === 'string' && q.trim()
       );
@@ -328,7 +327,7 @@ Object.assign(CodemanApp.prototype, {
             ? 'How can I help you today?'
             : 'What can I help with?';
     const signature = `${sessionId}\u0000${messages.length}\u0000${messages
-      .map((m) => `${m.role}:${m.text.length}:${m.text.slice(-64)}`)
+      .map((m) => `${m.role}:${m.kind || ''}:${m.turn ?? ''}:${m.text.length}:${m.text.slice(-64)}`)
       .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
     if (signature === this._readingPaneSignature) return;
     const sameSession = this._readingPaneSessionId === sessionId;
@@ -347,8 +346,9 @@ Object.assign(CodemanApp.prototype, {
       // The greeting is UI copy. Conversation text must stay as written.
       column.setAttribute('data-i18n-skip', '');
       const agentLabel = this._getResponseViewerAgentLabel?.() || this._rpT('Assistant');
+      const answers = this._readingPaneAnswers(messages);
       let previous = null;
-      for (const msg of messages) {
+      for (const msg of messages.slice(-READING_PANE_MAX_MESSAGES)) {
         const continuation =
           !!previous && previous.role === msg.role && typeof msg.turn === 'number' && previous.turn === msg.turn;
         if (msg.role === 'step') {
@@ -361,6 +361,8 @@ Object.assign(CodemanApp.prototype, {
             this._buildResponseViewerMessage(msg.text, 'assistant', agentLabel, { ...msg, continuation })
           );
         }
+        const answer = answers.get(msg);
+        if (answer) column.appendChild(this._buildReadingPaneAnswerActions(answer));
         previous = msg;
       }
     }
@@ -375,6 +377,61 @@ Object.assign(CodemanApp.prototype, {
     this._bindResponseViewerInteractions(column);
     if (!sameSession || nearBottom || this._readingPaneStickToBottom) body.scrollTop = body.scrollHeight;
     this._readingPaneStickToBottom = false;
+  },
+
+  /** Put one action row after the last response fragment in each transcript turn. */
+  _readingPaneAnswers(messages) {
+    const turns = new Map();
+    const answers = new Map();
+    for (const [index, message] of messages.entries()) {
+      if (message.role !== 'assistant' || (message.kind && message.kind !== 'response') || !message.text.trim())
+        continue;
+      const key = typeof message.turn === 'number' ? `turn:${message.turn}` : `row:${index}`;
+      let answer = turns.get(key);
+      if (!answer) {
+        answer = { key, parts: [] };
+        turns.set(key, answer);
+      }
+      answer.parts.push(message.text);
+      answer.last = message;
+    }
+    for (const answer of turns.values()) answers.set(answer.last, answer);
+    return answers;
+  },
+
+  _readingPaneActionButton(label, path) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const icon = document.createElementNS(ns, 'path');
+    icon.setAttribute('d', path);
+    svg.appendChild(icon);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = this._rpT(label);
+    button.setAttribute('aria-label', button.title);
+    button.appendChild(svg);
+    return button;
+  },
+
+  _buildReadingPaneAnswerActions(answer) {
+    const actions = document.createElement('div');
+    actions.className = 'rp-answer-actions';
+    const copy = this._readingPaneActionButton(
+      'Copy response',
+      'M8 8h12a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1zM16 8V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4'
+    );
+    copy.addEventListener('click', async () => {
+      const copied = await this._copyText(answer.parts.join('\n\n'));
+      this._setCopyControlState(copy, copied);
+      this.showToast(
+        this._rpT(copied ? 'Response copied' : 'Could not copy the response'),
+        copied ? 'success' : 'error'
+      );
+    });
+    actions.appendChild(copy);
+    return actions;
   },
 
   /**

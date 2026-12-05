@@ -24674,6 +24674,44 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   border-bottom-color: transparent;
   text-decoration: underline;
 }
+.rp-answer-actions {
+  display: flex;
+  gap: 4px;
+  margin: -18px 0 24px;
+}
+.rp-answer-actions button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.rp-answer-actions button:hover,
+.rp-answer-actions button:focus-visible {
+  background: var(--control-bg-hover);
+  color: var(--text);
+}
+.rp-answer-actions svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rp-answer-actions .rv-copied {
+  color: var(--green);
+}
+.rp-answer-actions .rv-copy-failed {
+  color: var(--error);
+}
+
 /* Composer: the sites' rounded prompt box, send button inside. */
 .reading-pane-composer {
   position: relative;
