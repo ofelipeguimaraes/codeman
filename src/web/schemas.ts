@@ -1875,6 +1875,13 @@ export const SettingsUpdateSchema = z
         silenceTimeout: z.union([z.literal(0), z.literal(3), z.literal(6), z.literal(15), z.literal(30)]).optional(),
       })
       .optional(),
+    readAloudSettings: z
+      .object({
+        provider: z.enum(['browser', 'edge', 'off']),
+        language: z.string().max(35),
+        voice: z.string().max(200),
+      })
+      .optional(),
     // Run mode preference (cross-device sync)
     runMode: z.string().max(20).optional(),
     // Custom respawn presets (cross-device sync, replaces localStorage-only storage)
