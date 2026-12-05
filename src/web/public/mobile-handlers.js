@@ -334,6 +334,9 @@ const KeyboardHandler = {
    * keyboard opened AFTER the fold be detected against the new display.
    */
   handleViewportResize() {
+    // Record a scroll that has not dispatched its event yet, before the
+    // keyboard layout writes a new height and the browser clamps scrollTop.
+    if (typeof app !== 'undefined') app._syncReadingPaneScroll?.();
     const currentHeight = window.visualViewport?.height || window.innerHeight;
     const currentWidth = window.visualViewport?.width || window.innerWidth;
     const shapeChanged = currentWidth !== this.lastViewportWidth;
@@ -484,7 +487,10 @@ const KeyboardHandler = {
           const cjkInputHeight = cjkInput?.classList.contains('cjk-input-visible')
             ? Math.max(44, cjkInput.offsetHeight + 10)
             : 0;
-          main.style.paddingBottom = `${84 + cjkInputHeight}px`;
+          const conversationInput =
+            document.documentElement.classList.contains('reading-pane-shown') &&
+            document.activeElement?.id === 'readingPaneInput';
+          main.style.paddingBottom = `${(conversationInput ? 40 : 84) + cjkInputHeight}px`;
         }
       } else if (keyboardHeight > 0) {
         // iPad: use direct bottom positioning (translateY unreliable —
@@ -762,7 +768,9 @@ const KeyboardHandler = {
     // keyboard by updateLayoutForKeyboard(). Scrolling it into view centred it in its
     // scrollable ancestors instead, which pushed the terminal off screen whenever the
     // field took focus.
-    if (el.id === 'cjkInput') return false;
+    // The conversation composer sits above the keyboard as the app shrinks.
+    // Centering it via scrollIntoView moves the whole page on WebKit.
+    if (el.id === 'cjkInput' || el.id === 'readingPaneInput') return false;
 
     const tagName = el.tagName?.toLowerCase();
     // Exclude type=range, type=checkbox, type=radio (don't trigger keyboard)

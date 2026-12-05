@@ -902,8 +902,10 @@ html.mobile-init .file-browser-panel {
     height: 18px;
   }
 
-  .reading-pane-switch {
-    min-height: 44px;
+  /* These keys send terminal input. Give their row back to the transcript while
+     the phone keyboard is serving the separate conversation textarea. */
+  html.reading-pane-shown body.keyboard-visible:has(#readingPaneInput:focus) .keyboard-accessory-bar {
+    display: none;
   }
 
   .rp-answer-actions button {

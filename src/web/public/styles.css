@@ -24756,10 +24756,10 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
      (flex: 1 in a column is basis 0, which left one cut-off line showing). */
   flex: none;
   line-height: 24px;
-  min-height: 48px;
+  min-height: 24px;
   padding: 0 6px;
   box-sizing: content-box;
-  overflow-y: hidden;
+  overflow-y: auto;
 }
 .reading-pane-composer-box textarea:focus,
 .reading-pane-composer-box textarea:focus-visible {
@@ -24818,6 +24818,23 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 }
 .reading-pane-switch[hidden] {
   display: none;
+}
+@media (max-width: 599px), (hover: none) and (pointer: coarse) {
+  .reading-pane-switch {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .reading-pane-switch span {
+    display: none;
+  }
+
+  .reading-pane-switch svg {
+    width: 19px;
+    height: 19px;
+  }
 }
 .reading-pane-switch--conversation {
   inset-inline-end: 14px;

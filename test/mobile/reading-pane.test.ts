@@ -2,9 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WebServer } from '../../src/web/server.js';
 import { REPRESENTATIVE_DEVICES } from './devices.js';
 import { closeAllBrowsers, createDeviceContext } from './helpers/browser.js';
+import { hideKeyboardViaMock, setupViewportMock, showKeyboardViaMock } from './helpers/keyboard-sim.js';
 import { createTestServer, stopTestServer } from './helpers/server.js';
 
-describe('Jump to the end of the phone conversation', () => {
+describe('Phone conversation layout', () => {
   let server: WebServer;
   let baseUrl: string;
 
@@ -21,7 +22,7 @@ describe('Jump to the end of the phone conversation', () => {
   it.each([
     ['claude-like-light', 'webkit'],
     ['chatgpt-like-dark', 'chromium'],
-  ] as const)('shows a jump button above the reply box when scrolled up in %s', async (skin, engine) => {
+  ] as const)('keeps the transcript and composer usable in %s', async (skin, engine) => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], engine);
     let sessionId: string | undefined;
     try {
@@ -33,6 +34,7 @@ describe('Jump to the end of the phone conversation', () => {
       sessionId = result.data.session.id;
 
       const page = await context.newPage();
+      await setupViewportMock(page);
       await page.addInitScript(
         ({ skin, sessionId }) => {
           localStorage.setItem('codeman-active-session', sessionId!);
@@ -74,6 +76,41 @@ describe('Jump to the end of the phone conversation', () => {
       await jump.waitFor({ state: 'hidden' });
       await history.evaluate((el) => (el.scrollTop = 0));
       await jump.waitFor();
+
+      const input = page.locator('#readingPaneInput');
+      await input.fill('Texto longo para o campo de mensagem. '.repeat(50));
+      const composer = await input.evaluate((textarea: HTMLTextAreaElement) => {
+        textarea.scrollTop = textarea.scrollHeight;
+        return {
+          lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
+          height: textarea.clientHeight,
+          fullHeight: textarea.scrollHeight,
+          top: textarea.scrollTop,
+        };
+      });
+      expect(composer.height).toBe(composer.lineHeight);
+      expect(composer.fullHeight).toBeGreaterThan(composer.height);
+      expect(composer.top).toBeGreaterThan(0);
+      const terminal = page.getByRole('button', { name: 'Terminal', exact: true });
+      await terminal.waitFor();
+      expect(await terminal.locator('span').isVisible()).toBe(false);
+
+      await jump.tap();
+      await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
+      await input.focus();
+      const laidOutHeight = (await history.boundingBox())!.height;
+      expect(await showKeyboardViaMock(page, 300)).toBe(true);
+      expect((await history.boundingBox())!.height).toBeLessThan(laidOutHeight);
+      expect((await history.boundingBox())!.height).toBeGreaterThan(150);
+      expect(await page.locator('.keyboard-accessory-bar').isVisible()).toBe(false);
+      await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
+
+      const readPosition = await history.evaluate((el) => {
+        el.scrollTop = 300;
+        return el.scrollTop;
+      });
+      expect(await hideKeyboardViaMock(page)).toBe(true);
+      await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(readPosition);
     } finally {
       if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
       await context.close();

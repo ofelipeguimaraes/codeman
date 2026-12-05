@@ -59,9 +59,8 @@ const READING_PANE_SKINS = {
 const READING_PANE_POLL_MS = 4000;
 /** While the session is idle the shown conversation is still re-read this often. */
 const READING_PANE_IDLE_POLL_MS = 15000;
-/** The composer shows at least this many lines and grows to this share of the window. */
-const READING_PANE_MIN_LINES = 2;
-const READING_PANE_MAX_SHARE = 0.25;
+const READING_PANE_DESKTOP_MIN_LINES = 2;
+const READING_PANE_DESKTOP_MAX_LINES = 3;
 const READING_PANE_DEBOUNCE_MS = 400;
 const READING_PANE_MAX_MESSAGES = 120;
 /** A row of the CLI's task list under its composer: a status glyph, then the task. */
@@ -236,14 +235,36 @@ Object.assign(CodemanApp.prototype, {
     const end = document.getElementById('readingPaneEnd');
     const jump = document.getElementById('readingPaneJump');
     if (!body || !end || !jump || typeof IntersectionObserver !== 'function') return;
+    let viewport = null;
     const sync = () => {
       const { scrollHeight, scrollTop, clientHeight } = body;
-      jump.toggleAttribute('hidden', !clientHeight || scrollHeight - scrollTop - clientHeight <= 2);
+      const atEnd = scrollHeight - scrollTop - clientHeight <= 2;
+      jump.toggleAttribute('hidden', !clientHeight || atEnd);
+      // Safari can clamp scrollTop before reporting the keyboard resize. Record
+      // scroll events only while the viewport still has its last measured height.
+      if (clientHeight && (!viewport || viewport.height === clientHeight)) {
+        viewport = { height: clientHeight, top: scrollTop, atEnd, session: this.activeSessionId };
+      }
     };
+    this._syncReadingPaneScroll = sync;
     jump.addEventListener('click', () => this._scrollReadingPaneToBottom());
     body.addEventListener('scroll', sync, { passive: true });
-    // The marker also triggers a check if content or the viewport changes without scrolling.
     new IntersectionObserver(sync, { root: body }).observe(end);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => {
+        const previous = viewport;
+        viewport = null;
+        if (
+          body.clientHeight &&
+          previous &&
+          previous.session === this.activeSessionId &&
+          previous.height !== body.clientHeight
+        ) {
+          body.scrollTop = previous.atEnd ? body.scrollHeight : previous.top;
+        }
+        sync();
+      }).observe(body);
+    }
   },
 
   _readingPaneWaiting() {
@@ -332,7 +353,8 @@ Object.assign(CodemanApp.prototype, {
       .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
     if (signature === this._readingPaneSignature) return;
     const sameSession = this._readingPaneSessionId === sessionId;
-    const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    const scrollTop = body.scrollTop;
+    const nearBottom = body.scrollHeight - scrollTop - body.clientHeight < 80;
     this._readingPaneSignature = signature;
     this._readingPaneSessionId = sessionId;
 
@@ -376,7 +398,7 @@ Object.assign(CodemanApp.prototype, {
     const end = document.getElementById('readingPaneEnd');
     body.replaceChildren(column, live, ...(end ? [end] : []));
     this._bindResponseViewerInteractions(column);
-    if (!sameSession || nearBottom || this._readingPaneStickToBottom) body.scrollTop = body.scrollHeight;
+    body.scrollTop = !sameSession || nearBottom || this._readingPaneStickToBottom ? body.scrollHeight : scrollTop;
     this._readingPaneStickToBottom = false;
   },
 
@@ -951,22 +973,21 @@ Object.assign(CodemanApp.prototype, {
     const send = document.getElementById('readingPaneSend');
     if (!input || input.dataset.bound) return;
     input.dataset.bound = '1';
-    // Whole lines only, never a cut one: at least two, growing with the text up to a
-    // quarter of the window, then scrolling.
+    // Whole lines only. On a phone keep the height stable while typing so the
+    // textarea can scroll to the caret and leave the rest of the chat visible.
     const grow = () => {
       send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
       // Measured only while laid out: a hidden view reports scrollHeight 0.
       if (!input.offsetParent) return;
       const line = parseFloat(getComputedStyle(input).lineHeight) || 24;
-      const maxLines = Math.max(
-        READING_PANE_MIN_LINES,
-        Math.floor((window.innerHeight * READING_PANE_MAX_SHARE) / line)
-      );
+      if (MobileDetection.isSmallScreen() || MobileDetection.isHandheldDevice()) {
+        input.style.height = `${line}px`;
+        return;
+      }
       input.style.height = 'auto';
       const lines = Math.ceil(input.scrollHeight / line - 0.05);
-      const shown = Math.min(Math.max(lines, READING_PANE_MIN_LINES), maxLines);
+      const shown = Math.min(Math.max(lines, READING_PANE_DESKTOP_MIN_LINES), READING_PANE_DESKTOP_MAX_LINES);
       input.style.height = `${shown * line}px`;
-      input.style.overflowY = lines > maxLines ? 'auto' : 'hidden';
     };
     window.addEventListener('resize', () => grow());
     this._growReadingPaneInput = grow;
@@ -1041,7 +1062,7 @@ Object.assign(CodemanApp.prototype, {
     }
     this._renderReadingPaneAttachments();
     this._growReadingPaneInput?.();
-    document.getElementById('readingPaneInput')?.focus();
+    document.getElementById('readingPaneInput')?.focus({ preventScroll: true });
   },
 
   _renderReadingPaneAttachments() {
@@ -1258,7 +1279,7 @@ Object.assign(CodemanApp.prototype, {
     const gap = input.value && !/\s$/.test(input.value) ? ' ' : '';
     input.value += gap + text;
     input.dispatchEvent(new Event('input'));
-    input.focus();
+    input.focus({ preventScroll: true });
     return true;
   },
 
