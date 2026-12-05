@@ -24679,6 +24679,9 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   gap: 4px;
   margin: -18px 0 24px;
 }
+.reading-pane-user > .rp-answer-actions {
+  margin: 0;
+}
 .rp-answer-actions button {
   display: grid;
   place-items: center;

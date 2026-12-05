@@ -438,22 +438,29 @@ Object.assign(CodemanApp.prototype, {
     return button;
   },
 
-  _buildReadingPaneAnswerActions(answer) {
-    const actions = document.createElement('div');
-    actions.className = 'rp-answer-actions';
+  _readingPaneCopyButton(text, { label, success, failure }) {
     const copy = this._readingPaneActionButton(
-      'Copy response',
+      label,
       'M8 8h12a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1zM16 8V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h4'
     );
     copy.addEventListener('click', async () => {
-      const copied = await this._copyText(answer.parts.join('\n\n'));
+      const copied = await this._copyText(text);
       this._setCopyControlState(copy, copied);
-      this.showToast(
-        this._rpT(copied ? 'Response copied' : 'Could not copy the response'),
-        copied ? 'success' : 'error'
-      );
+      this.showToast(this._rpT(copied ? success : failure), copied ? 'success' : 'error');
     });
-    actions.appendChild(copy);
+    return copy;
+  },
+
+  _buildReadingPaneAnswerActions(answer) {
+    const actions = document.createElement('div');
+    actions.className = 'rp-answer-actions';
+    actions.appendChild(
+      this._readingPaneCopyButton(answer.parts.join('\n\n'), {
+        label: 'Copy response',
+        success: 'Response copied',
+        failure: 'Could not copy the response',
+      })
+    );
     const read = this._buildReadAloudButton?.(answer);
     if (read) actions.appendChild(read);
     return actions;
@@ -483,6 +490,23 @@ Object.assign(CodemanApp.prototype, {
       bubble.textContent = text;
       row.appendChild(bubble);
     }
+    // Codex can surface native attachments as placeholders in the transcript.
+    const copyText = text
+      .replace(/^<image name=\[Image #\d+\](?: path="[^"\r\n]*")?>\s*<\/image>[ \t]*$/gm, '')
+      .replace(/^(?:\[Image #\d+\]|\*\[image ×\d+\]\*)[ \t]*$/gm, '')
+      .trim();
+    if (copyText) {
+      const actions = document.createElement('div');
+      actions.className = 'rp-answer-actions';
+      actions.appendChild(
+        this._readingPaneCopyButton(copyText, {
+          label: 'Copy message',
+          success: 'Message copied',
+          failure: 'Could not copy the message',
+        })
+      );
+      row.appendChild(actions);
+    }
     if (queued) {
       const tag = document.createElement('div');
       tag.className = 'rp-queued-tag';
@@ -501,7 +525,6 @@ Object.assign(CodemanApp.prototype, {
         uploads.push(path);
         return ' ';
       })
-      .replace(/[ \t]{2,}/g, ' ')
       .trim();
     return { text, uploads };
   },
