@@ -686,6 +686,7 @@ const VoiceInput = {
   _webSpeechStopTimer: null,
   _webSpeechRestartTimer: null,
   _activeProvider: null, // 'claude' | 'deepgram' | 'groq' | 'webspeech' | null
+  _audioSessionBeforeCapture: null,
   _groqSilenceTimer: null,
   // A finished recording whose words have not reached the screen yet: the mic
   // shows a turning gold ring until they do (_paintVoiceProcessing).
@@ -879,6 +880,19 @@ const VoiceInput = {
     }
   },
 
+  _beginRecording(provider) {
+    app._stopReadingPaneSpeech?.();
+    // WebKit refuses microphone access while the page's audio session is
+    // configured for playback. Select capture before asking for the mic.
+    const session = navigator.audioSession;
+    if (session) {
+      this._audioSessionBeforeCapture = session.type === 'playback' ? 'auto' : session.type;
+      session.type = 'play-and-record';
+    }
+    this.isRecording = true;
+    this._activeProvider = provider;
+  },
+
   _startClaude() {
     if (!this._claudeAvailable()) {
       const reason = this._claudeStatus?.reason;
@@ -896,8 +910,7 @@ const VoiceInput = {
     }
 
     const cfg = this._getDeepgramConfig();
-    this.isRecording = true;
-    this._activeProvider = 'claude';
+    this._beginRecording('claude');
     this._accumulatedFinal = '';
     this._pendingInterim = '';
     this._hasReceivedResult = false;
@@ -946,8 +959,7 @@ const VoiceInput = {
 
   _startDeepgram() {
     const cfg = this._getDeepgramConfig();
-    this.isRecording = true;
-    this._activeProvider = 'deepgram';
+    this._beginRecording('deepgram');
     this._accumulatedFinal = '';
     this._pendingInterim = '';
     this._hasReceivedResult = false;
@@ -1009,8 +1021,7 @@ const VoiceInput = {
     const cfg = this._getDeepgramConfig();
     const sessionId = this._targetSessionId;
     const createdAt = Date.now();
-    this.isRecording = true;
-    this._activeProvider = 'groq';
+    this._beginRecording('groq');
     this._accumulatedFinal = '';
     this._pendingInterim = '';
     this._recordingStartedAt = Date.now();
@@ -1305,8 +1316,7 @@ const VoiceInput = {
       }
       return;
     }
-    this.isRecording = true;
-    this._activeProvider = 'webspeech';
+    this._beginRecording('webspeech');
     this._retryCount = 0;
     this._webSpeechCommitted = '';
     this._webSpeechSoundActive = false;
@@ -1393,6 +1403,11 @@ const VoiceInput = {
       GroqVoiceProvider._cleanup();
     }
     this._activeProvider = null;
+    const session = navigator.audioSession;
+    if (this._audioSessionBeforeCapture && session?.type === 'play-and-record') {
+      session.type = this._audioSessionBeforeCapture;
+    }
+    this._audioSessionBeforeCapture = null;
 
     // Haptic feedback on mobile
     if (navigator.vibrate) navigator.vibrate([30, 50, 30]);

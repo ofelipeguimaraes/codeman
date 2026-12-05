@@ -272,6 +272,7 @@
     'Copy Markdown': '复制 Markdown',
     'Dictation and reading replies aloud.': '听写与朗读回复。',
     'Read aloud': '朗读',
+    'Finish dictating before playing a response.': '请先结束听写，再播放回复。',
     'Pause reading': '暂停朗读',
     'Resume reading': '继续朗读',
     'Cancel audio loading': '取消加载音频',

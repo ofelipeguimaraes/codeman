@@ -261,6 +261,10 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async _toggleReadingPaneSpeech(answer) {
+    if (typeof VoiceInput !== 'undefined' && VoiceInput.isRecording) {
+      this.showToast(this._rpT('Finish dictating before playing a response.'), 'warning');
+      return;
+    }
     const current = this._readingPaneSpeech;
     if (current?.key === answer.key) {
       this._changeReadingPaneSpeech(current);

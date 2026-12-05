@@ -498,6 +498,7 @@ window.CodemanPtBr = Object.freeze({
   'Copy Markdown': 'Copiar Markdown',
   'Dictation and reading replies aloud.': 'Ditado e leitura de respostas em voz alta.',
   'Read aloud': 'Ler em voz alta',
+  'Finish dictating before playing a response.': 'Conclua o ditado antes de ouvir uma resposta.',
   'Pause reading': 'Pausar leitura',
   'Resume reading': 'Retomar leitura',
   'Cancel audio loading': 'Cancelar carregamento do áudio',
