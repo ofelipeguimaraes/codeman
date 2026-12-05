@@ -1049,7 +1049,7 @@ Object.assign(CodemanApp.prototype, {
       if (focus) input.focus({ preventScroll: true });
       input.scrollTop = caretAtEnd ? input.scrollHeight : scrollTop;
     };
-    toggle.addEventListener('pointerdown', (event) => {
+    toggle.addEventListener('mousedown', (event) => {
       if (document.activeElement === input) event.preventDefault();
     });
     toggle.addEventListener('click', () => this._setReadingPaneEditorExpanded(!editor.matches(':modal'), true));
