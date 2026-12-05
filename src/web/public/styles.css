@@ -24708,9 +24708,23 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 .rp-answer-actions .rv-copied {
   color: var(--green);
 }
-.rp-answer-actions .rp-reading {
+.rp-answer-actions [data-read-aloud-state='playing'] {
   color: var(--text);
   background: var(--control-bg-hover);
+}
+.rp-answer-actions [data-read-aloud-state='loading'] {
+  cursor: progress;
+  opacity: 0.55;
+}
+.rp-read-pause {
+  display: none;
+}
+[data-read-aloud-state='playing'] .rp-read-pause {
+  display: inline;
+}
+.rp-read-pause circle {
+  fill: var(--bg-card);
+  stroke: none;
 }
 .rp-answer-actions .rv-copy-failed {
   color: var(--error);

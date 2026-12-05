@@ -1,8 +1,12 @@
 /** Speech playback and voice preferences for the conversation view. */
 const READ_ALOUD_KEY = 'codeman:readAloud';
 const READ_ALOUD_PATH = '/api/voice/read-aloud';
-const READ_ALOUD_PLAY_ICON = 'M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6m3-9a8.5 8.5 0 0 1 0 12';
-const READ_ALOUD_STOP_ICON = 'M6 6h12v12H6z';
+const READ_ALOUD_PLAY_ICON = 'M5 3.5 20 12 5 20.5z';
+const READ_ALOUD_ACTION = {
+  loading: 'Cancel audio loading',
+  playing: 'Pause reading',
+  paused: 'Resume reading',
+};
 
 /** Prefer sentence breaks, then whitespace. Hard breaks are safe for Unicode code points. */
 function* readAloudChunks(text, limit) {
@@ -61,14 +65,12 @@ Object.assign(CodemanApp.prototype, {
 
   _readAloudVoices(provider) {
     if (provider === 'browser') {
-      return Promise.resolve(
-        (window.speechSynthesis?.getVoices() || []).map((voice) => ({
-          id: voice.voiceURI,
-          language: voice.lang.replaceAll('_', '-'),
-          name: voice.name,
-          voice,
-        }))
-      );
+      return (window.speechSynthesis?.getVoices() || []).map((voice) => ({
+        id: voice.voiceURI,
+        language: voice.lang.replaceAll('_', '-'),
+        name: voice.name,
+        voice,
+      }));
     }
     this._edgeVoiceCatalog ||= fetch(`${READ_ALOUD_PATH}/voices`)
       .then(async (response) => {
@@ -170,6 +172,18 @@ Object.assign(CodemanApp.prototype, {
     const { provider } = this._readAloudConfig();
     if (provider === 'off' || (provider === 'browser' && !window.speechSynthesis)) return null;
     const button = this._readingPaneActionButton('Read aloud', READ_ALOUD_PLAY_ICON);
+    const icon = button.querySelector('svg');
+    const ns = icon.namespaceURI;
+    const badge = document.createElementNS(ns, 'g');
+    badge.setAttribute('class', 'rp-read-pause');
+    const background = document.createElementNS(ns, 'circle');
+    background.setAttribute('cx', '18');
+    background.setAttribute('cy', '18');
+    background.setAttribute('r', '6');
+    const pause = document.createElementNS(ns, 'path');
+    pause.setAttribute('d', 'M16.5 15.5v5m3-5v5');
+    badge.append(background, pause);
+    icon.appendChild(badge);
     button.dataset.readAloud = answer.key;
     this._setReadAloudButtonState(button);
     button.addEventListener('click', () => this._toggleReadingPaneSpeech(answer));
@@ -177,12 +191,12 @@ Object.assign(CodemanApp.prototype, {
   },
 
   _setReadAloudButtonState(button) {
-    const playing = this._readingPaneSpeech?.key === button.dataset.readAloud;
-    const label = this._rpT(playing ? 'Stop reading' : 'Read aloud');
+    const playback = this._readingPaneSpeech;
+    const state = playback?.key === button.dataset.readAloud ? playback.state : 'idle';
+    const label = this._rpT(READ_ALOUD_ACTION[state] || 'Read aloud');
     button.title = label;
     button.setAttribute('aria-label', label);
-    button.classList.toggle('rp-reading', playing);
-    button.querySelector('path').setAttribute('d', playing ? READ_ALOUD_STOP_ICON : READ_ALOUD_PLAY_ICON);
+    button.dataset.readAloudState = state;
   },
 
   _updateReadAloudButtons() {
@@ -195,10 +209,43 @@ Object.assign(CodemanApp.prototype, {
     const playback = this._readingPaneSpeech;
     if (!playback) return;
     this._readingPaneSpeech = null;
+    clearTimeout(playback.startTimer);
     playback.controller.abort();
     if (playback.context) void playback.context.close().catch(() => {});
     if (playback.provider === 'browser') window.speechSynthesis.cancel();
+    if (playback.audioSession?.type === 'playback') playback.audioSession.type = playback.previousAudioType;
     this._updateReadAloudButtons();
+  },
+
+  _readingPaneSpeechStarted(playback) {
+    if (this._readingPaneSpeech !== playback || playback.state !== 'loading') return;
+    clearTimeout(playback.startTimer);
+    playback.state = 'playing';
+    this._updateReadAloudButtons();
+  },
+
+  _changeReadingPaneSpeech(playback) {
+    if (playback.state === 'loading') {
+      this._stopReadingPaneSpeech();
+      return;
+    }
+    const paused = playback.state === 'playing';
+    playback.state = paused ? 'paused' : 'playing';
+    this._updateReadAloudButtons();
+    if (playback.context) {
+      const change = paused ? playback.context.suspend() : playback.context.resume();
+      void change.catch(() => this._readingPaneSpeechFailed(playback));
+    } else if (paused) {
+      window.speechSynthesis.pause();
+    } else {
+      window.speechSynthesis.resume();
+    }
+  },
+
+  _readingPaneSpeechFailed(playback) {
+    if (this._readingPaneSpeech !== playback) return;
+    this._stopReadingPaneSpeech();
+    this.showToast(this._rpT('Could not read the response aloud'), 'error');
   },
 
   _readAloudText(parts) {
@@ -214,58 +261,85 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async _toggleReadingPaneSpeech(answer) {
-    const wasPlaying = this._readingPaneSpeech?.key === answer.key;
+    const current = this._readingPaneSpeech;
+    if (current?.key === answer.key) {
+      this._changeReadingPaneSpeech(current);
+      return;
+    }
     this._stopReadingPaneSpeech();
-    if (wasPlaying) return;
     const config = this._readAloudConfig();
-    const playback = { key: answer.key, controller: new AbortController(), provider: config.provider };
+    const playback = {
+      key: answer.key,
+      controller: new AbortController(),
+      provider: config.provider,
+      state: 'loading',
+    };
     this._readingPaneSpeech = playback;
     this._updateReadAloudButtons();
+    playback.startTimer = setTimeout(
+      () => this._readingPaneSpeechFailed(playback),
+      config.provider === 'edge' ? 20_000 : 6_000
+    );
     try {
+      // Explicit media playback on iOS uses the playback channel even in silent mode.
+      // Restore the previous category afterwards so it does not affect the mic.
+      if (navigator.audioSession) {
+        playback.audioSession = navigator.audioSession;
+        playback.previousAudioType = playback.audioSession.type;
+        playback.audioSession.type = 'playback';
+      }
+
+      const text = this._readAloudText(answer.parts);
+      if (!text) return;
+      const language = this._readAloudLanguage(config);
       if (config.provider === 'edge') {
         const Audio = window.AudioContext || window.webkitAudioContext;
         playback.context = new Audio();
-        // Unlock audio while handling the click, before waiting for Microsoft.
-        await playback.context.resume();
-      }
-      const text = this._readAloudText(answer.parts);
-      if (!text || playback.controller.signal.aborted) return;
-      const voices = await this._readAloudVoices(config.provider);
-      if (playback.controller.signal.aborted) return;
-      const language = this._readAloudLanguage(config);
-      const matching = voices.filter((item) => item.language === language);
-      const voice = matching.find((item) => item.id === config.voice) || matching[0];
-      if (config.provider === 'edge') {
+        // Unlock Web Audio synchronously in the click, while the voice list loads.
+        const [voices] = await Promise.all([this._readAloudVoices('edge'), playback.context.resume()]);
+        if (playback.controller.signal.aborted) return;
+        const matching = voices.filter((item) => item.language === language);
+        const voice = matching.find((item) => item.id === config.voice) || matching[0];
         if (!voice) {
           this.showToast(this._rpT('No voices for this language'), 'error');
           return;
         }
         await this._playEdgeReading(text, voice.id, playback);
       } else {
-        await this._playBrowserReading(text, voice?.voice, language, playback.controller.signal);
+        const voices = this._readAloudVoices('browser');
+        const voice = voices.find((item) => item.id === config.voice && item.language === language)?.voice;
+        // Safari needs the first speak() on the original click stack.
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        await this._playBrowserReading(text, voice, language, playback);
       }
     } catch {
-      if (!playback.controller.signal.aborted) this.showToast(this._rpT('Could not read the response aloud'), 'error');
+      this._readingPaneSpeechFailed(playback);
     } finally {
       if (this._readingPaneSpeech === playback) this._stopReadingPaneSpeech();
     }
   },
 
-  async _playBrowserReading(text, voice, language, signal) {
+  async _playBrowserReading(text, voice, language, playback) {
+    const { signal } = playback.controller;
     for (const chunk of readAloudChunks(text, 200)) {
       if (signal.aborted) return;
       await new Promise((resolve, reject) => {
         const utterance = new SpeechSynthesisUtterance(chunk);
+        // Keep the native utterance alive until the browser calls onend.
+        playback.utterance = utterance;
         utterance.lang = language;
         if (voice) utterance.voice = voice;
         const done = () => {
           signal.removeEventListener('abort', done);
+          playback.utterance = null;
           resolve();
         };
         signal.addEventListener('abort', done, { once: true });
+        utterance.onstart = () => this._readingPaneSpeechStarted(playback);
         utterance.onend = done;
         utterance.onerror = () => {
           signal.removeEventListener('abort', done);
+          playback.utterance = null;
           reject(new Error('Browser speech failed'));
         };
         window.speechSynthesis.speak(utterance);
@@ -273,8 +347,12 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  async _playEdgeReading(text, voice, { context, controller: { signal } }) {
-    for (const chunk of readAloudChunks(text, 1800)) {
+  async _playEdgeReading(text, voice, playback) {
+    const {
+      context,
+      controller: { signal },
+    } = playback;
+    for (const chunk of readAloudChunks(text, 850)) {
       const response = await fetch(`${READ_ALOUD_PATH}/synthesize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -290,12 +368,14 @@ Object.assign(CodemanApp.prototype, {
         source.connect(context.destination);
         const done = () => {
           signal.removeEventListener('abort', done);
+          source.onended = null;
           source.disconnect();
           resolve();
         };
         signal.addEventListener('abort', done, { once: true });
         source.onended = done;
         source.start();
+        this._readingPaneSpeechStarted(playback);
       });
     }
   },

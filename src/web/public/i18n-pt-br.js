@@ -498,7 +498,9 @@ window.CodemanPtBr = Object.freeze({
   'Copy Markdown': 'Copiar Markdown',
   'Dictation and reading replies aloud.': 'Ditado e leitura de respostas em voz alta.',
   'Read aloud': 'Ler em voz alta',
-  'Stop reading': 'Parar leitura',
+  'Pause reading': 'Pausar leitura',
+  'Resume reading': 'Retomar leitura',
+  'Cancel audio loading': 'Cancelar carregamento do áudio',
   'Playback provider': 'Provedor de leitura',
   'Microsoft Edge receives the text of each reply you choose to play.':
     'O Microsoft Edge recebe o texto de cada resposta que você escolher ouvir.',
