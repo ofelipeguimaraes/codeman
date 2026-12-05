@@ -24827,8 +24827,8 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   box-shadow: var(--elevated-shadow);
   cursor: pointer;
 }
-.reading-pane-switch:hover {
-  background: var(--control-bg-hover);
+.reading-pane-switch:is(:hover, :focus-visible) {
+  background: var(--bg-hover);
 }
 .reading-pane-switch[hidden] {
   display: none;
