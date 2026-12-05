@@ -51,7 +51,7 @@
   <!-- Synchronous mobile detection — runs before first paint to prevent panel flash -->
   <script>if(window.innerWidth<768||(('ontouchstart' in window||navigator.maxTouchPoints>0)&&window.innerWidth<1024))document.documentElement.classList.add('mobile-init');</script>
   <!-- Synchronous skin selection — runs before first paint to prevent theme flash -->
-  <script>try{var s=localStorage.getItem('codeman:skin'),a=['og','daylight-green','daylight-blue','paper-gray','solarized-light','catppuccin-latte','rose-pine-dawn','chatgpt-like','claude-like','chatgpt-like-light','chatgpt-like-dark','claude-like-light','claude-like-dark'];if(a.indexOf(s)<0)s='daylight-blue';var f=s.replace(/-(light|dark)$/,'');if(f==='chatgpt-like'||f==='claude-like')s=f+(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'-dark':'-light');document.documentElement.dataset.skin=s;window.__codemanSkin=s;}catch(e){document.documentElement.dataset.skin='daylight-blue';window.__codemanSkin='daylight-blue';}</script>
+  <script>try{var s=window.__codemanUserPreferences?.settings?.skin??(window.__codemanPreferenceOwner?'daylight-blue':localStorage.getItem('codeman:skin')),a=['og','daylight-green','daylight-blue','paper-gray','solarized-light','catppuccin-latte','rose-pine-dawn','chatgpt-like','claude-like','chatgpt-like-light','chatgpt-like-dark','claude-like-light','claude-like-dark'];if(a.indexOf(s)<0)s='daylight-blue';var f=s.replace(/-(light|dark)$/,'');if(f==='chatgpt-like'||f==='claude-like')s=f+(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'-dark':'-light');document.documentElement.dataset.skin=s;window.__codemanSkin=s;}catch(e){document.documentElement.dataset.skin='daylight-blue';window.__codemanSkin='daylight-blue';}</script>
   <!-- Set the saved document language before the deferred translator loads.
        Keep the handheld test in sync with MobileDetection.isHandheldDevice. -->
   <script>
@@ -64,8 +64,10 @@
         const handheld = touch && !/iPad|Tablet|Silk|PlayBook|Kindle|Windows NT|CrOS|Macintosh/i.test(ua) &&
           (!/Android/i.test(ua) || /Mobile/i.test(ua)) &&
           (/Mobi|iPhone|iPod/i.test(ua) || navigator.userAgentData?.mobile === true);
-        const key = handheld ? 'codeman-app-settings-mobile' : 'codeman-app-settings';
-        const saved = JSON.parse(localStorage.getItem(key) || '{}').language;
+        const prefix = handheld ? 'codeman-app-settings-mobile' : 'codeman-app-settings';
+        const key = window.__codemanPreferenceOwner ? prefix + ':' + window.__codemanPreferenceOwner : prefix;
+        const saved = window.__codemanUserPreferences?.settings?.language ??
+          JSON.parse(localStorage.getItem(key) || '{}').language;
         if (saved === 'zh-CN' || saved === 'pt-BR') lang = saved;
       } catch {
         // Storage can be blocked or malformed.
@@ -84,7 +86,7 @@
        app.js, NOT the handheld storage-key test `m`. Use a different predicate
        here and boot will contradict this value, animating the drawer open by
        itself on every load between 768 and 1023px. -->
-  <script>try{var m=window.innerWidth<768||(('ontouchstart' in window||navigator.maxTouchPoints>0)&&window.innerWidth<1024);var k=m?'codeman-app-settings-mobile':'codeman-app-settings';var A=JSON.parse(localStorage.getItem(k)||'{}');var B=A.headerBrand;document.documentElement.dataset.headerBrand=B==='hidden'||B==='name'||B==='favicon'?B:(A.showHeaderName===false?'hidden':'name');var L=A.sessionListLayout;var F=Number(A.sessionSidebarFontSize);var solo=/^\/session\//.test(location.pathname);var C=localStorage.getItem('codeman-sidebar-collapsed');var S=(L==='sidebar'||L==='sidebar-rich')&&!solo;document.documentElement.dataset.sessionList=S?'sidebar':'header';document.documentElement.dataset.sidebarDetail=(S&&L==='sidebar-rich')?'rich':'simple';document.documentElement.dataset.sidebar=(C===null?window.innerWidth<1024:C==='1')?'collapsed':'expanded';var V=A.tabOrientation==='vertical'&&!S&&!solo&&window.innerWidth>=768;document.documentElement.dataset.tabOrientation=V?'vertical':'horizontal';document.documentElement.dataset.tabRailDetail=(A.tabRailDetail==='simple')?'simple':'rich';document.documentElement.dataset.tabRailSort=(A.tabRailSort==='manual')?'manual':'activity';var T=A.tabArrangement;document.documentElement.dataset.tabArrangement=(T==='state'||T==='case'||T==='ledger')?T:'classic';document.documentElement.dataset.tabStateOrder=(A.tabStateOrder==='urgent-last')?'urgent-last':'urgent-first';document.documentElement.dataset.tabLogos=(A.showTabCliLogos===false)?'off':'on';var H=A.headerStatsStyle;document.documentElement.dataset.headerStats=(window.innerWidth<768||solo)?'classic':(H==='classic'||H==='tiles')?H:'compact';var W=Number(A.tabRailWidth);if(V){if(Number.isInteger(W)&&W>=208&&W<=360)document.documentElement.style.setProperty('--tab-rail-width',W+'px');else if(document.documentElement.dataset.tabRailDetail!=='simple')document.documentElement.style.setProperty('--tab-rail-width','320px');}if(Number.isInteger(F)&&F>=11&&F<=18)document.documentElement.style.setProperty('--session-sidebar-name-font-size',F+'px');}catch(e){document.documentElement.dataset.sessionList='header';document.documentElement.dataset.sidebarDetail='simple';document.documentElement.dataset.sidebar='expanded';document.documentElement.dataset.tabOrientation='horizontal';document.documentElement.dataset.tabRailDetail='rich';document.documentElement.dataset.tabRailSort='activity';document.documentElement.dataset.tabArrangement='classic';document.documentElement.dataset.tabStateOrder='urgent-first';document.documentElement.dataset.headerStats='classic';document.documentElement.dataset.tabLogos='on';}</script>
+  <script>try{var m=window.innerWidth<768||(('ontouchstart' in window||navigator.maxTouchPoints>0)&&window.innerWidth<1024);var k=m?'codeman-app-settings-mobile':'codeman-app-settings';if(window.__codemanPreferenceOwner)k+=':'+window.__codemanPreferenceOwner;var A={...JSON.parse(localStorage.getItem(k)||'{}'),...window.__codemanUserPreferences?.settings};var B=A.headerBrand;document.documentElement.dataset.headerBrand=B==='hidden'||B==='name'||B==='favicon'?B:(A.showHeaderName===false?'hidden':'name');var L=A.sessionListLayout;var F=Number(A.sessionSidebarFontSize);var solo=/^\/session\//.test(location.pathname);var C=localStorage.getItem('codeman-sidebar-collapsed');var S=(L==='sidebar'||L==='sidebar-rich')&&!solo;document.documentElement.dataset.sessionList=S?'sidebar':'header';document.documentElement.dataset.sidebarDetail=(S&&L==='sidebar-rich')?'rich':'simple';document.documentElement.dataset.sidebar=(C===null?window.innerWidth<1024:C==='1')?'collapsed':'expanded';var V=A.tabOrientation==='vertical'&&!S&&!solo&&window.innerWidth>=768;document.documentElement.dataset.tabOrientation=V?'vertical':'horizontal';document.documentElement.dataset.tabRailDetail=(A.tabRailDetail==='simple')?'simple':'rich';document.documentElement.dataset.tabRailSort=(A.tabRailSort==='manual')?'manual':'activity';var T=A.tabArrangement;document.documentElement.dataset.tabArrangement=(T==='state'||T==='case'||T==='ledger')?T:'classic';document.documentElement.dataset.tabStateOrder=(A.tabStateOrder==='urgent-last')?'urgent-last':'urgent-first';document.documentElement.dataset.tabLogos=(A.showTabCliLogos===false)?'off':'on';var H=A.headerStatsStyle;document.documentElement.dataset.headerStats=(window.innerWidth<768||solo)?'classic':(H==='classic'||H==='tiles')?H:'compact';var W=Number(A.tabRailWidth);if(V){if(Number.isInteger(W)&&W>=208&&W<=360)document.documentElement.style.setProperty('--tab-rail-width',W+'px');else if(document.documentElement.dataset.tabRailDetail!=='simple')document.documentElement.style.setProperty('--tab-rail-width','320px');}if(Number.isInteger(F)&&F>=11&&F<=18)document.documentElement.style.setProperty('--session-sidebar-name-font-size',F+'px');}catch(e){document.documentElement.dataset.sessionList='header';document.documentElement.dataset.sidebarDetail='simple';document.documentElement.dataset.sidebar='expanded';document.documentElement.dataset.tabOrientation='horizontal';document.documentElement.dataset.tabRailDetail='rich';document.documentElement.dataset.tabRailSort='activity';document.documentElement.dataset.tabArrangement='classic';document.documentElement.dataset.tabStateOrder='urgent-first';document.documentElement.dataset.headerStats='classic';document.documentElement.dataset.tabLogos='on';}</script>
   <!-- Inline critical CSS for instant skeleton paint (before styles.css loads) -->
   <style>
     .loading-skeleton{display:flex;flex-direction:column;height:100vh;height:100dvh;background:var(--bg-dark,#11151c)}
@@ -2179,7 +2181,7 @@
               <p class="set-section-blurb">How keystrokes reach the agent, and how the terminal draws.</p>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Typing</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Typing</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row" data-search="local echo typing latency mobile">
                     <div class="set-row-text">
@@ -2220,7 +2222,7 @@
               </div>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Selection &amp; clipboard</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Selection &amp; clipboard</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row" data-search="auto copy selection clipboard highlight copy on select mouse">
                     <div class="set-row-text">
@@ -2240,7 +2242,7 @@
               </div>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Font</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Font</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row has-field" data-search="terminal font family nerd custom typeface">
                     <div class="set-row-text">
@@ -2293,14 +2295,14 @@
                 <div class="set-group-body">
                   <div class="set-row" data-search="wheel scroll local history scrollback transcript">
                     <div class="set-row-text">
-                      <span class="set-row-label">Wheel Scrolls Local History <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Wheel Scrolls Local History <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Plain wheel or two-finger swipe pages the terminal's own scrollback instead of the CLI transcript. Shift+wheel always reaches local scrollback.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsTerminalWheelLocal"><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="history reload button repair scrollback">
                     <div class="set-row-text">
-                      <span class="set-row-label">History Reload Button <span class="set-scope">device</span></span>
+                      <span class="set-row-label">History Reload Button <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">When scrolled up after new output, offer a Reload history action that re-reads the full tmux history (a full capture on the server).</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsHistoryReloadAction"><span class="slider"></span></label>
@@ -2380,7 +2382,7 @@
               </div>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Header buttons</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Header buttons</h4><span class="set-scope">synced</span></div>
                 <p class="set-group-hint">Tap to show a control in the header. Multi-monitor is the one entry here that syncs across devices.</p>
                 <div class="set-group-body">
                   <div class="set-chips" data-search="header buttons plan usage font stats lifecycle response codex files file viewer attachments monitor session away cron redraw split tiles">
@@ -2427,7 +2429,7 @@
               </div>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Panels</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Panels</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-chips" data-search="panels monitor project insights file browser subagents">
                     <label class="set-chip" data-preview="panel" data-preview-order="1"><input type="checkbox" id="appSettingsShowMonitor" checked><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5-7 4 14L16 12h5"/></svg><span>Monitor</span></label>
@@ -2493,7 +2495,7 @@
                 <div class="set-group-body">
                   <div class="set-row has-field" data-search="case picker name path folder directory bottom bar toolbar select tilde home">
                     <div class="set-row-text">
-                      <span class="set-row-label">Case picker shows <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Case picker shows <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">What the case box beside Run shows: the case's name, or its folder, written from ~ when it is inside your home folder (~/projects/codeman) and in full otherwise. Name by default.</span>
                     </div>
                     <select id="appSettingsCasePickerLabel" class="set-select">
@@ -2503,49 +2505,49 @@
                   </div>
                   <div class="set-row" data-search="git case branch changes worktree chip repository bottom bar toolbar">
                     <div class="set-row-text">
-                      <span class="set-row-label">Case git info <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Case git info <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Claude and ChatGPT skins: beside the case box, the case's branch, files not committed and worktrees; click it for the repository's details. Read only. Off by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowCaseGit"><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="version number codeman bottom bar toolbar corner">
                     <div class="set-row-text">
-                      <span class="set-row-label">Version number <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Version number <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Codeman's version in the bottom-right corner. Off hides it; it stays in App Settings → About. On by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowVersion"><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="instance count stepper sessions how many run bottom bar toolbar">
                     <div class="set-row-text">
-                      <span class="set-row-label">Instance count <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Instance count <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">The − 1 + stepper beside Run, for starting several sessions at once. Off hides it, and Run always starts one. On by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowInstanceCount"><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="git status uncommitted unpushed commit push indicator bottom bar toolbar">
                     <div class="set-row-text">
-                      <span class="set-row-label">Git status <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Git status <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Shows, at the right of the bottom bar, when the active session's repository (or each repository inside its folder, up to two levels down) has uncommitted files or commits that are not pushed. Click it for the list. Read-only apart from Fetch: Codeman never commits or changes the repository, and `git fetch` runs only when you click Fetch in that window, or on the interval below if you turned it on. It is the only git command the Git window runs that writes, and the only one Codeman runs on a timer (cloning and worktree management write too, but only when you asked for them at the moment you asked). Not shown for Docker or remote sessions. Off by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowGitStatus"><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="git status folders tree flat list collapsed expand files">
                     <div class="set-row-text">
-                      <span class="set-row-label">Git status: group files by folder <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Git status: group files by folder <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">In the Git window, show changed files under their folders, collapsed until you click a folder. Off lists every file by its full path. On by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsGitStatusTree" checked><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="git status maximum repositories folder many repos limit">
                     <div class="set-row-text">
-                      <span class="set-row-label">Git status: max repositories <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Git status: max repositories <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">When the session's folder holds several projects instead of being one, the Git window lists up to this many (1 to 50, default 12). Each one costs a few git commands per refresh.</span>
                     </div>
                     <input type="number" id="appSettingsGitStatusMaxRepos" class="set-num" value="12" min="1" max="50" step="1">
                   </div>
                   <div class="set-row" data-search="git status timeout seconds slow share network">
                     <div class="set-row-text">
-                      <span class="set-row-label">Git status: git timeout <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Git status: git timeout <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Seconds one git command may run before that repository is reported as unreadable (5 to 120, default 30). Raise it for repositories on a slow network share.</span>
                     </div>
                     <input type="number" id="appSettingsGitStatusTimeout" class="set-num" value="30" min="5" max="120" step="1">
@@ -2579,21 +2581,21 @@
                   </div>
                   <div class="set-row" data-search="subagent active tab only windows">
                     <div class="set-row-text">
-                      <span class="set-row-label">Active tab only <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Active tab only <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Only show agent windows for the selected session.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsSubagentActiveTabOnly" checked><span class="slider"></span></label>
                   </div>
                   <div class="set-row" id="appSettingsConversationAgentCardsItem" data-search="subagent cards conversation view helpers avatars beside chat">
                     <div class="set-row-text">
-                      <span class="set-row-label">Subagent cards in the conversation <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Subagent cards in the conversation <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Under the ChatGPT and Claude skins, show each subagent as a card beside the conversation (a strip on phones); click one to watch what it does, read only.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsConversationAgentCards"><span class="slider"></span></label>
                   </div>
                   <div class="set-row has-field" id="appSettingsConversationAgentNamesItem" data-search="subagent cards names pack heroes marvel disney dragon ball anime pokemon star wars characters">
                     <div class="set-row-text">
-                      <span class="set-row-label">Subagent names <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Subagent names <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Where the cards' names come from. Claude Code gives a subagent no name, so each one gets a name from this pack; changing it renames the cards already shown.</span>
                     </div>
                     <select id="appSettingsConversationAgentNames" class="set-select"></select>
@@ -2611,7 +2613,7 @@
               <p class="set-section-blurb">Theme, and what this install calls itself.</p>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Theme</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Theme</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row has-field" data-search="skin theme palette colors dark light">
                     <div class="set-row-text">
@@ -2651,7 +2653,7 @@
                   </div>
                   <div class="set-row has-field" data-search="server name header brand favicon nome servidor cabeçalho ícone">
                     <div class="set-row-text">
-                      <span class="set-row-label">Server branding in the header <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Server branding in the header <span class="set-scope">synced</span></span>
                     </div>
                     <select id="appSettingsHeaderBrand" class="set-select" aria-label="Server branding in the header">
                       <option value="hidden">Disable</option>
@@ -2674,7 +2676,7 @@
                   </div>
                   <div class="set-row has-field" data-search="language interface chinese english portuguese brazil idioma português brasil">
                     <div class="set-row-text">
-                      <span class="set-row-label">Interface Language <span class="set-scope">device</span></span>
+                      <span class="set-row-label">Interface Language <span class="set-scope">synced</span></span>
                       <span class="set-row-desc">Dialogs and status messages use the same language.</span>
                     </div>
                     <select id="appSettingsLanguage" class="set-select" aria-label="Interface Language">
@@ -2687,7 +2689,7 @@
               </div>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Tabs</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Tabs</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row has-field" data-search="tab layout grouping group by state triage needs you waiting working idle case clusters ledger columns classic old new">
                     <div class="set-row-text">
@@ -2856,7 +2858,7 @@
               <p class="set-section-blurb">How tabs, terminal panes, agent windows and tiles arrive. All off by default, applied as you pick them.</p>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Entrances</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Entrances</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row has-field" data-search="entrance animations theme motion tabs windows panes lines">
                     <div class="set-row-text">
@@ -3388,7 +3390,7 @@
               <p class="set-section-blurb">What reaches you, and on which channel.</p>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Channels</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Channels</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row" data-search="enable notifications master">
                     <div class="set-row-text">
@@ -3460,7 +3462,7 @@
               </div>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Levels</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Levels</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-chips" data-search="critical warning info levels">
                     <label class="set-chip"><input type="checkbox" id="appSettingsNotifCritical" checked><span>Critical</span></label>
@@ -3471,7 +3473,7 @@
               </div>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Per event</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Per event</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="event-type-grid" data-search="per event permission question idle response respawn task subagent">
                     <div class="event-header">Event</div>
@@ -3677,7 +3679,7 @@
               <p class="set-section-blurb">Dictation and reading replies aloud.</p>
 
               <div class="set-group">
-                <div class="set-group-head"><h4>Provider</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Provider</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div class="set-row" data-search="voice provider active">
                     <div class="set-row-text"><span class="set-row-label">Active provider</span></div>
@@ -3831,7 +3833,7 @@
               </div>
               <p class="set-section-blurb">Click a binding to capture a new key combination.</p>
               <div class="set-group">
-                <div class="set-group-head"><h4>Keyboard</h4><span class="set-scope">device</span></div>
+                <div class="set-group-head"><h4>Keyboard</h4><span class="set-scope">synced</span></div>
                 <div class="set-group-body">
                   <div id="appSettingsShortcutsList" data-search="keyboard shortcuts bindings keys">
                     <!-- Populated by app.renderShortcutSettingsList() -->

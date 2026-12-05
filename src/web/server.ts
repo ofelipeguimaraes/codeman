@@ -197,7 +197,8 @@ import { MAX_CONCURRENT_SESSIONS, MAX_SSE_CLIENTS } from '../config/map-limits.j
 import { MAX_PASTE_IMAGE_BYTES } from '../config/buffer-limits.js';
 import { resolveTerminalHistoryConfig } from '../config/terminal-history.js';
 import { SseEvent } from './sse-events.js';
-import { MAX_ROUTE_PARAM_LENGTH } from './route-helpers.js';
+import { MAX_ROUTE_PARAM_LENGTH, ownerFor } from './route-helpers.js';
+import { readUserPreferences } from './user-preferences.js';
 import { mutateSettingsFile } from './settings-writer.js';
 import { migrateAgentSkillDefault } from './agent-skill-default-migration.js';
 import {
@@ -1176,15 +1177,15 @@ export class WebServer extends EventEmitter {
       // no Authorization); under a password the auth hook has answered it already.
       if (isLostWebviewRootFrame(req)) return sendLostWebviewFramePage(reply);
       return reply
-        .header('Cache-Control', 'no-cache')
+        .header('Cache-Control', 'private, no-cache')
         .type('text/html; charset=utf-8')
-        .send(await this.renderIndexHtml());
+        .send(await this.renderIndexHtml(undefined, ownerFor(req)));
     });
-    this.app.get('/index.html', async (_req, reply) => {
+    this.app.get('/index.html', async (req, reply) => {
       return reply
-        .header('Cache-Control', 'no-cache')
+        .header('Cache-Control', 'private, no-cache')
         .type('text/html; charset=utf-8')
-        .send(await this.renderIndexHtml());
+        .send(await this.renderIndexHtml(undefined, ownerFor(req)));
     });
     // Detached single-session window (undock). Serves the same SPA shell but
     // flags the client into "solo mode" for one session. Auth applies normally
@@ -1196,9 +1197,9 @@ export class WebServer extends EventEmitter {
     this.app.get('/session/:id', async (req, reply) => {
       const { id } = req.params as { id: string };
       return reply
-        .header('Cache-Control', 'no-cache')
+        .header('Cache-Control', 'private, no-cache')
         .type('text/html; charset=utf-8')
-        .send(await this.renderIndexHtml(id));
+        .send(await this.renderIndexHtml(id, ownerFor(req)));
     });
     // The chosen browser-tab icon as a file (manifest icon, notifications). Revalidated on
     // every use, since the setting can change at any time.
@@ -2021,10 +2022,11 @@ export class WebServer extends EventEmitter {
     this.broadcast(SseEvent.SessionDeleted, { id: sessionId });
   }
 
-  private async renderIndexHtml(soloSessionId?: string): Promise<string> {
+  private async renderIndexHtml(soloSessionId?: string, owner?: string): Promise<string> {
     // Detached-session windows intentionally skip App Settings during server
     // rendering (their client bootstrap loads the synced name moments later).
-    const persistedSettings: Record<string, unknown> = soloSessionId ? {} : await this.readSettings(true);
+    const stored = await this.readSettings(true);
+    const persistedSettings = soloSessionId ? {} : stored;
     const configuredDisplayName =
       typeof persistedSettings.displayName === 'string' ? persistedSettings.displayName.trim() : '';
     const displayName = configuredDisplayName || 'Codeman';
@@ -2051,6 +2053,16 @@ export class WebServer extends EventEmitter {
         `<base href="${escapeHtmlText(this.basePath + '/')}">\n  <script>window.__CODEMAN_BASE__=${JSON.stringify(this.basePath)};</script>`
       );
     }
+    const userPreferences = escapeScriptJson(JSON.stringify(readUserPreferences(stored, owner)));
+    const preferenceMarker = '  <!-- Synchronous skin selection';
+    const preferenceOwner = owner ? escapeScriptJson(JSON.stringify(owner)) : '';
+    html = html.replace(
+      preferenceMarker,
+      () =>
+        `<script>window.__codemanUserPreferences=${userPreferences};</script>\n${
+          preferenceOwner ? `<script>window.__codemanPreferenceOwner=${preferenceOwner};</script>\n` : ''
+        }${preferenceMarker}`
+    );
     // Cache-bust same-origin module scripts + stylesheets so a normal reload
     // always serves the latest (static assets carry a 1-year immutable cache).
     html = this.cacheBustAssets(html);

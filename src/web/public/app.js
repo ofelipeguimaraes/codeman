@@ -1209,6 +1209,7 @@ class CodemanApp {
   init() {
     // Initialize mobile detection first (adds device classes to body)
     MobileDetection.init();
+    this.initUserPreferences?.();
     // Detach/undock: open the cross-window sync channel; if this is a solo
     // (popped-out) window, apply its minimal chrome immediately so the tab
     // strip never flashes before handleInit selects the target session.
@@ -5695,7 +5696,12 @@ class CodemanApp {
       // honest answer for both, also on an SSE reconnect while Home is up.
       let restoreId = previousActiveId;
       if (!restoreId || !this.sessions.has(restoreId)) {
-        try { restoreId = localStorage.getItem('codeman-active-session'); } catch {}
+        try {
+          restoreId = gen === 1 &&
+            (window.__codemanPreferenceOwner || Object.hasOwn(this._userPreferences || {}, 'activeSessionId'))
+            ? this._userPreferences?.activeSessionId
+            : localStorage.getItem('codeman-active-session');
+        } catch {}
       }
       if (keepTerminal && restoreId === previousActiveId && this.sessions.has(restoreId)) {
         // Reconnect onto the session already on screen. renderSessionTabs() ran
@@ -10570,7 +10576,10 @@ class CodemanApp {
       // which tab is showing, and so does the reload seed), and every other
       // clear path runs on the switch this early return skips, leaving a
       // yellow tab that no tap could clear.
-      if (userInitiated) this.markIdleAlertSeen(sessionId);
+      if (userInitiated) {
+        this.markIdleAlertSeen(sessionId);
+        if (!this.isSoloWindow) void this._persistUserPreferences?.({ activeSessionId: sessionId });
+      }
       return;
     }
     // Tile grid open (tile-grid.js): a tiled session is FOCUSED in its tile and
@@ -10659,6 +10668,7 @@ class CodemanApp {
     this._historyNoticeRevealedFor = null;
     this._renderHistoryTruncationBanner();
     try { localStorage.setItem('codeman-active-session', sessionId); } catch {}
+    if (userInitiated && !this.isSoloWindow) void this._persistUserPreferences?.({ activeSessionId: sessionId });
     // Narrow SSE filter to the active session — server stops streaming
     // session:terminal events for other sessions to this client. Cuts
     // SSE traffic ~Nx for N concurrent sessions. Fire-and-forget; on the
@@ -11761,6 +11771,7 @@ class CodemanApp {
     // Deselect active session and show welcome screen
     this.activeSessionId = null;
     try { localStorage.removeItem('codeman-active-session'); } catch {}
+    if (!this.isSoloWindow) void this._persistUserPreferences?.({ activeSessionId: null });
     this.terminal.clear();
     this.showWelcome();
     this.renderSessionTabs();

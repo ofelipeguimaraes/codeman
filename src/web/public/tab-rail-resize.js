@@ -105,6 +105,7 @@ Object.assign(CodemanApp.prototype, {
     if (settings.tabRailWidth === width) return;
     settings.tabRailWidth = width;
     this.saveAppSettingsToStorage(settings);
+    void this._persistUserPreferences?.({ settings: { tabRailWidth: width } });
   },
 
   _claimTabRailResize() {

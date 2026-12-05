@@ -6934,6 +6934,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('fontSizeDisplay').textContent = size;
     this._refitAfterCellSizeChange();
     localStorage.setItem('codeman-font-size', size);
+    void this._persistUserPreferences?.({ terminalFontSize: size });
     // Update overlay font cache and re-render at new cell dimensions
     this._localEchoOverlay?.refreshFont();
     this._predictiveEcho?.refreshFont();

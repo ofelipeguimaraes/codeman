@@ -251,12 +251,28 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
+  _savedEntrancePreferences() {
+    return Object.fromEntries(
+      Object.entries(ANIM_KEYS)
+        .map(([name, key]) => [name, this._animRead(key, null)])
+        .filter(([, value]) => value !== null)
+    );
+  },
+
+  _restoreEntrancePreferences(animations) {
+    for (const [name, key] of Object.entries(ANIM_KEYS)) {
+      if (animations?.[name] !== undefined) localStorage.setItem(key, animations[name]);
+    }
+  },
+
   _animWrite(key, value) {
     try {
       localStorage.setItem(key, String(value));
     } catch {
       /* private mode / quota, the in-memory value still applies for this load */
     }
+    const field = Object.keys(ANIM_KEYS).find((name) => ANIM_KEYS[name] === key);
+    if (field) void this._persistUserPreferences?.({ animations: { [field]: String(value) } });
   },
 
   _setAnimStyle(prop, key, styles, fallback, attr, storeKey, persist) {

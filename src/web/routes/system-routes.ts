@@ -49,7 +49,8 @@ import {
   toggleService,
   SETTINGS_PATH,
 } from '../route-helpers.js';
-import { mutateSettingsFile, settingsWriteErrorResponse } from '../settings-writer.js';
+import { mutateSettingsFile, settingsWriteErrorResponse, SettingsWriteRefusedError } from '../settings-writer.js';
+import { readUserPreferences, updateUserPreferences, UserPreferencesPatchSchema } from '../user-preferences.js';
 import { mergeCaseSettings, SharedCaseLimitError } from '../case-state-sync.js';
 import { SseEvent } from '../sse-events.js';
 import { getInstallInfo, checkForUpdate, startUpdate, getUpdateStatusForApi } from '../self-update.js';
@@ -1119,7 +1120,21 @@ export function registerSystemRoutes(
     // Readable by every signed-in user, but a non-admin in multi-user mode gets it without
     // the admin's credential and case names (settingsForNonAdmin). isAdmin is always true in
     // single-user mode, so that answer is the file as it is.
-    return isAdmin(req) ? settings : settingsForNonAdmin(settings);
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) return settings;
+    const { userPreferences: _owners, ...serverSettings } = settings as Record<string, unknown>;
+    return isAdmin(req) ? serverSettings : settingsForNonAdmin(serverSettings);
+  });
+
+  app.put('/api/settings/preferences', { bodyLimit: 32 * 1024 }, async (req, reply) => {
+    const owner = ownerFor(req);
+    const patch = parseBody(UserPreferencesPatchSchema, req.body, 'Invalid preferences');
+    try {
+      const { before, after } = await mutateSettingsFile((current) => updateUserPreferences(current, owner, patch));
+      return readUserPreferences(after ?? before, owner);
+    } catch (error) {
+      const response = settingsWriteErrorResponse(error);
+      return reply.code(error instanceof SettingsWriteRefusedError ? 409 : 500).send(response);
+    }
   });
 
   app.put('/api/settings', async (req, reply) => {

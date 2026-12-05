@@ -95,9 +95,9 @@ describe('Settings Modal', () => {
       const save = page
         .locator('#appSettingsModal .set-head-actions')
         .getByRole('button', { name: 'Save', exact: true });
-      const saveSettings = async () => {
+      const saveSettings = async (endpoint = '/api/settings/preferences') => {
         const put = page.waitForResponse(
-          (response) => response.url().endsWith('/api/settings') && response.request().method() === 'PUT'
+          (response) => response.url().endsWith(endpoint) && response.request().method() === 'PUT'
         );
         await save.click();
         expect((await put).ok()).toBe(true);
@@ -135,7 +135,7 @@ describe('Settings Modal', () => {
       expect(await mode.inputValue()).toBe('favicon');
 
       await page.locator('[data-favicon-id="bolt"]').click();
-      await saveSettings();
+      await saveSettings('/api/settings');
       await expect.poll(() => favicon.getAttribute('src')).toBe(stockHref);
       expect(await tabIcon.getAttribute('href')).toBe(stockHref);
 

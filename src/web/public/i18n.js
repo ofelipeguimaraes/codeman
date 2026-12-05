@@ -519,6 +519,8 @@
     'Server branding in the header': '页眉中的服务器标识',
     Disable: '禁用',
     Favicon: '网站图标',
+    Icon: '图标',
+    'Could not sync preferences': '无法同步偏好设置',
     'Interface Language': '界面语言',
     'Name shown in the browser UI and window title. Supports Unicode, including Chinese.':
       '显示在浏览器界面和窗口标题中的名称。支持 Unicode，包括中文。',

@@ -2684,8 +2684,9 @@ Object.assign(CodemanApp.prototype, {
     try {
       localStorage.setItem('codeman-active-session', sessionId);
     } catch {
-      /* Per-device convenience only. */
+      /* Browser storage is optional. */
     }
+    if (userInitiated && !this.isSoloWindow) void this._persistUserPreferences?.({ activeSessionId: sessionId });
     // The SSE subscription follows the focused session as in the single view;
     // its terminal frames are dropped by the parking guards.
     this._updateSseSubscription?.(sessionId);

@@ -167,12 +167,16 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  _saveReadAloudSettings() {
-    const config = {
+  _readAloudSettingsForm() {
+    return {
       provider: document.getElementById('readAloudProvider').value,
       language: document.getElementById('readAloudLanguage').value,
       voice: document.getElementById('readAloudVoice').value,
     };
+  },
+
+  _saveReadAloudSettings() {
+    const config = this._readAloudSettingsForm();
     if (JSON.stringify(config) !== JSON.stringify(this._readAloudConfig())) this._storeReadAloudConfig(config);
     return config;
   },

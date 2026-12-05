@@ -1021,6 +1021,7 @@ window.CodemanPtBr = Object.freeze({
     'Como WS, CPU, MEM e as janelas de uso do plano são desenhados. Compact coloca um anel ao lado de cada valor em dois comprimidos; Painéis colocar cada etiqueta sobre o seu valor com uma barra por baixo.',
   HTML: 'HTML',
   Icon: 'Ícone',
+  'Could not sync preferences': 'Não foi possível sincronizar as preferências',
   'Icon color': 'Cor do ícone',
   Id: 'ID',
   'Id, label and base URL are all required': 'ID, etiqueta e base URL são todos necessários',

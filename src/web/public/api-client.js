@@ -21,8 +21,8 @@ Object.assign(CodemanApp.prototype, {
    * @returns {Promise<Response|null>} Response or null on error
    */
   async _api(path, opts = {}) {
-    const { method = 'GET', body, signal } = opts;
-    const fetchOpts = { method, signal };
+    const { method = 'GET', body, signal, keepalive } = opts;
+    const fetchOpts = { method, signal, keepalive };
     if (body !== undefined) {
       fetchOpts.headers = { 'Content-Type': 'application/json' };
       fetchOpts.body = JSON.stringify(body);

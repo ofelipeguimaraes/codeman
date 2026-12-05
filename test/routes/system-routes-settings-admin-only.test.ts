@@ -125,6 +125,43 @@ describe('server-wide settings writes are admin-only in multi-user mode', () => 
     else process.env.CODEMAN_MULTIUSER = savedMultiUser;
   });
 
+  it('lets a non-admin patch their own browser preferences without exposing other profiles', async () => {
+    const { app } = await as(NON_ADMIN);
+    const original = {
+      ...STORED,
+      userPreferences: {
+        root: { settings: { skin: 'daylight-blue' } },
+        bob: { settings: { skin: 'chatgpt-like', language: 'pt-BR' } },
+      },
+    };
+    readFile.mockResolvedValue(JSON.stringify(original));
+    try {
+      const put = await app.inject({
+        method: 'PUT',
+        url: '/api/settings/preferences',
+        payload: { seed: true, settings: { skin: 'paper-gray', showCaseGit: true } },
+      });
+      expect(put.statusCode).toBe(200);
+      const stored = JSON.parse(String(writeFile.mock.calls.at(-1)?.[1]));
+      expect(stored.userPreferences.root).toEqual(original.userPreferences.root);
+      expect(stored.userPreferences.bob.settings).toEqual({
+        skin: 'chatgpt-like',
+        language: 'pt-BR',
+        showCaseGit: true,
+      });
+      const shared = await app.inject({ method: 'GET', url: '/api/settings' });
+      expect(JSON.stringify(shared.json())).not.toContain('userPreferences');
+      const forbidden = await app.inject({
+        method: 'PUT',
+        url: '/api/settings/preferences',
+        payload: { voiceSettings: { apiKey: 'fixture-secret' } },
+      });
+      expect(forbidden.statusCode).toBe(400);
+    } finally {
+      readFile.mockResolvedValue(JSON.stringify(STORED));
+    }
+  });
+
   describe('PUT /api/settings', () => {
     it('refuses a non-admin with 403 FORBIDDEN, and nothing is written, toggled or started', async () => {
       const { app, ctx } = await as(NON_ADMIN);

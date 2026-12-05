@@ -3145,12 +3145,107 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
+  _readVoiceSettingsForm() {
+    return {
+      provider: document.getElementById('voiceProvider').value,
+      apiKey: document.getElementById('voiceDeepgramKey').value.trim(),
+      language: document.getElementById('voiceLanguage').value,
+      keyterms: document.getElementById('voiceKeyterms').value.trim(),
+      insertMode: document.getElementById('voiceInsertMode').value,
+      silenceTimeout: document.getElementById('voiceSilenceTimeout').value === 'default'
+        ? undefined : Number(document.getElementById('voiceSilenceTimeout').value),
+    };
+  },
+
+  _readNotificationSettingsForm() {
+    return {
+      enabled: document.getElementById('appSettingsNotifEnabled').checked,
+      browserNotifications: document.getElementById('appSettingsNotifBrowser').checked,
+      audioAlerts: document.getElementById('appSettingsNotifAudio').checked,
+      stuckThresholdMs: (parseInt(document.getElementById('appSettingsNotifStuckMins').value) || 10) * 60000,
+      toastDurationMs: (parseInt(document.getElementById('appSettingsNotifToastSecs').value) || 3) * 1000,
+      browserAutoCloseMs: (parseInt(document.getElementById('appSettingsNotifBrowserSecs').value) || 8) * 1000,
+      muteCritical: !document.getElementById('appSettingsNotifCritical').checked,
+      muteWarning: !document.getElementById('appSettingsNotifWarning').checked,
+      muteInfo: !document.getElementById('appSettingsNotifInfo').checked,
+      // Per-event-type preferences
+      eventTypes: {
+        permission_prompt: {
+          enabled: document.getElementById('eventPermissionEnabled').checked,
+          browser: document.getElementById('eventPermissionBrowser').checked,
+          push: document.getElementById('eventPermissionPush').checked,
+          audio: document.getElementById('eventPermissionAudio').checked,
+        },
+        elicitation_dialog: {
+          enabled: document.getElementById('eventQuestionEnabled').checked,
+          browser: document.getElementById('eventQuestionBrowser').checked,
+          push: document.getElementById('eventQuestionPush').checked,
+          audio: document.getElementById('eventQuestionAudio').checked,
+        },
+        idle_prompt: {
+          enabled: document.getElementById('eventIdleEnabled').checked,
+          browser: document.getElementById('eventIdleBrowser').checked,
+          push: document.getElementById('eventIdlePush').checked,
+          audio: document.getElementById('eventIdleAudio').checked,
+        },
+        stop: {
+          enabled: document.getElementById('eventStopEnabled').checked,
+          browser: document.getElementById('eventStopBrowser').checked,
+          push: document.getElementById('eventStopPush').checked,
+          audio: document.getElementById('eventStopAudio').checked,
+        },
+        session_error: {
+          enabled: true,
+          browser: this.notificationManager?.preferences?.eventTypes?.session_error?.browser ?? true,
+          push: this.notificationManager?.preferences?.eventTypes?.session_error?.push ?? false,
+          audio: false,
+        },
+        respawn_cycle: {
+          enabled: document.getElementById('eventRespawnEnabled').checked,
+          browser: document.getElementById('eventRespawnBrowser').checked,
+          push: document.getElementById('eventRespawnPush').checked,
+          audio: document.getElementById('eventRespawnAudio').checked,
+        },
+        token_milestone: {
+          enabled: true,
+          browser: false,
+          push: false,
+          audio: false,
+        },
+        ralph_complete: {
+          enabled: document.getElementById('eventRalphEnabled').checked,
+          browser: document.getElementById('eventRalphBrowser').checked,
+          push: document.getElementById('eventRalphPush').checked,
+          audio: document.getElementById('eventRalphAudio').checked,
+        },
+        subagent_spawn: {
+          enabled: document.getElementById('eventSubagentEnabled').checked,
+          browser: document.getElementById('eventSubagentBrowser').checked,
+          push: document.getElementById('eventSubagentPush').checked,
+          audio: document.getElementById('eventSubagentAudio').checked,
+        },
+        subagent_complete: {
+          enabled: document.getElementById('eventSubagentEnabled').checked,
+          browser: document.getElementById('eventSubagentBrowser').checked,
+          push: document.getElementById('eventSubagentPush').checked,
+          audio: document.getElementById('eventSubagentAudio').checked,
+        },
+      },
+      _version: 5,
+    };
+  },
+
   async saveAppSettings() {
     const keepOpen = this._keepSettingsOpenOnce === true;
     this._keepSettingsOpenOnce = false;
     // Gesture overlay is injected at page render (server-side), so a change to it
     // only takes effect on reload — remember the prior value to decide below.
     const _prev = this.loadAppSettingsFromStorage();
+    const hasUserProfile = this._userPreferences && typeof this._userPreferences === 'object';
+    const formBaseline = this._settingsFormBaseline ?? _prev;
+    const voiceBefore = typeof VoiceInput._getDeepgramConfig === 'function' ? VoiceInput._getDeepgramConfig() : {};
+    const notificationsBefore = this.notificationManager?.preferences;
+    const readAloudBefore = this._readAloudConfig?.();
     // After a save the server did not store, this device's blob is ahead of the server, so the
     // two server-side changes judged against it (the gesture reload, the plan-usage collection
     // flip) are judged against the blob that save started from until a save lands.
@@ -3357,94 +3452,12 @@ Object.assign(CodemanApp.prototype, {
     }
 
     // Save voice settings to localStorage + include in server payload for cross-device sync
-    const voiceSettings = {
-      provider: document.getElementById('voiceProvider').value,
-      apiKey: document.getElementById('voiceDeepgramKey').value.trim(),
-      language: document.getElementById('voiceLanguage').value,
-      keyterms: document.getElementById('voiceKeyterms').value.trim(),
-      insertMode: document.getElementById('voiceInsertMode').value,
-      silenceTimeout: document.getElementById('voiceSilenceTimeout').value === 'default'
-        ? undefined : Number(document.getElementById('voiceSilenceTimeout').value),
-    };
+    const voiceSettings = this._readVoiceSettingsForm();
     VoiceInput._saveDeepgramConfig(voiceSettings);
     const readAloudSettings = this._saveReadAloudSettings?.();
 
     // Save notification preferences separately
-    const notifPrefsToSave = {
-      enabled: document.getElementById('appSettingsNotifEnabled').checked,
-      browserNotifications: document.getElementById('appSettingsNotifBrowser').checked,
-      audioAlerts: document.getElementById('appSettingsNotifAudio').checked,
-      stuckThresholdMs: (parseInt(document.getElementById('appSettingsNotifStuckMins').value) || 10) * 60000,
-      toastDurationMs: (parseInt(document.getElementById('appSettingsNotifToastSecs').value) || 3) * 1000,
-      browserAutoCloseMs: (parseInt(document.getElementById('appSettingsNotifBrowserSecs').value) || 8) * 1000,
-      muteCritical: !document.getElementById('appSettingsNotifCritical').checked,
-      muteWarning: !document.getElementById('appSettingsNotifWarning').checked,
-      muteInfo: !document.getElementById('appSettingsNotifInfo').checked,
-      // Per-event-type preferences
-      eventTypes: {
-        permission_prompt: {
-          enabled: document.getElementById('eventPermissionEnabled').checked,
-          browser: document.getElementById('eventPermissionBrowser').checked,
-          push: document.getElementById('eventPermissionPush').checked,
-          audio: document.getElementById('eventPermissionAudio').checked,
-        },
-        elicitation_dialog: {
-          enabled: document.getElementById('eventQuestionEnabled').checked,
-          browser: document.getElementById('eventQuestionBrowser').checked,
-          push: document.getElementById('eventQuestionPush').checked,
-          audio: document.getElementById('eventQuestionAudio').checked,
-        },
-        idle_prompt: {
-          enabled: document.getElementById('eventIdleEnabled').checked,
-          browser: document.getElementById('eventIdleBrowser').checked,
-          push: document.getElementById('eventIdlePush').checked,
-          audio: document.getElementById('eventIdleAudio').checked,
-        },
-        stop: {
-          enabled: document.getElementById('eventStopEnabled').checked,
-          browser: document.getElementById('eventStopBrowser').checked,
-          push: document.getElementById('eventStopPush').checked,
-          audio: document.getElementById('eventStopAudio').checked,
-        },
-        session_error: {
-          enabled: true,
-          browser: this.notificationManager?.preferences?.eventTypes?.session_error?.browser ?? true,
-          push: this.notificationManager?.preferences?.eventTypes?.session_error?.push ?? false,
-          audio: false,
-        },
-        respawn_cycle: {
-          enabled: document.getElementById('eventRespawnEnabled').checked,
-          browser: document.getElementById('eventRespawnBrowser').checked,
-          push: document.getElementById('eventRespawnPush').checked,
-          audio: document.getElementById('eventRespawnAudio').checked,
-        },
-        token_milestone: {
-          enabled: true,
-          browser: false,
-          push: false,
-          audio: false,
-        },
-        ralph_complete: {
-          enabled: document.getElementById('eventRalphEnabled').checked,
-          browser: document.getElementById('eventRalphBrowser').checked,
-          push: document.getElementById('eventRalphPush').checked,
-          audio: document.getElementById('eventRalphAudio').checked,
-        },
-        subagent_spawn: {
-          enabled: document.getElementById('eventSubagentEnabled').checked,
-          browser: document.getElementById('eventSubagentBrowser').checked,
-          push: document.getElementById('eventSubagentPush').checked,
-          audio: document.getElementById('eventSubagentAudio').checked,
-        },
-        subagent_complete: {
-          enabled: document.getElementById('eventSubagentEnabled').checked,
-          browser: document.getElementById('eventSubagentBrowser').checked,
-          push: document.getElementById('eventSubagentPush').checked,
-          audio: document.getElementById('eventSubagentAudio').checked,
-        },
-      },
-      _version: 5,
-    };
+    const notifPrefsToSave = this._readNotificationSettingsForm();
     if (this.notificationManager) {
       this.notificationManager.preferences = this.notificationManager.normalizePreferences(notifPrefsToSave);
       this.notificationManager.savePreferences();
@@ -3614,7 +3627,34 @@ Object.assign(CodemanApp.prototype, {
         voiceSettings,
         readAloudSettings,
       };
-      const res = settingsReadOnly ? null : await this._apiPut('/api/settings', body);
+      let preferencesSaved = true;
+      if (hasUserProfile) {
+        const personal = this._personalAppSettings(settings);
+        const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+        const settingsPatch = Object.fromEntries(
+          Object.entries(personal).filter(([key, value]) => changed(value, formBaseline[key]))
+        );
+        const { apiKey: voiceKey, ...personalVoice } = voiceSettings;
+        const { apiKey: priorVoiceKey, ...priorVoice } = this._settingsAuxBaseline?.voiceSettings ?? voiceBefore;
+        const priorNotifications = this._settingsAuxBaseline?.notificationPreferences ?? notificationsBefore;
+        const patch = {
+          ...(Object.keys(settingsPatch).length ? { settings: settingsPatch } : {}),
+          ...(changed(notifPrefsToSave, priorNotifications) ? { notificationPreferences: notifPrefsToSave } : {}),
+          ...(changed(personalVoice, priorVoice) ? { voiceSettings: personalVoice } : {}),
+          ...(readAloudSettings && changed(readAloudSettings, this._settingsAuxBaseline?.readAloudSettings ?? readAloudBefore) ? { readAloudSettings } : {}),
+        };
+        // Personal choices must never rewrite the shared server defaults. The old
+        // plan-usage field still drives the server-side telemetry switch.
+        for (const key of Object.keys(serverSettings)) {
+          if (key in personal || !changed(serverSettings[key], formBaseline[key])) delete body[key];
+        }
+        delete body.notificationPreferences;
+        delete body.readAloudSettings;
+        if (voiceKey === (priorVoiceKey ?? '')) delete body.voiceSettings;
+        preferencesSaved = await this._persistUserPreferences(patch);
+      }
+      const hasServerChanges = Object.keys(body).length > 0;
+      const res = settingsReadOnly || !hasServerChanges ? null : await this._apiPut('/api/settings', body);
 
       // Multi-user mode, a non-admin whose role was not known when this save started
       // (/api/me had not answered, or failed and admin-ui.js fell back to a single-user
@@ -3641,12 +3681,14 @@ Object.assign(CodemanApp.prototype, {
       // `_apiPut` answers null or a non-ok response instead of throwing, so this is the only
       // evidence the server kept the flags the Apply refresh below reads (a tunnel 403 still
       // here was retried with the whole save and accepted).
-      serverSaved = !!res?.ok || tunnelRefused;
+      serverSaved = !!res?.ok || tunnelRefused || (!settingsReadOnly && !hasServerChanges);
       // Any other failure (a 409 for a settings.json that does not parse, a 400, a 500, a dropped
       // connection) stored nothing on the server, so the save must not say it did. A known
       // non-admin sent nothing (res is null).
-      saveError =
-        settingsReadOnly || refusedAsNonAdmin || tunnelRefused ? '' : await this._settingsWriteError(res);
+      saveError = settingsReadOnly || refusedAsNonAdmin || tunnelRefused || !hasServerChanges
+        ? ''
+        : await this._settingsWriteError(res);
+      if (!preferencesSaved && !saveError) saveError = window.codemanT?.('Could not sync preferences') || 'Could not sync preferences';
       this._unsavedSettingsBaseline = saveError ? _prevServer : null;
 
       // Save model configuration separately. For a non-admin it is not sent either, and the
@@ -3684,6 +3726,7 @@ Object.assign(CodemanApp.prototype, {
     // Only when the settings PUT landed: after a 400 or a dropped connection the server still has the
     // old flags, and a webhook-only failure still saved the rest, so this runs ahead of that branch.
     if (keepOpen && serverSaved) this._refreshSettingsAfterApply(settings);
+    if (keepOpen && !saveError && hasUserProfile) this._captureSettingsFormBaseline();
 
     // A failed settings PUT keeps the modal open too, with the form as the user left it.
     if (webhookError) {
@@ -3840,7 +3883,14 @@ Object.assign(CodemanApp.prototype, {
    */
   _captureSettingsFormBaseline() {
     this._settingsFormBaseline = null;
-    if (!this._settingsReadOnly()) return;
+    if (!this._settingsReadOnly() && !this._userPreferences) return;
+    if (this._userPreferences) {
+      this._settingsAuxBaseline = {
+        notificationPreferences: this._readNotificationSettingsForm(),
+        voiceSettings: this._readVoiceSettingsForm(),
+        readAloudSettings: this._readAloudSettingsForm?.(),
+      };
+    }
     this._readSettingsFormOnce = true;
     let pending;
     try {
@@ -4500,7 +4550,9 @@ Object.assign(CodemanApp.prototype, {
   getSettingsStorageKey() {
     const isHandheld =
       MobileDetection.isHandheldDevice?.() ?? MobileDetection.getDeviceType() === 'mobile';
-    return isHandheld ? 'codeman-app-settings-mobile' : 'codeman-app-settings';
+    const key = isHandheld ? 'codeman-app-settings-mobile' : 'codeman-app-settings';
+    const owner = typeof window !== 'undefined' ? window.__codemanPreferenceOwner : undefined;
+    return owner ? `${key}:${owner}` : key;
   },
 
   // Get default settings based on device type
@@ -4579,6 +4631,85 @@ Object.assign(CodemanApp.prototype, {
     const coarsePrimaryPointer =
       typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches === true;
     return coarsePrimaryPointer ? { showTileGridButton: false } : {};
+  },
+
+  _personalAppSettings(settings) {
+    const keys = this._displaySettingKeySet();
+    keys.add('shortcutOverrides');
+    return Object.fromEntries(Object.entries(settings || {}).filter(([key, value]) => keys.has(key) && value !== undefined));
+  },
+
+  initUserPreferences() {
+    this._userPreferences = window.__codemanUserPreferences;
+    if (!this._userPreferences) return;
+    const profile = this._userPreferences;
+    let seed = {};
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.getSettingsStorageKey()) || '{}');
+      const defaults = this.getDefaultSettings();
+      const settings = this._personalAppSettings(raw);
+      if (raw.showHeaderName === false && !settings.headerBrand) settings.headerBrand = 'hidden';
+      for (const key of Object.keys(settings)) {
+        if (key in (profile.settings || {}) || JSON.stringify(settings[key]) === JSON.stringify(defaults[key])) {
+          delete settings[key];
+        }
+      }
+      const fontSize = Number(localStorage.getItem('codeman-font-size'));
+      const activeSessionId = localStorage.getItem('codeman-active-session');
+      const notificationPreferences = this.notificationManager &&
+        JSON.parse(localStorage.getItem(this.notificationManager.getStorageKey()) || 'null');
+      const { provider, language, keyterms, insertMode, silenceTimeout } = VoiceInput._getDeepgramConfig();
+      const voiceSettings = { provider, language, keyterms, insertMode, silenceTimeout };
+      const animations = this._savedEntrancePreferences?.();
+      const readAloudSettings = this._readAloudConfig?.();
+      seed = {
+        ...(Object.keys(settings).length ? { settings } : {}),
+        ...(!Object.hasOwn(profile, 'activeSessionId') && activeSessionId ? { activeSessionId } : {}),
+        ...(!profile.terminalFontSize && fontSize >= 10 && fontSize <= 24 ? { terminalFontSize: fontSize } : {}),
+        ...(!profile.notificationPreferences && notificationPreferences ? { notificationPreferences } : {}),
+        ...(!profile.voiceSettings && Object.values(voiceSettings).some((value) => value !== undefined) ? { voiceSettings } : {}),
+        ...(!profile.readAloudSettings && this._readAloudPreferences && readAloudSettings ? { readAloudSettings } : {}),
+        ...(animations && Object.keys(animations).length ? { animations } : {}),
+      };
+    } catch {
+      // A broken or inaccessible local cache should never block a server profile.
+    }
+
+    if (profile.settings) {
+      this.saveAppSettingsToStorage({ ...this.loadAppSettingsFromStorage(), ...profile.settings });
+    }
+    try {
+      if (profile.terminalFontSize) localStorage.setItem('codeman-font-size', String(profile.terminalFontSize));
+      if (profile.notificationPreferences && this.notificationManager) {
+        this.notificationManager.preferences = this.notificationManager.normalizePreferences(profile.notificationPreferences);
+        this.notificationManager.savePreferences();
+      }
+      if (profile.voiceSettings) {
+        VoiceInput._saveDeepgramConfig({ apiKey: VoiceInput._getDeepgramConfig().apiKey, ...profile.voiceSettings });
+      }
+      if (profile.readAloudSettings) this._storeReadAloudConfig?.(profile.readAloudSettings);
+      this._restoreEntrancePreferences?.(profile.animations);
+    } catch {
+      // The settings already loaded above still apply when storage is blocked.
+    }
+
+    // Old storage is tied to the browser, so its owner is only unambiguous in single-user mode.
+    if (!window.__codemanPreferenceOwner && !this.isSoloWindow && Object.keys(seed).length) {
+      void this._persistUserPreferences({ ...seed, seed: true });
+    }
+  },
+
+  _persistUserPreferences(patch) {
+    if (!this._userPreferences || !Object.keys(patch).length) return Promise.resolve(true);
+    // Keep selections from this browser in click order. The server merges fields
+    // atomically across browsers, so unrelated edits never replace each other.
+    const save = async () => {
+      const response = await this._api('/api/settings/preferences', { method: 'PUT', body: patch, keepalive: true });
+      return response?.ok === true;
+    };
+    const pending = this._userPreferencesWrite ? this._userPreferencesWrite.then(save) : save();
+    this._userPreferencesWrite = pending.catch(() => false);
+    return this._userPreferencesWrite;
   },
 
   loadAppSettingsFromStorage() {
@@ -5481,13 +5612,9 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * The per-device DISPLAY keys. They are device-specific (mobile vs desktop) and must not be
-   * synced from the server, to avoid overriding mobile defaults: loadAppSettingsFromServer()
-   * seeds one from the server only when this device has no value for it. A non-admin's save in
-   * multi-user mode reads the same split (_keepServerSyncedSettings()), so the list lives here,
-   * once, and is there even when GET /api/settings failed at load.
-   * NOTE: Feature toggles (subagentTrackingEnabled, imageWatcherEnabled, ralphTrackerEnabled)
-   * are NOT display keys: they control server-side behavior and must sync from server.
+   * Personal application settings. The owner profile can override these across browsers.
+   * Legacy shared values from GET /api/settings only seed missing local keys. Feature toggles
+   * that control the server remain server-wide and use the admin-only settings route.
    */
   _displaySettingKeySet() {
     const displayKeys = new Set([
@@ -5528,6 +5655,7 @@ Object.assign(CodemanApp.prototype, {
     try {
       if (
         (MobileDetection.isHandheldDevice?.() ?? MobileDetection.getDeviceType() === 'mobile') &&
+        !Object.hasOwn(this._userPreferences?.settings || {}, 'showPlanUsageLimits') &&
         !localStorage.getItem('codeman:planUsagePerDeviceMigrated')
       ) {
         const s = this.loadAppSettingsFromStorage();
@@ -5545,7 +5673,7 @@ Object.assign(CodemanApp.prototype, {
       if (settings) {
         // Extract notification prefs before merging app settings
         const { notificationPreferences, voiceSettings, readAloudSettings, respawnPresets, runMode, caseSettings: _sharedCases, ...appSettings } = settings;
-        this._seedReadAloudConfig?.(readAloudSettings);
+        this._seedReadAloudConfig?.(this._userPreferences?.readAloudSettings ?? readAloudSettings);
         // Display settings are device-specific (mobile vs desktop) and must not be synced
         // from the server: see _displaySettingKeySet().
         const displayKeys = this._displaySettingKeySet();
@@ -5598,7 +5726,7 @@ Object.assign(CodemanApp.prototype, {
         if (voiceSettings) {
           const localVoice = localStorage.getItem('codeman-voice-settings');
           if (!localVoice || !JSON.parse(localVoice).apiKey) {
-            VoiceInput._saveDeepgramConfig(voiceSettings);
+            VoiceInput._saveDeepgramConfig({ ...voiceSettings, ...this._userPreferences?.voiceSettings });
           }
         }
 
@@ -5922,6 +6050,7 @@ Object.assign(CodemanApp.prototype, {
     };
     settings.shortcutOverrides = shortcutOverrides;
     this.saveAppSettingsToStorage(settings);
+    void this._persistUserPreferences({ settings: { shortcutOverrides: settings.shortcutOverrides } });
     this.renderShortcutSettingsList();
   },
 
@@ -5994,6 +6123,7 @@ Object.assign(CodemanApp.prototype, {
     delete shortcutOverrides[shortcutId];
     settings.shortcutOverrides = shortcutOverrides;
     this.saveAppSettingsToStorage(settings);
+    void this._persistUserPreferences({ settings: { shortcutOverrides: settings.shortcutOverrides } });
     this.renderShortcutSettingsList();
   },
 
@@ -6014,6 +6144,7 @@ Object.assign(CodemanApp.prototype, {
     shortcutOverrides[shortcutId] = { ...(shortcutOverrides[shortcutId] || {}), disabled: !enabled };
     settings.shortcutOverrides = shortcutOverrides;
     this.saveAppSettingsToStorage(settings);
+    void this._persistUserPreferences({ settings: { shortcutOverrides: settings.shortcutOverrides } });
     this.renderShortcutSettingsList();
   },
 
