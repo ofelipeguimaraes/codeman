@@ -16,9 +16,10 @@ const appSource = readFileSync(resolve('src/web/public/app.js'), 'utf8');
 const imageInputSource = readFileSync(resolve('src/web/public/image-input.js'), 'utf8');
 // The real filter-and-toast helper both dialogs call (image-input.js), so these
 // tests pin the shipped wording rather than a copy of it.
-const { _admitPromptAttachments } = new Function(
+const loadImageInput = new Function(
+  'window',
   `class CodemanApp {}\n${imageInputSource}\nreturn CodemanApp.prototype;`
-)() as { _admitPromptAttachments: (files: unknown[], options?: { textPasted?: boolean }) => unknown[] };
+) as (window: unknown) => { _admitPromptAttachments: (files: unknown[], options?: { textPasted?: boolean }) => unknown[] };
 
 type Timer = { callback: () => void; delay: number };
 
@@ -64,7 +65,7 @@ function loadComposer(sessionId = 'session-1') {
             ? 'document'
             : null,
     showToast: vi.fn(),
-    _admitPromptAttachments,
+    _admitPromptAttachments: loadImageInput(window)._admitPromptAttachments,
   };
   const schedule = (callback: () => void, delay = 0) => {
     timers.push({ callback, delay });

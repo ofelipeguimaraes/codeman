@@ -195,6 +195,15 @@
     // A file of an unsupported type dropped on a tile (tile-grid.js) or the single
     // view (image-input.js).
     'Unsupported file type': '不支持的文件类型',
+    'No files uploaded': '没有上传任何文件',
+    'No image uploaded': '没有上传任何图片',
+    'Empty file': '文件为空',
+    'Prompt uploads are not supported for remote (SSH) sessions': '远程 (SSH) 会话不支持上传附件',
+    'Prompt uploads are not supported for adopted sessions': '接管的会话不支持上传附件',
+    '.codeman-uploads is not a regular directory': '.codeman-uploads 不是有效目录',
+    'request file too large': '文件超过大小限制',
+    'Failed to fetch': '无法连接到服务器',
+    'Load failed': '无法连接到服务器',
     // Redraw (Ctrl+Shift+R, terminal-ui.js restoreTerminalSize) on the main pane, a tile or Pane B.
     'No active session': '没有活动会话',
     'This session is sized by its own window': '此会话的尺寸由它自己的窗口决定',
@@ -1903,6 +1912,58 @@
   // The expressions recognize the English source. Each renderer translates the
   // surrounding UI while keeping captured names, paths and other data intact.
   const dynamicPatterns = [
+    [
+      /^Uploading (\d+)\/(\d+) files?…$/,
+      (_m, current, total) => `正在上传第 ${current}/${total} 个文件…`,
+      (_m, current, total) => `Enviando ${current} de ${ptCount(total, 'arquivo', 'arquivos')}…`,
+    ],
+    [
+      /^(\d+) files? ready$/,
+      (_m, n) => `${n} 个文件已就绪`,
+      (_m, n) => ptCount(n, 'arquivo pronto', 'arquivos prontos'),
+    ],
+    [
+      /^(\d+) files? failed to upload$/,
+      (_m, n) => `${n} 个文件上传失败`,
+      (_m, n) => ptCount(n, 'arquivo não pôde ser enviado', 'arquivos não puderam ser enviados'),
+    ],
+    [
+      /^(\d+) files? skipped: unsupported type$/,
+      (_m, n) => `跳过了 ${n} 个不受支持的文件`,
+      (_m, n) => `${ptCount(n, 'arquivo ignorado', 'arquivos ignorados')} por tipo incompatível`,
+    ],
+    [
+      /^Maximum (\d+) files per batch$/,
+      (_m, n) => `每批最多上传 ${n} 个文件`,
+      (_m, n) => `Limite de ${ptCount(n, 'arquivo', 'arquivos')} por envio`,
+    ],
+    [
+      /^Rate limit exceeded \((\d+) (video uploads|uploads)\/min per session\)$/,
+      (_m, n, kind) => `已超过每个会话每分钟 ${n} 个${kind === 'uploads' ? '文件' : '视频'}的上传限制`,
+      (_m, n, kind) => `Limite de ${n} ${kind === 'uploads' ? 'arquivos' : 'vídeos'} por minuto excedido nesta sessão`,
+    ],
+    [
+      /^File too large \(max (\d+)MB\)$/,
+      (_m, max) => `文件过大（最大 ${max} MB）`,
+      (_m, max) => `Arquivo grande demais (máximo de ${max} MB)`,
+    ],
+    [
+      /^Unsupported (?:file type: |video type\. Allowed: )(.+)$/,
+      (_m, types) => `不支持的文件类型。类型信息：${types}`,
+      (_m, types) => `Tipo de arquivo incompatível. Tipos informados: ${types}`,
+    ],
+    [
+      /^(?:File|Image|Video) bytes do not match declared type (\.[a-z0-9]+)$/,
+      (_m, ext) => `文件内容与声明的类型 ${ext} 不匹配`,
+      (_m, ext) => `O conteúdo do arquivo não corresponde ao formato ${ext}`,
+    ],
+    [
+      /^This (\.[a-z0-9]+) file is (UTF-16 text, not UTF-8|not UTF-8 text); save it as UTF-8 and attach it again$/,
+      (_m, ext, encoding) =>
+        `${ext} 文件${encoding.startsWith('UTF-16') ? '使用 UTF-16 编码' : '未使用 UTF-8 编码'}；请另存为 UTF-8 后重新上传`,
+      (_m, ext, encoding) =>
+        `O arquivo ${ext} ${encoding.startsWith('UTF-16') ? 'está em UTF-16' : 'não está em UTF-8'}. Salve em UTF-8 e anexe novamente`,
+    ],
     [
       /^(\d+) match(?:es)? in loaded folders · Enter to search workspace$/,
       (_m, n) => `已加载的文件夹中有 ${n} 个匹配项 · 按 Enter 搜索工作区`,

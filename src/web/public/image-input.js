@@ -9,7 +9,10 @@
  *
  * @dependency app.js (uses global `app` for _sendInputAsync, _prepareExternalInput, activeSessionId, showToast)
  * @dependency panels-ui.js (provides showToast)
+ * @dependency i18n.js (localizes upload notifications)
  */
+
+const uploadText = (message) => window.codemanT?.(message) ?? message;
 
 Object.assign(CodemanApp.prototype, {
 
@@ -57,7 +60,7 @@ Object.assign(CodemanApp.prototype, {
       attachInput.addEventListener('click', (event) => {
         if (!this.activeSessionId) {
           event.preventDefault(); // refuse before the picker opens, not after a pick
-          this.showToast('Open a session to attach a file', 'error');
+          this.showToast(uploadText('Open a session to attach a file'), 'error');
           return;
         }
         // Captured before the picker opens: the session can be deleted while it is
@@ -321,9 +324,9 @@ Object.assign(CodemanApp.prototype, {
     const admitted = files.filter((f) => this._promptAttachKind(f));
     const skipped = files.length - admitted.length;
     if (skipped > 0 && admitted.length > 0) {
-      this.showToast(`${skipped} file${skipped > 1 ? 's' : ''} skipped: unsupported type`, 'info');
+      this.showToast(uploadText(`${skipped} file${skipped > 1 ? 's' : ''} skipped: unsupported type`), 'info');
     } else if (skipped > 0 && !textPasted) {
-      this.showToast('Unsupported file type', 'error');
+      this.showToast(uploadText('Unsupported file type'), 'error');
     }
     return admitted;
   },
@@ -362,7 +365,7 @@ Object.assign(CodemanApp.prototype, {
     let failReason = ''; // first server reason, shown in the toast so a failure is not just a count
     const results = new Array(total); // preserve selection order for insertion
     const progress = () =>
-      this.showToast(`Uploading ${Math.min(done + 1, total)}/${total} file${total > 1 ? 's' : ''}…`, 'info');
+      this.showToast(uploadText(`Uploading ${done + 1}/${total} file${total > 1 ? 's' : ''}…`), 'info');
     progress();
 
     // Bounded-concurrency worker pool over the file list.
@@ -407,11 +410,18 @@ Object.assign(CodemanApp.prototype, {
 
     // Final status: successes, plus any failures / cap so nothing is silent.
     const parts = [];
-    if (paths.length > 0) parts.push(`${paths.length} file${paths.length > 1 ? 's' : ''} ready`);
-    if (failed > 0) parts.push(failReason ? `${failed} failed: ${failReason}` : `${failed} failed`);
-    if (capped) parts.push(`max ${this._maxBatchImages} per batch`);
+    if (paths.length > 0) parts.push(uploadText(`${paths.length} file${paths.length > 1 ? 's' : ''} ready`));
+    if (failed > 0) {
+      const summary = uploadText(`${failed} file${failed > 1 ? 's' : ''} failed to upload`);
+      const reason = uploadText(failReason);
+      const language = window.CodemanI18n?.language ?? 'en';
+      // A server or browser may return an arbitrary diagnostic. Keep untranslated
+      // details in the console when the user has selected a different language.
+      parts.push(reason && (language === 'en' || reason !== failReason) ? `${summary}: ${reason}` : summary);
+    }
+    if (capped) parts.push(uploadText(`Maximum ${this._maxBatchImages} files per batch`));
     const tone = paths.length > 0 ? (failed > 0 || capped ? 'info' : 'success') : 'error';
-    this.showToast(parts.join(' · ') || 'No files uploaded', tone);
+    this.showToast(parts.join(' · ') || uploadText('No files uploaded'), tone);
     return paths;
   },
 

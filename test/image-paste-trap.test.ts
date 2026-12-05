@@ -22,6 +22,10 @@ import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
 const imageInputSource = readFileSync(resolve(import.meta.dirname, '../src/web/public/image-input.js'), 'utf8');
+const translations = ['i18n-pt-br.js', 'i18n.js'].map((file) => ({
+  file,
+  source: readFileSync(resolve(import.meta.dirname, '../src/web/public', file), 'utf8'),
+}));
 
 interface TrapListener {
   (e: Record<string, unknown>): void;
@@ -243,8 +247,13 @@ function loadPasteHarness(options: PasteHarnessOptions = {}): Harness {
   };
 }
 
-function loadImageInputApp() {
-  const context = vm.createContext({ console, window: {}, document: {} });
+function loadImageInputApp(language = 'en') {
+  const context = vm.createContext({
+    console,
+    window: { __codemanLanguage: language },
+    document: { addEventListener: () => undefined },
+  });
+  for (const { file, source } of translations) vm.runInContext(source, context, { filename: file });
   vm.runInContext('class CodemanApp {}', context);
   vm.runInContext(imageInputSource, context, { filename: 'image-input.js' });
   const CodemanApp = vm.runInContext('CodemanApp', context) as new () => Record<string, unknown>;
@@ -509,6 +518,43 @@ describe('image upload insertion policy', () => {
     expect(app._sendInputAsync).toHaveBeenCalledWith('session-b', '/tmp/pane-b.png', { useMux: true });
   });
 
+  it.each([
+    ['en', 'Uploading 1/2 files…', 'Uploading 2/2 files…', '2 files ready'],
+    ['pt-BR', 'Enviando 1 de 2 arquivos…', 'Enviando 2 de 2 arquivos…', '2 arquivos prontos'],
+    ['zh-CN', '正在上传第 1/2 个文件…', '正在上传第 2/2 个文件…', '2 个文件已就绪'],
+  ])('localizes upload progress and completion in %s', async (language, first, last, ready) => {
+    const app = loadImageInputApp(language);
+    await app._uploadAndInsertImages([{ path: '/tmp/first.png' }, { path: '/tmp/second.png' }]);
+
+    expect(app.showToast.mock.calls).toEqual([
+      [first, 'info'],
+      [last, 'info'],
+      [ready, 'success'],
+    ]);
+  });
+
+  it.each([
+    ['pt-BR', '1 arquivo pronto · 1 arquivo não pôde ser enviado: Arquivo vazio · Limite de 2 arquivos por envio'],
+    ['zh-CN', '1 个文件已就绪 · 1 个文件上传失败: 文件为空 · 每批最多上传 2 个文件'],
+  ])('localizes a partial upload failure and batch limit in %s', async (language, message) => {
+    const app = loadImageInputApp(language);
+    app._maxBatchImages = 2;
+    app._uploadPasteImage.mockResolvedValueOnce('/tmp/first.png').mockRejectedValueOnce(new Error('Empty file'));
+
+    await app._uploadAndInsertImages([{}, {}, {}]);
+
+    expect(app.showToast).toHaveBeenLastCalledWith(message, 'info');
+  });
+
+  it('keeps unknown server diagnostics out of localized alerts', async () => {
+    const app = loadImageInputApp('pt-BR');
+    app._uploadPasteImage.mockRejectedValueOnce(new Error('Unknown server diagnostic'));
+
+    await app._uploadAndInsertImages([{}]);
+
+    expect(app.showToast).toHaveBeenLastCalledWith('1 arquivo não pôde ser enviado', 'error');
+  });
+
   it('shows the server reason in the toast when an upload fails', async () => {
     const app = loadImageInputApp();
     const reason = 'Prompt uploads are not supported for remote (SSH) sessions';
@@ -518,6 +564,6 @@ describe('image upload insertion policy', () => {
 
     await app._uploadAndInsertImages([{ path: '/tmp/shot.png' }]);
 
-    expect(app.showToast).toHaveBeenCalledWith(`1 failed: ${reason}`, 'error');
+    expect(app.showToast).toHaveBeenCalledWith(`1 file failed to upload: ${reason}`, 'error');
   });
 });
