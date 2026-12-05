@@ -999,24 +999,36 @@ Object.assign(CodemanApp.prototype, {
     const toggle = document.getElementById('readingPaneEditorToggle');
     if (!input || !editor || !toggle || input.dataset.bound) return;
     input.dataset.bound = '1';
-    const grow = () => {
+    const viewport = window.visualViewport;
+    const grow = (event) => {
       send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
-      // The box caps this natural height. The textarea scrolls internally beyond it.
       if (!input.offsetParent || editor.matches(':modal')) return;
+      const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
+      const viewportHeight = viewport?.height || window.innerHeight;
+      const controlsHeight = editor.offsetHeight - input.offsetHeight;
+      // Use whole lines within a quarter of the visible screen, with a two-line
+      // minimum when the keyboard leaves too little room for both to fit.
+      const linesFit = Math.floor((viewportHeight / 4 - controlsHeight) / lineHeight);
       const scrollTop = input.scrollTop;
+      const followEnd =
+        input.selectionStart === input.value.length &&
+        (event?.type === 'input' || scrollTop + input.clientHeight >= input.scrollHeight - 1);
       input.style.height = 'auto';
-      input.style.height = `${input.scrollHeight}px`;
-      input.scrollTop = scrollTop;
+      const textLines = Math.round(input.scrollHeight / lineHeight);
+      input.style.height = `${Math.max(input.rows, Math.min(linesFit, textLines)) * lineHeight}px`;
+      input.scrollTop = followEnd ? input.scrollHeight : scrollTop;
     };
-    window.addEventListener('resize', grow);
+    const resize = () => window.requestAnimationFrame(() => grow());
+    window.addEventListener('resize', resize);
+    viewport?.addEventListener('resize', resize);
     this._growReadingPaneInput = grow;
     input.addEventListener('input', grow);
 
-    const viewport = window.visualViewport;
     const positionEditor = () => editor.style.setProperty('--rp-editor-top', `${viewport?.offsetTop || 0}px`);
     this._setReadingPaneEditorExpanded = (expanded, focus = false) => {
       if (expanded === editor.matches(':modal')) return;
       const scrollTop = input.scrollTop;
+      const caretAtEnd = input.selectionStart === input.value.length;
       if (expanded) {
         positionEditor();
         viewport?.addEventListener('resize', positionEditor);
@@ -1035,7 +1047,7 @@ Object.assign(CodemanApp.prototype, {
       toggle.setAttribute('aria-label', label);
       toggle.title = label;
       if (focus) input.focus({ preventScroll: true });
-      input.scrollTop = scrollTop;
+      input.scrollTop = caretAtEnd ? input.scrollHeight : scrollTop;
     };
     toggle.addEventListener('pointerdown', (event) => {
       if (document.activeElement === input) event.preventDefault();

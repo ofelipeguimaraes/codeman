@@ -24827,7 +24827,6 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   inset: auto;
   width: auto;
   max-width: var(--rp-column);
-  max-height: calc(var(--app-height, 100dvh) / 4);
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -24842,6 +24841,10 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   border-radius: 20px;
   padding: 14px 12px 10px 14px;
 }
+.keyboard-visible .reading-pane .reading-pane-composer-box:not(:modal) {
+  padding-block: 5px;
+  gap: 2px;
+}
 .reading-pane-composer-box textarea {
   border: 0;
   outline: none;
@@ -24850,7 +24853,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   color: var(--text);
   font-family: var(--ui-font);
   font-size: 16px;
-  flex: 0 1 auto;
+  flex: none;
   line-height: 24px;
   min-height: 0;
   padding: 0 38px 0 6px;

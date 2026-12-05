@@ -23,7 +23,8 @@ describe('Phone conversation layout', () => {
     ['claude-like-light', 'webkit'],
     ['chatgpt-like-light', 'webkit'],
     ['chatgpt-like-dark', 'chromium'],
-  ] as const)('keeps the transcript and composer usable in %s', async (skin, engine) => {
+    ['chatgpt-like-dark', 'webkit'],
+  ] as const)('keeps the transcript and composer usable in %s on %s', async (skin, engine) => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], engine);
     let sessionId: string | undefined;
     try {
@@ -100,25 +101,31 @@ describe('Phone conversation layout', () => {
       await jump.waitFor();
 
       const input = page.locator('#readingPaneInput');
+      const composerSize = () =>
+        input.evaluate((textarea: HTMLTextAreaElement) => ({
+          lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
+          height: textarea.clientHeight,
+          fullHeight: textarea.scrollHeight,
+          top: textarea.scrollTop,
+          cardHeight: textarea.closest('dialog')!.getBoundingClientRect().height,
+          viewportHeight: window.visualViewport!.height,
+        }));
+
+      const empty = await composerSize();
+      expect(empty.height).toBe(2 * empty.lineHeight);
+      await input.fill('Line one\nLine two\nLine three');
+      expect((await composerSize()).height).toBe(3 * empty.lineHeight);
+      await input.fill('Short draft');
+      expect((await composerSize()).height).toBe(empty.height);
+
       const draft = 'Texto longo para o campo de mensagem. '.repeat(50);
       await input.fill(draft);
-      const composerSize = () =>
-        input.evaluate((textarea: HTMLTextAreaElement) => {
-          textarea.scrollTop = textarea.scrollHeight;
-          return {
-            lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
-            height: textarea.clientHeight,
-            fullHeight: textarea.scrollHeight,
-            top: textarea.scrollTop,
-            cardHeight: textarea.closest('dialog')!.getBoundingClientRect().height,
-            viewportHeight: window.visualViewport!.height,
-          };
-        });
       const composer = await composerSize();
-      expect(composer.height).toBeGreaterThan(composer.lineHeight);
+      expect(composer.height).toBeGreaterThan(3 * composer.lineHeight);
+      expect(composer.height % composer.lineHeight).toBe(0);
       expect(composer.cardHeight).toBeLessThanOrEqual(composer.viewportHeight / 4 + 1);
       expect(composer.fullHeight).toBeGreaterThan(composer.height);
-      expect(composer.top).toBeGreaterThan(0);
+      expect(composer.fullHeight - composer.height - composer.top).toBeLessThanOrEqual(1);
       const terminal = page.getByRole('button', { name: 'Terminal', exact: true });
       await terminal.waitFor();
       expect(await terminal.locator('span').isVisible()).toBe(false);
@@ -127,7 +134,7 @@ describe('Phone conversation layout', () => {
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await input.focus();
       const laidOutHeight = (await history.boundingBox())!.height;
-      expect(await showKeyboardViaMock(page, 300)).toBe(true);
+      expect(await showKeyboardViaMock(page, empty.viewportHeight - 495)).toBe(true);
       expect((await history.boundingBox())!.height).toBeLessThan(laidOutHeight);
       expect((await history.boundingBox())!.height).toBeGreaterThan(150);
       expect(await page.locator('.keyboard-accessory-bar').isVisible()).toBe(false);
@@ -135,7 +142,8 @@ describe('Phone conversation layout', () => {
 
       const keyboardComposer = await composerSize();
       expect(keyboardComposer.cardHeight).toBeLessThanOrEqual(keyboardComposer.viewportHeight / 4 + 1);
-      expect(keyboardComposer.height).toBeLessThan(composer.height);
+      expect(keyboardComposer.height).toBe(3 * keyboardComposer.lineHeight);
+      expect(keyboardComposer.fullHeight - keyboardComposer.height - keyboardComposer.top).toBeLessThanOrEqual(1);
 
       const expand = page.getByRole('button', { name: 'Expandir editor' });
       const collapse = page.getByRole('button', { name: 'Recolher editor' });
@@ -162,6 +170,13 @@ describe('Phone conversation layout', () => {
       await input.press('Escape');
       await expand.waitFor();
       expect(await input.inputValue()).toBe(edited);
+
+      // The keyboard and its accessory UI can leave only about 400 CSS px.
+      const keyboardHeight = page.viewportSize()!.height - 398;
+      expect(await showKeyboardViaMock(page, keyboardHeight)).toBe(true);
+      const shortViewport = await composerSize();
+      expect(shortViewport.height).toBe(2 * shortViewport.lineHeight);
+      expect(shortViewport.cardHeight).toBeLessThanOrEqual(shortViewport.viewportHeight / 4 + 1);
 
       const readPosition = await history.evaluate((el) => {
         el.scrollTop = 300;
