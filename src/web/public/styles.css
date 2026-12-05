@@ -26310,6 +26310,9 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
     right: -6px;
     background: var(--accent);
   }
+  html[data-skin^='chatgpt-like'] .case-git-chip--phone .case-git-count {
+    color: var(--accent-ink);
+  }
 }
 /* The phone copy sits in the phone-only toolbar group; never on a wider screen. */
 @media (min-width: 769px) {
