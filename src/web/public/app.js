@@ -4151,12 +4151,10 @@ class CodemanApp {
       return `<span class="pu-row">${label}<span class="pu-windows">${windows.join('<span class="pu-sep">·</span>')}</span></span>`;
     };
     chip.innerHTML = chipProviders.map((provider) => row(provider, false)).join('') || '—';
-    for (const [id, items] of [['mobilePlanUsageRows', providers], ['desktopPlanUsageRows', desktopProviders]]) {
-      const rows = document.getElementById(id);
-      if (rows) {
-        rows.innerHTML = items.map((provider) => row(provider, true)).join('');
-        rows.parentElement.dataset.usageMode = word;
-      }
+    const panelRows = document.getElementById('mobilePlanUsageRows');
+    if (panelRows) {
+      panelRows.innerHTML = chipProviders.map((provider) => row(provider, true)).join('');
+      panelRows.parentElement.dataset.usageMode = word;
     }
     const resetStr = (w) => (w && w.resetAt ? new Date(w.resetAt).toLocaleString(globalThis.CodemanI18n?.formatLocale) : '—');
     const details = (provider, usage, idle) => {

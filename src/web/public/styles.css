@@ -13838,7 +13838,6 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 .btn-icon-header.btn-mobile-plan-usage,
 .btn-icon-header.btn-desktop-plan-usage,
 .mobile-plan-usage,
-.desktop-plan-usage-rows,
 .plan-usage-desktop-label {
   display: none;
 }
@@ -13886,6 +13885,10 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 .mobile-plan-usage-empty {
   margin: 8px 0 0;
   color: var(--text-muted);
+}
+
+.mobile-plan-usage-rows:not(:empty) + .mobile-plan-usage-empty {
+  display: none;
 }
 
 .mobile-plan-usage .pu-row {
@@ -14123,17 +14126,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   }
 
   .plan-usage-mobile-label,
-  .mobile-plan-usage-rows,
-  html[data-plan-usage-system='hidden'] .mobile-system-stats,
-  .desktop-plan-usage-rows:not(:empty) ~ .mobile-plan-usage-empty {
-    display: none;
-  }
-
-  .desktop-plan-usage-rows {
-    display: block;
-  }
-
-  .mobile-plan-usage:has(.desktop-plan-usage-rows:empty) :is(.mobile-plan-usage-used, .mobile-plan-usage-remaining) {
+  html[data-plan-usage-system='hidden'] .mobile-system-stats {
     display: none;
   }
 

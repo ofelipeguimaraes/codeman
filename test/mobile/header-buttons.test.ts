@@ -202,6 +202,10 @@ describe('Header button visibility (E2E)', () => {
   it('updates the open plan usage panel when the first reading arrives', async () => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
     try {
+      const prefs = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+        data: { settings: { language: 'en', planUsageMode: 'used' } },
+      });
+      expect(prefs.ok()).toBe(true);
       await context.addInitScript(() => {
         localStorage.setItem('codeman-app-settings-mobile', JSON.stringify({ skin: 'claude-like-dark' }));
       });

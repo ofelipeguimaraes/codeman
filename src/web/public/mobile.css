@@ -605,10 +605,6 @@ html.mobile-init .file-browser-panel {
       height: 18px;
     }
 
-    .mobile-plan-usage-rows:not(:empty) ~ .mobile-plan-usage-empty {
-      display: none;
-    }
-
     .mobile-plan-usage .pu-row,
     .mobile-system-stats {
       margin-top: 6px;

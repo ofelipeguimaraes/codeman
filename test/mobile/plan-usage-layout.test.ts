@@ -78,13 +78,20 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     expect(await chip.isVisible()).toBe(false);
     await button.click();
     const panel = page.locator('#mobilePlanUsage');
-    expect(await panel.locator('#desktopPlanUsageRows .pu-provider').allTextContents()).toEqual([
+    expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([
       'Claude',
       'Antigravity · Gemini',
     ]);
-    expect(await panel.locator('#mobilePlanUsageRows').isVisible()).toBe(false);
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.btn-mobile-plan-usage').click();
+    expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([
+      'Claude',
+      'Codex',
+      'Antigravity · Gemini',
+      'Antigravity · Claude/GPT',
+    ]);
 
     const mobile = await phone.newPage();
     await open(mobile);
