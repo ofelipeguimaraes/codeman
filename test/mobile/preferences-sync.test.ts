@@ -39,6 +39,10 @@ it('restores a saved session, language, theme, branding and Git settings on anot
     expect((await selection).ok()).toBe(true);
 
     await first.evaluate('app.openAppSettings()');
+    const phoneOverview = first.locator('#appSettingsMobileOverview');
+    expect(await phoneOverview.isChecked()).toBe(true);
+    // Hidden form controls must not overwrite preferences on the other device.
+    await phoneOverview.evaluate((checkbox: HTMLInputElement) => { checkbox.checked = false; });
     await first.evaluate(() => {
       for (const [id, value] of Object.entries({
         appSettingsSkin: 'chatgpt-like',
@@ -58,7 +62,9 @@ it('restores a saved session, language, theme, branding and Git settings on anot
       response.request().postDataJSON().settings?.skin === 'chatgpt-like'
     );
     await first.evaluate('app.saveAppSettings()');
-    expect((await saved).ok()).toBe(true);
+    const savedResponse = await saved;
+    expect(savedResponse.ok()).toBe(true);
+    expect(savedResponse.request().postDataJSON().settings).not.toHaveProperty('mobileOverviewEnabled');
     await first.close();
 
     const second = await phone.newPage();
@@ -91,6 +97,12 @@ it('restores a saved session, language, theme, branding and Git settings on anot
       const { color, backgroundColor } = getComputedStyle(badge);
       return { color, backgroundColor };
     })).toEqual({ color: 'rgb(13, 13, 13)', backgroundColor: 'rgb(236, 236, 236)' });
+
+    await second.evaluate('app.goHome()');
+    const row = second.locator('#mobileOverview [data-mo-action="session"]').filter({ hasText: 'Shared preferences test' });
+    await row.waitFor();
+    await row.click();
+    await expect.poll(() => second.evaluate('app.activeSessionId')).toBe(id);
   } finally {
     await desktop.close();
     await phone.close();

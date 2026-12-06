@@ -624,7 +624,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsSpawnedTabsFollowParent').checked = settings.spawnedTabsFollowParent === true;
     const lineageItem = document.getElementById('appSettingsLineageLinesItem');
     if (lineageItem) lineageItem.style.display = MobileDetection.getDeviceType() === 'desktop' ? '' : 'none';
-    document.getElementById('appSettingsMobileOverview').checked = settings.mobileOverviewEnabled ?? defaults.mobileOverviewEnabled ?? false;
+    document.getElementById('appSettingsMobileOverview').checked = settings.mobileOverviewEnabled !== false;
     const mobileOverviewItem = document.getElementById('appSettingsMobileOverviewItem');
     if (mobileOverviewItem) mobileOverviewItem.style.display = MobileDetection.getDeviceType() === 'mobile' ? '' : 'none';
     // Session Manager, Away Digest and Cron buttons all default OFF (opt-in under
@@ -3302,7 +3302,11 @@ Object.assign(CodemanApp.prototype, {
       showTileGridButton: document.getElementById('appSettingsShowTileGridButton').checked,
       showPlanUsageLimits: document.getElementById('appSettingsShowPlanUsageLimits').checked,
       showRedrawButton: document.getElementById('appSettingsShowRedrawButton').checked,
-      mobileOverviewEnabled: document.getElementById('appSettingsMobileOverview').checked,
+      // The control is hidden outside the phone layout. Preserve the synced choice
+      // when saving from a screen where the user cannot edit it.
+      mobileOverviewEnabled: MobileDetection.getDeviceType() === 'mobile'
+        ? document.getElementById('appSettingsMobileOverview').checked
+        : _prev.mobileOverviewEnabled,
       sessionLineageLines: document.getElementById('appSettingsLineageLines').checked,
       autoNameSessions: document.getElementById('appSettingsAutoNameSessions').checked,
       spawnedTabsFollowParent: document.getElementById('appSettingsSpawnedTabsFollowParent').checked,
