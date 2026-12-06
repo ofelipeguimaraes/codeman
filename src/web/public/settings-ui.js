@@ -3245,7 +3245,7 @@ Object.assign(CodemanApp.prototype, {
     // Gesture overlay is injected at page render (server-side), so a change to it
     // only takes effect on reload — remember the prior value to decide below.
     const _prev = this.loadAppSettingsFromStorage();
-    const showDesktopPlanUsageSettings = window.innerWidth > 768 && autoSkinFamily(_prev.skin);
+    const showDesktopPlanUsageSettings = MobileDetection.getDeviceType() === 'desktop' && autoSkinFamily(_prev.skin);
     const hasUserProfile = this._userPreferences && typeof this._userPreferences === 'object';
     const formBaseline = this._settingsFormBaseline ?? _prev;
     const voiceBefore = typeof VoiceInput._getDeepgramConfig === 'function' ? VoiceInput._getDeepgramConfig() : {};
@@ -5122,7 +5122,7 @@ Object.assign(CodemanApp.prototype, {
         this.updateMobileCaseLabel?.(previous);
       }
     }
-    const compactHeader = window.innerWidth <= 768 || MobileDetection.getDeviceType() !== 'desktop';
+    const compactHeader = MobileDetection.getDeviceType() !== 'desktop';
     const showFontControls = compactHeader ? false : (settings.showFontControls ?? defaults.showFontControls ?? false);
     const showSystemStats = compactHeader ? false : (settings.showSystemStats ?? defaults.showSystemStats ?? true);
     // Default OFF: the header stays gear + usage chips + files button unless a
@@ -5143,7 +5143,7 @@ Object.assign(CodemanApp.prototype, {
       tokenCountEl.style.display = showTokenCount ? '' : 'none';
     }
     let desktopUsageLayout;
-    if (window.innerWidth > 768 && autoSkinFamily(settings.skin)) {
+    if (!compactHeader && autoSkinFamily(settings.skin)) {
       desktopUsageLayout = Array.isArray(settings.desktopPlanUsageProviders) && settings.desktopPlanUsageProviders.length === 0
         ? 'hidden'
         : resolveDesktopPlanUsageLayout(settings);

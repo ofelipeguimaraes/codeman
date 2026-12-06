@@ -136,6 +136,10 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
 
+    await page.setViewportSize({ width: 768, height: 844 });
+    expect(await button.isVisible()).toBe(true);
+    expect(await page.locator('.btn-mobile-plan-usage').isVisible()).toBe(false);
+    await indicator.waitFor({ state: 'attached' });
     await page.setViewportSize({ width: 390, height: 844 });
     await indicator.waitFor({ state: 'detached' });
     expect(await page.locator('#headerRight > #connectionIndicator').count()).toBe(1);

@@ -14118,7 +14118,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   display: none;
 }
 
-@media (width > 768px) {
+@media (min-width: 768px) {
   html:is([data-skin^='claude-like'], [data-skin^='chatgpt-like']) #appSettingsModal .set-row.desktop-plan-usage-settings {
     display: flex;
   }

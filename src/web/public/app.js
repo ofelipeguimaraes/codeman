@@ -1241,7 +1241,7 @@ class CodemanApp {
     KeyboardAccessoryBar.setMode(_kbSettings.extendedKeyboardBar ? 'extended' : 'simple');
     this.applyHeaderVisibilitySettings();
     this.restorePlanUsageChip();
-    window.matchMedia?.('(width > 768px)')?.addEventListener?.('change', () => {
+    window.matchMedia?.('(min-width: 768px)')?.addEventListener?.('change', () => {
       const panel = document.getElementById('mobilePlanUsage');
       if (typeof panel?.hidePopover === 'function' && panel.matches(':popover-open')) panel.hidePopover();
       this.applyHeaderVisibilitySettings();
@@ -4133,7 +4133,7 @@ class CodemanApp {
     const desktopProviders = Array.isArray(settings.desktopPlanUsageProviders)
       ? providers.filter(([id]) => settings.desktopPlanUsageProviders.includes(id))
       : providers;
-    const usesDesktopLayout = window.innerWidth > 768 && autoSkinFamily(settings.skin);
+    const usesDesktopLayout = (MobileDetection.getDeviceType?.() ?? 'desktop') === 'desktop' && autoSkinFamily(settings.skin);
     const chipProviders = usesDesktopLayout ? desktopProviders : providers;
     const row = ([, provider, usage, idle, short, desktopLabel], panel) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
