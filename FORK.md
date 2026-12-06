@@ -3,10 +3,27 @@
 This repository is Felipe Guimarães's fork of [Codeman](https://github.com/Ark0N/Codeman) by Ark0N
 (MIT).
 
+## Why Conversation mode exists here
+
+I love working in the terminal, and when I am at a computer I still use Codeman's Terminal mode all
+the time. Conversation mode — paired with the Claude-like and ChatGPT-like skins — was built for a
+very specific reason: **working from a phone**.
+
+On a phone screen, a raw terminal quickly becomes too small, cramped and noisy, with dense status
+bars and CLI chrome competing for a handful of rows. Rendering the same live tmux session as a clean
+chat — the way ChatGPT and Claude look on the web — removes that visual clutter and makes reading
+long answers, dictating prompts, answering agent questions and reviewing work on the go far easier
+and much more productive, while keeping the real terminal one tap away whenever I want it.
+
+*(Historical note: Conversation mode in `reading-pane*.js` was built from scratch in this fork on
+top of `codeman@1.52.0` alongside the Claude and ChatGPT skins. Upstream `1.52.1` later added its
+own experimental `chat-view.js`, hidden by default, desktop-only and without a message composer; the
+two implementations are independent.)*
+
 ## Rules for this fork
 
-- **Everything is in English**: commit messages, code comments, UI text, docs and tests. This
-  repository is public.
+- **Everything is in English**: commit messages (both title and description), code comments, UI
+  text, docs and tests. This repository is public.
 - Keep credentials and private infrastructure details out of tracked files.
 - Every change of ours is its own commit on `master`, with a test where the code has tests.
 - Merge upstream updates into `master` and resolve conflicts with fork changes by hand.
@@ -15,23 +32,19 @@ This repository is Felipe Guimarães's fork of [Codeman](https://github.com/Ark0
 
 | Change | Where |
 |---|---|
-| No default `testcase` case: the case picker lists only real cases, and no session (shell or any CLI) starts without a chosen case. The server refuses `POST /api/quick-start` without `caseName`, so no `testcase` folder is ever created. | `src/web/public/session-ui.js`, `src/web/routes/session-routes.ts`, `src/web/schemas.ts` |
-| Voice input: "Portuguese (Brazil)" (`pt-BR`) in the language list and as the default language. | `src/web/public/index.html`, `voice-input.js`, `settings-ui.js` |
-| Terminal font: MesloLGSDZ Nerd Font Mono at size 12 by default, bundled as a WOFF2 subset so it also works where it is not installed (iPhone). | `src/web/public/fonts/`, `styles.css`, `constants.js` |
-| Plan usage chip: per-device option "Plan Usage shows" — Used (default) or Remaining. The color still follows how much is used. | `src/web/public/app.js`, `settings-ui.js`, `index.html` |
-| Page title: only the configured name (e.g. "VPS"), without `:hostname`. | `src/web/server.ts` |
-| Claude plan usage is read from Anthropic every 2 minutes (the endpoint Claude Code's `/usage` reads), with the login Claude Code keeps on the host, read-only. Upstream only updated it from a live Claude Code statusline, so it went stale when no Claude session ran on that host. | `src/claude-plan-usage.ts`, `src/web/server.ts` |
-| Claude-like and ChatGPT-like skins, light and dark, following the system appearance; under them the bottom bar is an icon bar, and the Run buttons and phone toolbar take the skin's colours. Two bar settings: hide the version number, hide the server name. | `styles.css`, `mobile.css`, `index.html`, `settings-ui.js`, `session-ui.js`, `constants.js` |
-| Conversation view: under the product skins the session's conversation replaces the terminal, with a reply box (model picker, attachments, dictation), a live activity card, the prompts waiting in Claude Code's queue, answer buttons for the agent's questions and a jump to the end. The bottom bar's own mic and attach hide while it is shown. | `reading-pane.js`, `reading-pane-choices.js`, `app.js`, `src/web/routes/session-routes.ts` |
-| Subagent cards (opt-in): background agents as named helpers with live steps, each opening as a timeline of its messages; the name pack is a setting (Bible, saints, Hindu, Buddhist). | `reading-pane-agents.js`, `agent-name-packs.js`, `src/subagent-timeline.ts` |
-| Brazilian Portuguese interface, the home screens' states and stamps included. | `i18n-pt-br.js`, `i18n.js`, `scripts/build.mjs` |
-| Groq dictation (Whisper): recordings are saved before upload and survive network drops; a gold ring turns on the mic until the text lands. | `voice-input.js`, `voice-recordings.js`, `src/web/routes/groq-voice-routes.ts` |
-| Case git button (setting, off by default): a read-only summary of the case's repository (changes, unpushed, to pull, worktrees) that opens a details window; on phones an icon with a check or warning mark and a worktree count. | `session-ui.js`, `index.html`, `styles.css`, `src/web/routes/worktree-routes.ts` |
-| Phone header: plan usage, connection health, CPU and memory with charts, on every skin. | `app.js`, `panels-ui.js`, `mobile.css` |
-| Home screens: cards show the session's description alone (else its name), past sessions fold behind a button, a switch hides the local model button, and Codeman opens on Home when there is no tab to resume. | `mobile-overview.js`, `home-sessions.js`, `app.js` |
-| The case picker follows the active session. | `session-ui.js`, `app.js` |
-| Browser-tab icon chosen from a built-in library, including character heads peeking in from the corner. | `src/web/favicon-catalog.ts`, `settings-ui.js`, `src/web/server.ts` |
-| Claude Fable weekly limit in the plan usage chip. | `src/claude-plan-usage.ts`, `src/usage-telemetry.ts` |
+| **Claude-like and ChatGPT-like skins**: light and dark variants following system appearance (`prefers-color-scheme`), with neutral ChatGPT surfaces and blue accents, an icon bottom bar, skin-tinted Run buttons and phone toolbar (with a `↵ Enter` icon). Bottom-bar and header options: hide the version number, hide the instance-count stepper, show `~`-relative folder paths in the case picker, and choose header branding (`hidden`, `name`, or `Icon`). | `src/web/public/styles.css`, `mobile.css`, `index.html`, `settings-ui.js`, `session-ui.js`, `constants.js` |
+| **Conversation view**: under the Claude and ChatGPT skins, a full chat view replaces the terminal on both phone and desktop (with floating switches to jump between Conversation and Terminal at any time). Includes a composer with an interactive model picker (Claude Code, Codex and Antigravity), full-screen expandable editor, file/image attachments, voice dictation and shared unsent draft; renders prompts and replies for Claude, Codex and Antigravity; copy buttons on both assistant replies and sent messages; live terminal activity card; queued Claude prompts; interactive answer buttons for CLI dialogs; and a jump-to-end button. | `src/web/public/reading-pane.js`, `reading-pane-choices.js`, `app.js`, `src/web/response-viewer-transcript.ts`, `src/web/routes/session-routes.ts`, `src/tmux-manager.ts` |
+| **Read-aloud player in conversations**: play assistant responses aloud with an inline player (play/pause, loading ring, 15s skip back/forward, 0.75×–2× speed), powered by browser speech synthesis or server-side Microsoft Edge neural voices (`node-edge-tts`), releasing audio cleanly before dictation starts. | `src/web/public/read-aloud.js`, `src/web/routes/read-aloud-routes.ts`, `reading-pane.js`, `index.html`, `styles.css` |
+| **Subagent cards (opt-in)**: background agents appear beside the conversation as named helpers with live steps, each opening as a read-only timeline of its messages; 19 selectable name packs (common names, pop-culture/mythology/science packs, Bible, saints, Hindu and Buddhist). | `src/web/public/reading-pane-agents.js`, `agent-name-packs.js`, `src/subagent-timeline.ts` |
+| **Cross-device user preferences sync**: browser preferences (skin, language, bar/panel toggles, layout, terminal font size, voice and read-aloud settings, shortcut overrides, animations and active session) sync to the server per signed-in owner instead of living only in one browser's `localStorage`, keeping phone and desktop aligned. | `src/web/user-preferences.ts`, `src/web/routes/system-routes.ts`, `src/web/server.ts`, `src/web/public/settings-ui.js` |
+| **Plan usage & system meter (Claude, Antigravity, Codex, Copilot)**: reads Claude plan usage (including the Fable weekly limit) directly from Anthropic every 2 minutes using the host login (read-only) so it never goes stale when idle, and reads Antigravity Gemini and third-party 5-hour/weekly quotas via `agy usage --json`. Shares one compact meter list across desktop and phone with connection health badge, CPU, memory and charts, a Used vs Remaining option, and customizable desktop meter layout (`current`, `inline`, `popover`, `hidden`) and provider selection. | `src/claude-plan-usage.ts`, `src/utils/antigravity-plan-usage.ts`, `src/web/plan-usage-latest.ts`, `src/usage-telemetry.ts`, `src/web/server.ts`, `src/web/public/app.js`, `panels-ui.js`, `settings-ui.js`, `styles.css`, `mobile.css` |
+| **Case git button & repository dashboard**: optional button beside the case (compact status/worktree icon on phones) that opens a read-only repository dashboard with a branch-state hero card, needs-attention alerts, summary tiles, 30-day commit bar chart, 13-week activity heatmap with daily hover cards, top authors, branch sync/freshness bars, worktrees by branch and commit timeline. | `src/web/public/session-ui.js`, `index.html`, `styles.css`, `src/web/routes/worktree-routes.ts` |
+| **Brazilian Portuguese interface**: full `pt-BR` translation across the web UI, conversation view, CLI model pickers, file upload notifications, git dashboard and home-screen states/timestamps. | `src/web/public/i18n-pt-br.js`, `i18n.js`, `scripts/build.mjs` |
+| **Voice input & Groq dictation (Whisper)**: Portuguese (Brazil) (`pt-BR`) added and set as default; Groq recordings are persisted locally before upload to survive network drops, with a turning gold ring on the mic until transcription lands. | `src/web/public/index.html`, `voice-input.js`, `voice-recordings.js`, `settings-ui.js`, `src/web/routes/groq-voice-routes.ts` |
+| **Home screens & case picker**: phone home cards (live and past conversations) show each session's CLI logo alongside its description (else its name), past sessions fold behind a button, a switch hides the local model button, and Codeman opens on Home when there is no tab to resume. The case picker follows the active session, honors folder labels and includes a multi-word search box on mobile. | `src/web/public/mobile-overview.js`, `home-sessions.js`, `session-ui.js`, `app.js`, `mobile.css` |
+| **No default `testcase` case**: the case picker lists only real cases, and no session (shell or any CLI) starts without a chosen case (`POST /api/quick-start` requires `caseName`, so no `testcase` folder is created). | `src/web/public/session-ui.js`, `src/web/routes/session-routes.ts`, `src/web/schemas.ts` |
+| **Browser-tab icon library**: 21 original icons (including character heads peeking in from the corner) in 13 palettes under App Settings → Appearance → Icon. | `src/web/favicon-catalog.ts`, `src/web/public/settings-ui.js`, `src/web/server.ts` |
+| **Terminal font & clean titles**: MesloLGSDZ Nerd Font Mono at size 12 by default, bundled as a WOFF2 subset so it works on iPhone; page and push notification titles show only the configured display name without `:hostname`. | `src/web/public/fonts/`, `styles.css`, `constants.js`, `src/web/server.ts` |
 
 ## Syncing with upstream
 

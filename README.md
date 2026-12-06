@@ -7,37 +7,36 @@
 
 Every change below was made for daily use, mostly from a phone, in Brazilian Portuguese. The full technical list, with the files each change touches, is in [FORK.md](FORK.md).
 
-### Claude-like and ChatGPT-like skins
-Two new skins, light and dark, that follow the system appearance. Under them, Codeman looks and reads like the Claude and ChatGPT websites: a conversation view replaces the raw terminal, the bottom bar becomes an icon bar, and the Run buttons and phone toolbar take the skin's colours.
+### Why Conversation mode matters to me
+I genuinely enjoy working in the terminal — when I am at my computer, Terminal mode is still how I use Codeman. Conversation mode was not built to avoid the terminal; it was built to make working from a **phone** practical. On a small mobile screen, a raw terminal gets cramped, cluttered and noisy, with status bars and TUI chrome competing for space. Turning the live session into a clean chat interface makes reading answers, dictating prompts and steering agents from a phone dramatically faster and more productive — while keeping the real terminal one tap away whenever I need it.
 
-### Conversation view
-The session's conversation, rendered like a chat, with a reply box that carries the model picker, attachments and dictation. It shows a live card of what the agent is doing, the prompts still waiting in Claude Code's queue, and buttons to answer the agent's questions without opening the terminal. A jump button returns to the end of a long conversation. The terminal is one click away.
+### Claude-like and ChatGPT-like skins
+Two new skins, light and dark, that follow the system appearance. Under them, Codeman looks and reads like the Claude and ChatGPT web apps: Conversation mode replaces the raw terminal by default, the bottom bar becomes an icon bar, and the Run buttons and phone toolbar take the skin's colours.
+
+### Conversation view & read-aloud player
+The session's conversation — across Claude Code, Codex and Antigravity — rendered like a chat, with a composer that carries an interactive model picker, full-screen expandable editor, attachments and voice dictation. It includes copy buttons on both prompts and replies, an inline **read-aloud player** (browser speech or Microsoft Edge neural voices, with speed and skip controls), a live card of what the agent is doing, queued Claude prompts, interactive buttons to answer the agent's questions without opening the terminal, and floating switches to toggle between Conversation and Terminal at any moment.
 
 ### Subagent cards (opt-in)
-Background agents appear in the conversation as named helpers with their steps live, and each one opens as a timeline of its own messages. Names come from a pack you choose (Bible, saints, Hindu and Buddhist names).
+Background agents appear in the conversation as named helpers with their steps live, and each one opens as a timeline of its own messages. Names come from 19 selectable packs (common names, pop-culture/mythology/science packs, Bible, saints, Hindu and Buddhist names).
 
-### Brazilian Portuguese interface
-The whole interface, the home screens included, is translated to Brazilian Portuguese.
+### Cross-device preferences sync
+Your preferences — skin, language, layout, bar/panel visibility, font size, voice and read-aloud settings, shortcuts, animations and active session — sync through the server per signed-in user, so phone and desktop stay aligned automatically.
 
-### Voice dictation with Groq
-Dictation through Groq's Whisper, with Portuguese (Brazil) as the default language. A recording is saved before it is sent, so a network drop never loses it, and a gold ring turns on the mic until the words reach the screen.
+### Plan usage and system meter across desktop and phone
+Claude's plan usage (Fable weekly limit included, polled from Anthropic every 2 minutes so it stays fresh even when idle) and Antigravity's Gemini and third-party quotas appear alongside Codex and Copilot in one shared meter across desktop and phone — complete with connection health, CPU, memory and charts, Used/Remaining toggle, and customizable desktop layout (`current`, `inline`, `popover` or `hidden`) and provider selection.
 
-### Case git button
-An optional button beside the case shows whether its repository has changes, unpushed commits or worktrees, and opens a window with the details. It is read-only. On a phone it is a small icon with a check or a warning mark.
+### Case git repository dashboard
+An optional button beside the case (a compact status and worktree icon on phones) opens a read-only repository dashboard with branch health, needs-attention alerts, a 30-day commit bar chart, a 13-week activity heatmap, top authors, branch sync/freshness bars, worktrees and a commit timeline.
 
-### Phone header and home screen
-- The header shows plan usage, connection health, CPU and memory, with charts.
-- Home cards show the session's description instead of its technical name.
-- Past sessions fold behind a button.
-- Codeman opens on Home when there is no tab to resume.
+### Brazilian Portuguese interface & Groq voice dictation
+- The whole interface — conversation view, model pickers, git dashboard and home screens included — is translated to Brazilian Portuguese (`pt-BR`).
+- Dictation through Groq's Whisper defaults to Portuguese (Brazil), saves each recording locally before upload so network drops never lose a prompt, and spins a gold ring on the mic until the text lands.
 
-### Plan usage that stays current
-Claude's plan usage, the Fable weekly limit included, is read from Anthropic every 2 minutes, so it stays current even when no Claude session is running. The chip can show what was used or what remains.
-
-### Smaller touches
-- A browser-tab icon chosen from a built-in library, with character heads peeking in from the corner.
-- Settings to hide the server name and the version number.
-- The page title shows only the configured name.
+### Home screen, case picker & smaller touches
+- Home cards show each session's CLI logo (Claude Code, Codex, Antigravity and the rest) beside its description instead of its technical name, past sessions fold behind a button, an option hides the local model button, and Codeman opens on Home when there is no tab to resume.
+- The case picker follows the active session, supports `~`-relative paths and has a search box on mobile.
+- A browser-tab icon chosen from a built-in library of 21 icons (including character heads peeking in from the corner).
+- Settings to choose header branding (hidden, name or icon), hide the version number and hide the instance-count stepper; page and push titles show only the configured display name.
 - No default `testcase` case: a session always starts in a chosen case.
 - Meslo Nerd Font at size 12 is the default, bundled so it works on an iPhone.
 
