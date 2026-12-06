@@ -3245,6 +3245,7 @@ Object.assign(CodemanApp.prototype, {
     // Gesture overlay is injected at page render (server-side), so a change to it
     // only takes effect on reload — remember the prior value to decide below.
     const _prev = this.loadAppSettingsFromStorage();
+    const showDesktopPlanUsageSettings = MobileDetection.getDeviceType() === 'desktop' && autoSkinFamily(_prev.skin);
     const hasUserProfile = this._userPreferences && typeof this._userPreferences === 'object';
     const formBaseline = this._settingsFormBaseline ?? _prev;
     const voiceBefore = typeof VoiceInput._getDeepgramConfig === 'function' ? VoiceInput._getDeepgramConfig() : {};
@@ -3277,10 +3278,10 @@ Object.assign(CodemanApp.prototype, {
       showCpuMhz: document.getElementById('appSettingsShowCpuMhz').checked,
       headerStatsStyle: document.getElementById('appSettingsHeaderStatsStyle').value,
       planUsageMode: document.getElementById('appSettingsPlanUsageMode').value,
-      desktopPlanUsageLayout: MobileDetection.getDeviceType() === 'desktop'
+      desktopPlanUsageLayout: showDesktopPlanUsageSettings
         ? document.getElementById('appSettingsDesktopPlanUsageLayout').value
         : _prev.desktopPlanUsageLayout,
-      desktopPlanUsageProviders: MobileDetection.getDeviceType() === 'desktop'
+      desktopPlanUsageProviders: showDesktopPlanUsageSettings
         ? Array.from(document.querySelectorAll('input[name="desktopPlanUsageProvider"]:checked'), (input) => input.value)
         : _prev.desktopPlanUsageProviders,
       showLifecycleLog: document.getElementById('appSettingsShowLifecycleLog').checked,
@@ -5240,10 +5241,15 @@ Object.assign(CodemanApp.prototype, {
     if (planUsageChip) {
       planUsageChip.classList.toggle('header-plan-usage--hidden', !showPlanUsageLimits);
     }
-    const desktopUsageLayout = Array.isArray(settings.desktopPlanUsageProviders) && settings.desktopPlanUsageProviders.length === 0
-      ? 'hidden'
-      : resolveDesktopPlanUsageLayout(settings);
-    document.documentElement.dataset.desktopPlanUsage = desktopUsageLayout;
+    let desktopUsageLayout;
+    if (autoSkinFamily(settings.skin)) {
+      desktopUsageLayout = Array.isArray(settings.desktopPlanUsageProviders) && settings.desktopPlanUsageProviders.length === 0
+        ? 'hidden'
+        : resolveDesktopPlanUsageLayout(settings);
+      document.documentElement.dataset.desktopPlanUsage = desktopUsageLayout;
+    } else {
+      delete document.documentElement.dataset.desktopPlanUsage;
+    }
     document.documentElement.dataset.planUsageSystem = showSystemStats ? 'visible' : 'hidden';
     document.getElementById('desktopPlanUsageBtn')?.classList.toggle(
       'btn-desktop-plan-usage--hidden', desktopUsageLayout !== 'popover'

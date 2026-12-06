@@ -49,10 +49,20 @@ async function saveLayout(page: Page, layout: string, selected: string[]) {
   await page.evaluate('app.saveAppSettings()');
 }
 
+async function saveSkin(page: Page, skin: string) {
+  await page.evaluate('app.openAppSettings()');
+  await page.locator('#appSettingsSkin').evaluate((select: HTMLSelectElement, value) => { select.value = value; }, skin);
+  await page.evaluate('app.saveAppSettings()');
+}
+
 it('saves desktop layouts and provider selection while keeping the phone popover intact', async () => {
   const desktop = await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'webkit');
   try {
+    const profile = await desktop.request.put(`${url}/api/settings/preferences`, {
+      data: { settings: { skin: 'chatgpt-like', headerStatsStyle: 'compact' } },
+    });
+    expect(profile.ok()).toBe(true);
     const page = await desktop.newPage();
     await open(page);
     const chip = page.locator('#planUsageChip');
@@ -62,9 +72,12 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     expect(await chip.isVisible()).toBe(true);
     expect(await button.isVisible()).toBe(false);
     expect(await labels()).toEqual(['Claude', 'Codex', 'Antigravity', 'AG Claude/GPT']);
+    expect(await chip.locator('.pu-ring').first().isVisible()).toBe(true);
 
     await saveLayout(page, 'inline', selected);
     expect(await labels()).toEqual(['Claude', 'Antigravity']);
+    expect(await chip.locator('.pu-ring').first().isVisible()).toBe(false);
+    expect(await chip.locator('.pu-meter').first().isVisible()).toBe(false);
     const y = await chip.locator('.pu-row').evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().y));
     expect(y[0]).toBe(y[1]);
 
@@ -84,6 +97,26 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     ]);
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
+
+    await saveSkin(page, 'daylight-blue');
+    expect(await button.isVisible()).toBe(false);
+    expect(await chip.isVisible()).toBe(true);
+    expect(await labels()).toEqual(['Claude', 'Codex', 'Antigravity', 'AG Claude/GPT']);
+    const settingsRow = page.locator('#appSettingsDesktopPlanUsageLayout').locator('..');
+    expect(await settingsRow.evaluate((element) => getComputedStyle(element).display)).toBe('none');
+
+    await saveSkin(page, 'claude-like');
+    await button.waitFor();
+    expect(await settingsRow.evaluate((element) => getComputedStyle(element).display)).toBe('flex');
+    expect(await chip.isVisible()).toBe(false);
+    await button.click();
+    expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([
+      'Claude',
+      'Antigravity · Gemini',
+    ]);
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.btn-mobile-plan-usage').click();
     expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([
@@ -105,6 +138,7 @@ it('saves desktop layouts and provider selection while keeping the phone popover
       'Antigravity · Claude/GPT',
     ]);
     expect(await phonePanel.locator('#mobileSystemStats').isVisible()).toBe(true);
+    expect(await phonePanel.locator('.pu-ring').first().evaluate((node) => getComputedStyle(node).width)).toBe('26px');
     const size = await phonePanel.evaluate((node) => ({ content: node.scrollHeight, height: node.clientHeight }));
     expect(size.content).toBeLessThanOrEqual(size.height + 1);
   } finally {

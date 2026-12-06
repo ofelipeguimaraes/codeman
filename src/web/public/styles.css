@@ -14114,18 +14114,20 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   color: var(--red);
 }
 
-@media (max-width: 767px) {
-  #appSettingsModal .desktop-plan-usage-settings {
-    display: none;
-  }
+#appSettingsModal .set-row.desktop-plan-usage-settings {
+  display: none;
 }
 
 @media (min-width: 768px) {
-  .plan-usage-desktop-label {
+  html:is([data-skin^='claude-like'], [data-skin^='chatgpt-like']) #appSettingsModal .set-row.desktop-plan-usage-settings {
+    display: flex;
+  }
+
+  html[data-desktop-plan-usage] .plan-usage-desktop-label {
     display: inline;
   }
 
-  .plan-usage-mobile-label,
+  html[data-desktop-plan-usage] .plan-usage-mobile-label,
   html[data-plan-usage-system='hidden'] .mobile-system-stats {
     display: none;
   }
@@ -14148,7 +14150,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
       display: none !important;
     }
 
-    body:not(.solo-mode) .btn-icon-header.btn-desktop-plan-usage:not(.btn-desktop-plan-usage--hidden) {
+    html[data-desktop-plan-usage='popover'] body:not(.solo-mode) .btn-icon-header.btn-desktop-plan-usage:not(.btn-desktop-plan-usage--hidden) {
       display: inline-flex;
     }
   }
