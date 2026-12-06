@@ -82,6 +82,10 @@ const browserSettings = z
     conversationAgentNames: z.string().max(60),
     headerStatsStyle: SettingsUpdateSchema.shape.headerStatsStyle,
     planUsageMode: SettingsUpdateSchema.shape.planUsageMode,
+    desktopPlanUsageLayout: z.enum(['current', 'inline', 'popover', 'hidden']),
+    desktopPlanUsageProviders: z
+      .array(z.enum(['claude', 'codex', 'copilot', 'antigravityGemini', 'antigravityThirdParty']))
+      .max(5),
     tabOrientation: SettingsUpdateSchema.shape.tabOrientation,
     tabRailWidth: SettingsUpdateSchema.shape.tabRailWidth,
     tabRailDetail: SettingsUpdateSchema.shape.tabRailDetail,

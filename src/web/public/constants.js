@@ -22,6 +22,14 @@
 
 // Codeman — Shared constants and utility functions for frontend modules
 
+// Keep older profiles' desktop visibility when they have no layout choice yet.
+function resolveDesktopPlanUsageLayout(settings) {
+  const layout = settings.desktopPlanUsageLayout;
+  return ['current', 'inline', 'popover', 'hidden'].includes(layout)
+    ? layout
+    : settings.showPlanUsageLimits === false ? 'hidden' : 'current';
+}
+
 // ═══════════════════════════════════════════════════════════════
 // Reverse-proxy base path
 // ═══════════════════════════════════════════════════════════════

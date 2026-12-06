@@ -1241,6 +1241,11 @@ class CodemanApp {
     KeyboardAccessoryBar.setMode(_kbSettings.extendedKeyboardBar ? 'extended' : 'simple');
     this.applyHeaderVisibilitySettings();
     this.restorePlanUsageChip();
+    window.matchMedia?.('(min-width: 768px)')?.addEventListener?.('change', () => {
+      const panel = document.getElementById('mobilePlanUsage');
+      if (typeof panel?.hidePopover === 'function' && panel.matches(':popover-open')) panel.hidePopover();
+      this.restorePlanUsageChip();
+    });
     this.applySkin();
     this.applyLocalization();
     // Calls applyTabWrapSettings() itself (it owns tabs-two-rows / tabs-show-folder)
@@ -4053,6 +4058,10 @@ class CodemanApp {
   // Repopulate the chip from the last-known value on page load (account-global,
   // slow-moving; ignored if older than 12h). Live events refresh it.
   restorePlanUsageChip() {
+    if (this._latestPlanUsage) {
+      this.updatePlanUsageChip(this._latestPlanUsage);
+      return;
+    }
     try {
       const raw = localStorage.getItem('codeman:planUsage');
       if (!raw) return;
@@ -4066,15 +4075,17 @@ class CodemanApp {
   updatePlanUsageChip(data) {
     const chip = document.getElementById('planUsageChip');
     if (!chip || !data) return;
+    this._latestPlanUsage = data;
     const pct = (w) => (w && typeof w.usedPercentage === 'number' ? Math.round(w.usedPercentage) : null);
     // Per-window color by how much is used up: green < 60%, yellow 60–84%, red ≥ 85%.
     const colorClass = (p) => (p >= 85 ? 'pu-red' : p >= 60 ? 'pu-yellow' : 'pu-green');
     // Per-device choice of showing usage (default) or remaining allowance.
     // The color keeps following how much is USED, so red still means "almost out".
-    let remaining = false;
+    let settings = {};
     try {
-      remaining = this.loadAppSettingsFromStorage?.()?.planUsageMode === 'remaining';
+      settings = this.loadAppSettingsFromStorage?.() ?? {};
     } catch {}
+    const remaining = settings.planUsageMode === 'remaining';
     const shown = (n) => (remaining ? Math.max(0, 100 - n) : n);
     const word = remaining ? 'left' : 'used';
     // innerHTML here is XSS-safe ONLY because every interpolated value is a
@@ -4113,13 +4124,18 @@ class CodemanApp {
       pct(usage?.fableWeekly) !== null ||
       pct(usage?.monthly) !== null;
     const providers = [
-      ['Claude', data, true, 'CL'],
-      ['Codex', data.codex, false, 'CX'],
-      ['Copilot', data.copilot, false, 'CP'],
-      ['Antigravity · Gemini', data.antigravity?.gemini, false, 'AG', 'Antigravity'],
-      ['Antigravity · Claude/GPT', data.antigravity?.thirdParty, false, 'AG-C', 'AG Claude/GPT'],
-    ].filter(([, usage]) => hasWindows(usage));
-    const row = ([provider, usage, idle, short, desktopLabel], mobile) => {
+      ['claude', 'Claude', data, true, 'CL'],
+      ['codex', 'Codex', data.codex, false, 'CX'],
+      ['copilot', 'Copilot', data.copilot, false, 'CP'],
+      ['antigravityGemini', 'Antigravity · Gemini', data.antigravity?.gemini, false, 'AG', 'Antigravity'],
+      ['antigravityThirdParty', 'Antigravity · Claude/GPT', data.antigravity?.thirdParty, false, 'AG-C', 'AG Claude/GPT'],
+    ].filter(([, , usage]) => hasWindows(usage));
+    const desktopProviders = Array.isArray(settings.desktopPlanUsageProviders)
+      ? providers.filter(([id]) => settings.desktopPlanUsageProviders.includes(id))
+      : providers;
+    const isDesktop = (MobileDetection.getDeviceType?.() ?? 'desktop') === 'desktop';
+    const chipProviders = isDesktop ? desktopProviders : providers;
+    const row = ([, provider, usage, idle, short, desktopLabel], panel) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
       const windows = [
         seg('5h', pct(usage?.fiveHour), idle),
@@ -4129,17 +4145,18 @@ class CodemanApp {
       ].filter(Boolean);
       if (!windows.length) return '';
       // data-short is what the narrowest header densities show instead of the name (header-divider.js).
-      const label = mobile || desktopLabel || providers.length > 1
-        ? `<span data-short="${short}" class="pu-provider">${mobile ? provider : desktopLabel || provider}</span>`
+      const label = panel || desktopLabel || chipProviders.length > 1
+        ? `<span data-short="${short}" class="pu-provider">${panel ? provider : desktopLabel || provider}</span>`
         : '';
       return `<span class="pu-row">${label}<span class="pu-windows">${windows.join('<span class="pu-sep">·</span>')}</span></span>`;
     };
-    const renderRows = (mobile) => providers.map((provider) => row(provider, mobile)).join('');
-    chip.innerHTML = renderRows(false) || '—';
-    const mobileRows = document.getElementById('mobilePlanUsageRows');
-    if (mobileRows) {
-      mobileRows.innerHTML = renderRows(true);
-      mobileRows.parentElement.dataset.usageMode = word;
+    chip.innerHTML = chipProviders.map((provider) => row(provider, false)).join('') || '—';
+    for (const [id, items] of [['mobilePlanUsageRows', providers], ['desktopPlanUsageRows', desktopProviders]]) {
+      const rows = document.getElementById(id);
+      if (rows) {
+        rows.innerHTML = items.map((provider) => row(provider, true)).join('');
+        rows.parentElement.dataset.usageMode = word;
+      }
     }
     const resetStr = (w) => (w && w.resetAt ? new Date(w.resetAt).toLocaleString(globalThis.CodemanI18n?.formatLocale) : '—');
     const details = (provider, usage, idle) => {
@@ -4164,7 +4181,7 @@ class CodemanApp {
       return lines.length ? `${provider} plan usage\n${lines.join('\n')}` : '';
     };
     chip.title =
-      providers.map(([provider, usage, idle]) => details(provider, usage, idle))
+      chipProviders.map(([, provider, usage, idle]) => details(provider, usage, idle))
         .filter(Boolean)
         .join('\n\n') ||
       'Plan usage limits';

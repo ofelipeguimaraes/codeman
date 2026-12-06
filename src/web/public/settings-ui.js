@@ -537,6 +537,10 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowCpuMhz').checked = settings.showCpuMhz ?? defaults.showCpuMhz ?? false;
     document.getElementById('appSettingsHeaderStatsStyle').value = this.resolveHeaderStatsStyle(settings);
     document.getElementById('appSettingsPlanUsageMode').value = settings.planUsageMode === 'remaining' ? 'remaining' : 'used';
+    document.getElementById('appSettingsDesktopPlanUsageLayout').value = resolveDesktopPlanUsageLayout(settings);
+    for (const input of document.querySelectorAll('input[name="desktopPlanUsageProvider"]')) {
+      input.checked = !Array.isArray(settings.desktopPlanUsageProviders) || settings.desktopPlanUsageProviders.includes(input.value);
+    }
     document.getElementById('appSettingsShowLifecycleLog').checked = settings.showLifecycleLog ?? defaults.showLifecycleLog ?? false;
     document.getElementById('appSettingsShowResponseViewer').checked = settings.showResponseViewer ?? defaults.showResponseViewer ?? false;
     document.getElementById('appSettingsShowFileViewerButton').checked = settings.showFileViewerButton ?? defaults.showFileViewerButton ?? true;
@@ -3273,6 +3277,12 @@ Object.assign(CodemanApp.prototype, {
       showCpuMhz: document.getElementById('appSettingsShowCpuMhz').checked,
       headerStatsStyle: document.getElementById('appSettingsHeaderStatsStyle').value,
       planUsageMode: document.getElementById('appSettingsPlanUsageMode').value,
+      desktopPlanUsageLayout: MobileDetection.getDeviceType() === 'desktop'
+        ? document.getElementById('appSettingsDesktopPlanUsageLayout').value
+        : _prev.desktopPlanUsageLayout,
+      desktopPlanUsageProviders: MobileDetection.getDeviceType() === 'desktop'
+        ? Array.from(document.querySelectorAll('input[name="desktopPlanUsageProvider"]:checked'), (input) => input.value)
+        : _prev.desktopPlanUsageProviders,
       showLifecycleLog: document.getElementById('appSettingsShowLifecycleLog').checked,
       showResponseViewer: document.getElementById('appSettingsShowResponseViewer').checked,
       showFileViewerButton: document.getElementById('appSettingsShowFileViewerButton').checked,
@@ -3526,6 +3536,8 @@ Object.assign(CodemanApp.prototype, {
       skin: _skin,
       language: _language,
       showPlanUsageLimits: _pul,
+      desktopPlanUsageLayout: _dpul,
+      desktopPlanUsageProviders: _dpup,
       showAttachmentsButton: _ahb,
       showFileViewerButton: _fvb,
       headerBrand: _hb,
@@ -5228,6 +5240,18 @@ Object.assign(CodemanApp.prototype, {
     if (planUsageChip) {
       planUsageChip.classList.toggle('header-plan-usage--hidden', !showPlanUsageLimits);
     }
+    const desktopUsageLayout = Array.isArray(settings.desktopPlanUsageProviders) && settings.desktopPlanUsageProviders.length === 0
+      ? 'hidden'
+      : resolveDesktopPlanUsageLayout(settings);
+    document.documentElement.dataset.desktopPlanUsage = desktopUsageLayout;
+    document.documentElement.dataset.planUsageSystem = showSystemStats ? 'visible' : 'hidden';
+    document.getElementById('desktopPlanUsageBtn')?.classList.toggle(
+      'btn-desktop-plan-usage--hidden', desktopUsageLayout !== 'popover'
+    );
+    if (!compactHeader && desktopUsageLayout !== 'popover') {
+      const panel = document.getElementById('mobilePlanUsage');
+      if (typeof panel?.hidePopover === 'function' && panel.matches(':popover-open')) panel.hidePopover();
+    }
 
     const showRedrawButton = settings.showRedrawButton ?? defaults.showRedrawButton ?? false;
     const redrawBtn = document.querySelector('.btn-redraw-terminal');
@@ -5627,6 +5651,7 @@ Object.assign(CodemanApp.prototype, {
       'showMonitor', 'showProjectInsights', 'showFileBrowser', 'showSubagents',
       'subagentActiveTabOnly', 'tabTwoRows', 'showTabCliLogos', 'tabOrientation', 'tabRailWidth', 'tabRailDetail', 'tabRailSort', 'tabArrangement', 'tabStateOrder', 'sessionListLayout', 'sessionSidebarFontSize', 'localEchoEnabled', 'keyboardHoldsRows', 'cjkInputEnabled', 'cjkInputHoldUntilEnter', 'extendedKeyboardBar',
       'skin', 'showPlanUsageLimits', 'showAttachmentsButton', 'showFileViewerButton', 'webglRendererEnabled',
+      'desktopPlanUsageLayout', 'desktopPlanUsageProviders',
       'terminalFontFamily', 'terminalFontWeight', 'terminalFontWeightBold',
       'language',
       'terminalWheelLocalScrollback',

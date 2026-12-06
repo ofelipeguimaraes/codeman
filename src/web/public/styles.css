@@ -13836,8 +13836,379 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 }
 
 .btn-icon-header.btn-mobile-plan-usage,
-.mobile-plan-usage {
+.btn-icon-header.btn-desktop-plan-usage,
+.mobile-plan-usage,
+.desktop-plan-usage-rows,
+.plan-usage-desktop-label {
   display: none;
+}
+
+.mobile-plan-usage:popover-open {
+  display: block;
+  inset: calc(var(--header-height) + var(--safe-area-top) + 6px) max(8px, var(--safe-area-right)) auto auto;
+  margin: 0;
+  width: min(320px, calc(100% - max(8px, var(--safe-area-left)) - max(8px, var(--safe-area-right))));
+  max-height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--safe-area-bottom) - 14px);
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--floating-bg);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  font-size: 0.875rem;
+}
+
+.mobile-plan-usage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.mobile-plan-usage-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.mobile-plan-usage-used,
+.mobile-plan-usage-remaining {
+  display: none;
+}
+
+.mobile-plan-usage:has(.pu-row)[data-usage-mode="used"] .mobile-plan-usage-used,
+.mobile-plan-usage:has(.pu-row)[data-usage-mode="left"] .mobile-plan-usage-remaining {
+  display: inline;
+}
+
+.mobile-plan-usage-empty {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+}
+
+.mobile-plan-usage .pu-row {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.mobile-plan-usage .pu-provider,
+.mobile-plan-usage .pu-val {
+  font-weight: 600;
+}
+
+.mobile-plan-usage .pu-windows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.mobile-plan-usage .pu-win {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-plan-usage :is(.pu-label, .pu-win-idle) {
+  color: var(--text-muted);
+}
+
+.mobile-plan-usage .pu-sep {
+  display: none;
+}
+
+/* Every reading in the panel is a card, as on the desktop header: a ring,
+   the label over the value, and a bar along the bottom. Plan windows keep
+   their green, yellow or red; CPU and MEM the accent, red above 80%. The
+   plan cards are .pu-win, the system cards .mss-item (the plan rows are
+   counted by .pu-val, so the two never share a value class). */
+.mobile-plan-usage .pu-windows,
+.mobile-plan-usage .mss-items {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mobile-plan-usage .pu-win,
+.mobile-plan-usage .mss-item {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-areas:
+    "ring label"
+    "ring value"
+    "meter meter";
+  align-items: center;
+  column-gap: 9px;
+  row-gap: 1px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--control-bg, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.mobile-plan-usage .pu-win .pu-ring,
+.mobile-plan-usage .mss-ring {
+  grid-area: ring;
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: conic-gradient(currentColor calc(var(--pu, 0) * 1%), var(--control-border-hover, var(--border)) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px));
+}
+
+.mobile-plan-usage .pu-win .pu-label,
+.mobile-plan-usage .mss-label {
+  grid-area: label;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.mobile-plan-usage .pu-win .pu-val,
+.mobile-plan-usage .mss-val {
+  grid-area: value;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.mobile-plan-usage .pu-win .pu-meter,
+.mobile-plan-usage .mss-meter {
+  grid-area: meter;
+  display: block;
+  height: 4px;
+  margin-top: 5px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--control-border-hover, var(--border));
+}
+
+.mobile-plan-usage :is(.pu-meter, .mss-meter) > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transition: width 0.3s ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The idle 5h window keeps its slot, dimmed, with an empty ring and bar. */
+.mobile-plan-usage .pu-win-idle .pu-val {
+  color: var(--text-muted);
+}
+
+.mobile-system-stats {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Reads like the provider names above it (Claude, Codex). */
+.mobile-system-stats-title {
+  margin: 0 0 6px;
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mss-network {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  padding-block: 6px;
+  padding-inline: 9px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--control-bg, transparent);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.mss-network-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: 0;
+  gap: 6px;
+  color: var(--network-status-color, var(--text));
+  font-weight: 600;
+  text-align: end;
+}
+
+.mss-network-dot {
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.mss-network-status[data-state="connected"] {
+  --network-status-color: var(--green);
+}
+
+.mss-network-status:is([data-state="connecting"], [data-state="reconnecting"], [data-state="fallback"]) {
+  --network-status-color: var(--yellow);
+}
+
+.mss-network-status[data-state="offline"] {
+  --network-status-color: var(--red);
+}
+
+.mss-item[data-load="low"] {
+  --mss-color: var(--green);
+}
+
+.mss-item[data-load="medium"] {
+  --mss-color: var(--yellow);
+}
+
+.mss-item[data-load="high"] {
+  --mss-color: var(--red);
+}
+
+.mobile-plan-usage :is(.mss-ring, .mss-meter, .mss-val) {
+  color: var(--mss-color, var(--text-muted));
+}
+
+/* The memory amount sits under the bar, small, so both cards keep one height. */
+.mobile-plan-usage .mss-item {
+  grid-template-areas:
+    "ring label"
+    "ring value"
+    "meter meter"
+    "detail detail";
+}
+
+.mobile-plan-usage .mss-detail {
+  grid-area: detail;
+  min-height: 1.3em;
+  margin-top: 4px;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.mobile-plan-usage .pu-green {
+  color: var(--green);
+}
+
+.mobile-plan-usage .pu-yellow {
+  color: var(--yellow);
+}
+
+.mobile-plan-usage .pu-red {
+  color: var(--red);
+}
+
+@media (max-width: 767px) {
+  #appSettingsModal .desktop-plan-usage-settings {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .plan-usage-desktop-label {
+    display: inline;
+  }
+
+  .plan-usage-mobile-label,
+  .mobile-plan-usage-rows,
+  html[data-plan-usage-system='hidden'] .mobile-system-stats,
+  .desktop-plan-usage-rows:not(:empty) ~ .mobile-plan-usage-empty {
+    display: none;
+  }
+
+  .desktop-plan-usage-rows {
+    display: block;
+  }
+
+  .mobile-plan-usage:has(.desktop-plan-usage-rows:empty) :is(.mobile-plan-usage-used, .mobile-plan-usage-remaining) {
+    display: none;
+  }
+
+  .mobile-plan-usage:popover-open {
+    inset: calc(var(--header-height) + 10px) 12px auto auto;
+    width: min(360px, calc(100vw - 24px));
+  }
+
+  html[data-desktop-plan-usage] body:not(.solo-mode) #planUsageChip {
+    display: inline-flex !important;
+  }
+
+  html[data-desktop-plan-usage='hidden'] body:not(.solo-mode) #planUsageChip {
+    display: none !important;
+  }
+
+  @supports selector(:popover-open) {
+    html[data-desktop-plan-usage='popover'] body:not(.solo-mode) #planUsageChip {
+      display: none !important;
+    }
+
+    body:not(.solo-mode) .btn-icon-header.btn-desktop-plan-usage:not(.btn-desktop-plan-usage--hidden) {
+      display: inline-flex;
+    }
+  }
+
+  html[data-desktop-plan-usage='inline'] #planUsageChip {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    max-width: 55vw;
+    min-width: 0;
+    height: auto;
+    min-height: 24px;
+    gap: 10px;
+    padding: 3px 8px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    background: var(--control-bg);
+    border: 1px solid var(--control-border);
+  }
+
+  html[data-desktop-plan-usage='inline'] #planUsageChip .pu-row {
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  html[data-desktop-plan-usage='inline'] #planUsageChip .pu-provider {
+    width: auto;
+    flex: none;
+    margin: 0;
+  }
+
+  html[data-desktop-plan-usage='inline'] #planUsageChip .pu-windows {
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  html[data-desktop-plan-usage='inline'] #planUsageChip .pu-win {
+    display: inline-flex;
+    align-items: baseline;
+    min-width: 0;
+    padding: 0;
+    gap: 3px;
+    background: none;
+    border: 0;
+  }
+
+  html[data-desktop-plan-usage='inline'] #planUsageChip :is(.pu-ring, .pu-meter, .pu-sep) {
+    display: none;
+  }
+
+  html[data-desktop-plan-usage='inline'] #planUsageChip .pu-val {
+    display: inline;
+  }
 }
 
 .response-viewer {
