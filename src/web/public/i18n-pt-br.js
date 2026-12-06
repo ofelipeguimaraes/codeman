@@ -540,6 +540,7 @@ window.CodemanPtBr = Object.freeze({
   'Could not open a new window for this preview': 'Não foi possível abrir uma nova janela para esta prévia',
   'Could not open a new window for this session': 'Não foi possível abrir uma nova janela para esta sessão',
   'Could not open that session. Refreshing the list.': 'Não foi possível abrir essa sessão. Atualizando a lista.',
+  'Close the model list to send your message.': 'Feche a lista de modelos para enviar a mensagem.',
   'Could not open the model list.': 'Não foi possível abrir a lista de modelos.',
   'Could not open the transcript window: pop-up windows are blocked here':
     'Não foi possível abrir a janela de transcrição: as janelas de contexto estão bloqueadas aqui',

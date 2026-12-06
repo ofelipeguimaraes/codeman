@@ -44,6 +44,29 @@ const RP_KEY_UP = '\x1b[A';
 const RP_KEY_DOWN = '\x1b[B';
 const RP_KEY_SHIFT_LEFT = '\x1b[1;2D';
 
+/** agy keeps its editor above the unnumbered, searchable model picker. */
+function rpParseModelPicker(lines) {
+  const header = lines.findLastIndex((line) => line.trim() === 'Switch Model');
+  const editorBottom = lines.findLastIndex((line) => /^─{12,}\s*$/.test(line));
+  if (editorBottom < 0 || header !== editorBottom + 1) return null;
+  const panel = lines.slice(header + 1);
+  const keyboard = panel.findIndex((line) => /^Keyboard: (?:↑\/↓ Navigate|esc Clear search)/i.test(line));
+  const search = panel.findIndex((line) => /^\s{2}Search:/.test(line));
+  if (search < 0 || keyboard <= search) return null;
+  const options = [];
+  let cursor = 0;
+  for (const line of panel.slice(search + 1, keyboard)) {
+    if (/^\s*(?:Effort|Planner)\b|^\s*No models match/.test(line)) break;
+    const option = /^([> ]) +([\p{L}\p{N}][^─]+)$/u.exec(line.trimEnd());
+    if (!option) continue;
+    const n = options.length + 1;
+    if (option[1] === '>') cursor = n;
+    options.push({ n, label: option[2], freeText: false });
+  }
+  if (options.length && !cursor) return null;
+  return { question: 'Switch Model', options, cursor, nativeModelPicker: true };
+}
+
 /**
  * The numbered options of the dialog at the bottom of the screen: consecutive from 1,
  * 2 to 9 of them, description lines tolerated between, the last complete block wins.
@@ -118,6 +141,8 @@ Object.assign(CodemanApp.prototype, {
     let end = lines.length - 1;
     while (end >= 0 && !lines[end].trim()) end--;
     const tail = lines.slice(Math.max(0, end - 60), end + 1);
+    const picker = rpParseModelPicker(tail);
+    if (picker) return picker;
     if (!composer && tail.some((line) => RP_CHOICES_DIALOG_HINT.test(line))) {
       const parsed = rpParseDialogOptions(tail);
       if (parsed) {
@@ -179,7 +204,7 @@ Object.assign(CodemanApp.prototype, {
     let box = live.querySelector('.rp-choices');
     const sessionId = this.activeSessionId;
     const options = dialog?.options;
-    if (!dialog || !options?.length || this._readingPaneAgentView) {
+    if (!dialog || (!options?.length && !dialog.nativeModelPicker) || this._readingPaneAgentView) {
       if (box) box.hidden = true;
       this._rpChoicesKey = '';
       return false;
@@ -199,11 +224,12 @@ Object.assign(CodemanApp.prototype, {
     box.hidden = false;
     // While an answer is being written or sent, the box stays as it is.
     if (box.querySelector('.rp-choice-text') || this._rpChoiceSending) return true;
-    const item = waiting ? this._readingPaneApprovalFor(sessionId) : null;
+    const item = waiting && !dialog.nativeModelPicker ? this._readingPaneApprovalFor(sessionId) : null;
     const question = dialog.question || item?.message || '';
     const key = JSON.stringify([
       sessionId,
       question,
+      !!dialog.nativeModelPicker,
       options.map((o) => [o.n, o.freeText ? '' : o.label]),
       window.CodemanI18n?.language || '',
     ]);
@@ -211,48 +237,59 @@ Object.assign(CodemanApp.prototype, {
     this._rpChoicesKey = key;
     // The CLI's words, translated for display only: the answer re-reads the screen
     // and matches the English labels (rpSameOption), never this text.
-    box.querySelector('.rp-choices-question').textContent = this._rpCliT(question);
+    box.querySelector('.rp-choices-question').textContent = dialog.nativeModelPicker
+      ? this._rpT('Model')
+      : this._rpCliT(question);
     box.dataset.question = question;
     box.querySelector('.rp-choices-question').hidden = !question;
     // Codex's panel adds a free-text "Other" that its note does not list.
     const shown = dialog.codexPending
       ? [...options, { n: options.length + 1, label: 'Other', freeText: true }]
       : options;
-    box.querySelector('.rp-choices-list').replaceChildren(
-      ...shown.map((option) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'rp-choice' + (option.n === 1 ? ' rp-choice--first' : '');
-        const n = document.createElement('span');
-        n.className = 'rp-choice-n';
-        n.textContent = String(option.n);
-        const label = document.createElement('span');
-        label.className = 'rp-choice-label';
-        // A free-text row reads as what it is, whatever was typed in it so far. A
-        // label with a column of description ("Opus 5.5   For complex work") shows
-        // the description muted under the name.
-        // The CLI's words are translated for display only, field by field.
-        const [main, ...rest] = option.freeText ? [this._rpT('Write my own answer…')] : option.label.split(/\s{2,}/);
-        label.textContent = option.freeText ? main : this._rpCliT(main);
-        button.append(n, label);
-        if (rest.length) {
-          const detail = document.createElement('span');
-          detail.className = 'rp-choice-detail';
-          detail.textContent = rest
-            .flatMap((part) => part.split(' · '))
-            .map((part) => this._rpCliT(part))
-            .join(' · ');
-          button.append(detail);
-        }
-        button.title = option.freeText ? this._rpT('Write your own answer') : this._rpCliT(option.label);
-        button.addEventListener('click', () =>
-          option.freeText
-            ? this._openReadingPaneChoiceText(button, sessionId, option)
-            : this.answerReadingPaneChoice(sessionId, option)
-        );
-        return button;
-      })
-    );
+    const buttons = shown.map((option) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const emphasized = dialog.nativeModelPicker ? /\(current\)$/i.test(option.label) : option.n === 1;
+      button.className = 'rp-choice' + (emphasized ? ' rp-choice--first' : '');
+      const n = document.createElement('span');
+      n.className = 'rp-choice-n';
+      n.textContent = String(option.n);
+      const label = document.createElement('span');
+      label.className = 'rp-choice-label';
+      // A free-text row reads as what it is, whatever was typed in it so far. A
+      // label with a column of description ("Opus 5.5   For complex work") shows
+      // the description muted under the name.
+      // The CLI's words are translated for display only, field by field.
+      const [main, ...rest] = option.freeText ? [this._rpT('Write my own answer…')] : option.label.split(/\s{2,}/);
+      label.textContent = option.freeText ? main : this._rpCliT(main);
+      if (!dialog.nativeModelPicker) button.append(n);
+      button.append(label);
+      if (rest.length) {
+        const detail = document.createElement('span');
+        detail.className = 'rp-choice-detail';
+        detail.textContent = rest
+          .flatMap((part) => part.split(' · '))
+          .map((part) => this._rpCliT(part))
+          .join(' · ');
+        button.append(detail);
+      }
+      button.title = option.freeText ? this._rpT('Write your own answer') : this._rpCliT(option.label);
+      button.addEventListener('click', () =>
+        option.freeText
+          ? this._openReadingPaneChoiceText(button, sessionId, option)
+          : this.answerReadingPaneChoice(sessionId, option)
+      );
+      return button;
+    });
+    if (dialog.nativeModelPicker) {
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'rp-choice-cancel';
+      cancel.textContent = this._rpT('Cancel');
+      cancel.addEventListener('click', () => this.openReadingPaneModelPicker());
+      buttons.push(cancel);
+    }
+    box.querySelector('.rp-choices-list').replaceChildren(...buttons);
     return true;
   },
 
@@ -321,6 +358,11 @@ Object.assign(CodemanApp.prototype, {
     if (this._rpChoiceSending) return;
     // The CLI's own question (the shown one may be translated): the model pick reads it.
     const question = document.querySelector('#readingPane .rp-choices')?.dataset.question || '';
+    const nativeModelPicker = question === 'Switch Model';
+    const matches = (dialog, selected) =>
+      sessionId === this.activeSessionId &&
+      !!dialog?.nativeModelPicker === nativeModelPicker &&
+      !!rpSameOption(dialog, selected);
     this._rpChoiceSending = true;
     const box = document.querySelector('#readingPane .rp-choices');
     box?.classList.add('rp-choices--sending');
@@ -329,7 +371,10 @@ Object.assign(CodemanApp.prototype, {
     try {
       if (sessionId !== this.activeSessionId) return fail();
       let dialog = await this._waitReadingPaneDialog(
-        (d) => !!d && (d.codexPending ? option.freeText || !!rpSameOption(d, option) : !!rpSameOption(d, option)),
+        (d) =>
+          sessionId === this.activeSessionId &&
+          !!d &&
+          (d.codexPending && !nativeModelPicker ? option.freeText || !!rpSameOption(d, option) : matches(d, option)),
         300
       );
       if (!dialog) return fail();
@@ -348,8 +393,8 @@ Object.assign(CodemanApp.prototype, {
       const moves = option.n - from;
       if (moves) {
         await this._readingPaneChoiceKeys(sessionId, (moves > 0 ? RP_KEY_DOWN : RP_KEY_UP).repeat(Math.abs(moves)));
-        dialog = await this._waitReadingPaneDialog((d) => d?.cursor === option.n);
-        if (!dialog || !rpSameOption(dialog, option)) return fail();
+        dialog = await this._waitReadingPaneDialog((d) => d?.cursor === option.n && matches(d, option));
+        if (!dialog) return fail();
       }
       if (text) {
         // Claude's text field keeps what was typed before: erase it first.
@@ -359,6 +404,7 @@ Object.assign(CodemanApp.prototype, {
         await this._readingPaneChoiceKeys(sessionId, text, true);
         await this._waitReadingPaneDialog((d) => !d || JSON.stringify(d.options).includes(text.slice(0, 12)), 2000);
       }
+      if (sessionId !== this.activeSessionId) return fail();
       await this._readingPaneChoiceKeys(sessionId, '\r');
       this._rpApprovalCache = null;
       this._noteReadingPaneModelPick?.(sessionId, question, option);

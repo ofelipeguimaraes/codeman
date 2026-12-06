@@ -20,12 +20,45 @@ type Dialog = {
   question: string;
   cursor: number;
   codexPending?: boolean;
+  nativeModelPicker?: boolean;
   options: Array<{ n: number; label: string; freeText: boolean }>;
 };
 const readDialog = (lines: string[], composer = false) => proto._readingPaneDialog.call({}, lines, composer) as Dialog;
 const rule = '─'.repeat(60);
 
 describe('reading the dialog off the screen', () => {
+  it('reads the native Antigravity model picker while the composer is still drawn', () => {
+    const menu = [
+      'Switch Model',
+      '',
+      '  Search:',
+      '          ────────────────────',
+      '',
+      '  Gemini 4 Neon',
+      '> Gemini 4 Carbon   (current)',
+      '  Gemini 4 Hydrogen',
+      '  Orchestrator',
+      '',
+      '  Effort  ◂     ●━━━━━━━━◉────────○     ▸',
+      '               low    medium    high',
+      '',
+      'Keyboard: ↑/↓ Navigate  ←/→ Effort',
+      '  enter Select  esc Go Back',
+      '',
+      '                   Gemini 4 Carbon · medium',
+    ];
+    const dialog = readDialog([rule, '>', rule, ...menu], true);
+    expect(dialog.nativeModelPicker).toBe(true);
+    expect(dialog.cursor).toBe(2);
+    expect(dialog.options.map((o) => o.label)).toEqual([
+      'Gemini 4 Neon',
+      'Gemini 4 Carbon   (current)',
+      'Gemini 4 Hydrogen',
+      'Orchestrator',
+    ]);
+    expect(readDialog([...menu, rule, '>', rule, '? for shortcuts'], true)).toBeNull();
+  });
+
   it('reads Claude AskUserQuestion: question, options, cursor and the free-text row', () => {
     const screen = [
       '⏺ Let me ask first.',

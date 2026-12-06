@@ -852,7 +852,11 @@ Object.assign(CodemanApp.prototype, {
   _renderReadingPaneModel(session, footer) {
     const chip = document.getElementById('readingPaneModel');
     if (!chip) return;
-    let model = window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model || '';
+    const nativeModel = footer?.[0]?.match(/^(?:\? for shortcuts|esc to cancel)\s{2,}(.+?)(?:\s+·\s+|$)/)?.[1];
+    let model =
+      nativeModel ||
+      window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model ||
+      '';
     if (!model && session?.mode !== 'shell') {
       const first = String(footer?.[0] || '')
         .split(/\s+·\s+|\s{2,}/)[0]
@@ -917,10 +921,15 @@ Object.assign(CodemanApp.prototype, {
     const lines = this._terminalScreenLines();
     const { composer, working } = this._readTerminalChrome(lines);
     const session = this.sessions?.get(sessionId);
+    const dialog = this._readingPaneDialog?.(lines, composer);
+    if (dialog?.nativeModelPicker) {
+      if (!this._rpChoiceSending) await this._readingPaneChoiceKeys(sessionId, '\x1b');
+      return;
+    }
     // Codex draws no rules around its composer: its `›` row near the bottom is it.
     const tail = lines.filter((l) => String(l).trim()).slice(-6);
     const ready = composer || tail.some((l) => /^›\s/.test(String(l)));
-    if (!ready || working || session?.status === 'busy' || this._readingPaneDialog?.(lines, composer)) {
+    if (!ready || working || session?.status === 'busy' || dialog) {
       this.showToast?.('Wait for the agent to finish, then change the model.', 'info');
       return;
     }
@@ -1356,6 +1365,10 @@ Object.assign(CodemanApp.prototype, {
     const text = [attached.join(' '), typed].filter(Boolean).join(' ');
     // A subagent's conversation is read only (reading-pane-agents.js).
     if (!input || !sessionId || !text || this._readingPaneAgentView) return;
+    if (this._readingPaneDialog?.(this._terminalScreenLines(), true)?.nativeModelPicker) {
+      this.showToast?.(this._rpT('Close the model list to send your message.'), 'info');
+      return;
+    }
     this._setReadingPaneEditorExpanded?.(false);
     this._readingPaneAttachments = [];
     this._renderReadingPaneAttachments();
