@@ -3132,13 +3132,26 @@ html.mobile-init .file-browser-panel {
   }
 
   .mobile-overview-row-title {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
     font-size: 0.9rem;
     font-weight: 600;
     color: var(--text);
+  }
+
+  .mobile-overview-row-title .session-name {
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .mobile-overview-row--done .mobile-overview-harness,
+  .mobile-overview-row--exited .mobile-overview-harness,
+  .mobile-overview-row--past .mobile-overview-harness {
+    opacity: 0.65;
   }
 
   .mobile-overview-row-sub {

@@ -163,6 +163,56 @@ describe('session tab harness logo (app.js)', () => {
     expect(titleOf('sh').querySelector('.home-sessions-mode')?.textContent).toBe('sh');
     expect(titleOf('sh').querySelector('.home-sessions-harness')).toBeNull();
   });
+
+  it('draws the CLI logo on phone home-screen live and past session cards', () => {
+    const app = makeApp([
+      { id: 'agy', name: 'w1-codeman', mode: 'antigravity' },
+      { id: 'c', name: 'w1-pure-data', mode: 'claude' },
+      { id: 'cx', name: 'multi-loja', mode: 'codex' },
+      { id: 'bad', name: 'w1-bad', mode: 'x"><img src=x onerror=1>' },
+    ]);
+    app._pendingApprovalForSession = () => null;
+    app.formatRelativeTime = () => '9m ago';
+
+    const model = app.buildMobileOverviewModel({
+      sessions: app.sessions,
+      cases: [],
+      sessionOrder: app.sessionOrder,
+      pendingHooks: app.pendingHooks,
+      history: [
+        {
+          sessionId: 'past-cx',
+          workingDir: '/c/x',
+          firstPrompt: 'Fix mobile layout',
+          mode: 'codex',
+          lastActivityAt: Date.now() - 60_000,
+        },
+      ],
+    });
+
+    const liveTitle = (id: string) =>
+      app._buildMobileOverviewRow(model.current.find((r: any) => r.id === id)).querySelector('.mobile-overview-row-title');
+
+    for (const [id, mode] of [
+      ['agy', 'antigravity'],
+      ['c', 'claude'],
+      ['cx', 'codex'],
+    ] as const) {
+      const logo = liveTitle(id).querySelector('.mobile-overview-harness');
+      expect(logo?.className).toBe(`mobile-overview-harness run-mode-dot ${mode}`);
+      expect(logo?.getAttribute('aria-hidden')).toBe('true');
+    }
+
+    const sanitized = liveTitle('bad');
+    expect(sanitized.querySelector('img')).toBeNull();
+    expect(sanitized.querySelector('.mobile-overview-harness')?.className).toBe('mobile-overview-harness run-mode-dot');
+
+    const pastRow = app._buildMobileOverviewPastRow(model.past[0]);
+    expect(pastRow.querySelector('.mobile-overview-row-title > .mobile-overview-harness')?.className).toBe(
+      'mobile-overview-harness run-mode-dot codex'
+    );
+    expect(pastRow.querySelector('.mobile-overview-row-title > .session-name')?.textContent).toBe('Fix mobile layout');
+  });
 });
 
 describe('harness logo rules (styles.css)', () => {

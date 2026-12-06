@@ -83,6 +83,15 @@ function mobileOverviewRowTitle(name) {
   return match ? match[1] : text;
 }
 
+/** Shared `.run-mode-dot <mode>` logo slot for live and past overview cards. */
+function buildMobileOverviewHarnessLogo(mode) {
+  const logo = document.createElement('span');
+  const token = typeof mode === 'string' && /^[a-z0-9_-]+$/i.test(mode) ? mode : '';
+  logo.className = 'mobile-overview-harness run-mode-dot' + (token ? ' ' + token : '');
+  logo.setAttribute('aria-hidden', 'true');
+  return logo;
+}
+
 /** A home-screen word in the page's language (i18n.js homeText: Brazilian Portuguese only). */
 function homeT(text) {
   return globalThis.CodemanI18n?.homeText ? globalThis.CodemanI18n.homeText(text) : text;
@@ -832,6 +841,7 @@ Object.assign(CodemanApp.prototype, {
 
     const line1 = document.createElement('span');
     line1.className = 'mobile-overview-row-title';
+    line1.appendChild(buildMobileOverviewHarnessLogo(row.mode || 'claude'));
     const name = document.createElement('span');
     // .session-name is in the i18n skip list: a session name is user content.
     name.className = 'session-name';
@@ -1083,9 +1093,13 @@ Object.assign(CodemanApp.prototype, {
     body.className = 'mobile-overview-row-body';
 
     const title = document.createElement('span');
+    title.className = 'mobile-overview-row-title';
+    title.appendChild(buildMobileOverviewHarnessLogo(row.mode || 'claude'));
+    const name = document.createElement('span');
     // A first prompt is user content, never app copy.
-    title.className = 'mobile-overview-row-title session-name';
-    title.textContent = row.title;
+    name.className = 'session-name';
+    name.textContent = row.title;
+    title.appendChild(name);
     body.appendChild(title);
 
     const sub = document.createElement('span');
