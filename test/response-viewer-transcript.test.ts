@@ -3,11 +3,62 @@ import {
   getLastTranscriptResponse,
   isExternalCliTranscriptMode,
   parseExternalCliTranscript,
+  transcriptScreenCaptureOptions,
 } from '../src/web/response-viewer-transcript.js';
 import { isExternalCliMode } from '../src/session.js';
 import type { SessionMode } from '../src/types.js';
 
 describe('response viewer transcript parser', () => {
+  it('reads styled Antigravity turns and excludes the editor and its open model picker', () => {
+    const rule = '─'.repeat(43);
+    const prompt = (row: string) => `\x1b[1m\x1b[34m${row}\x1b[0m`;
+    const transcript = [
+      '  Antigravity CLI 1.5.25',
+      '  Sign-in banner',
+      rule,
+      prompt('> First question'),
+      '',
+      '  First answer.',
+      rule,
+      prompt('> Reply with a greeting.'),
+      prompt('  '),
+      prompt('  Sign off with Codeman.'),
+      '',
+      '▸ Thought for 5s, 203 tokens',
+      '',
+      '  Hello!',
+      '',
+      '  — Codeman',
+      '',
+      rule,
+      '\x1b[94m> An unsent draft\x1b[39m',
+      '  draft continuation',
+      rule,
+      'Switch Model',
+      '  Search:',
+      '> Gemini 4 Carbon (current)',
+      'Keyboard: ↑/↓ Navigate  ←/→ Effort',
+    ].join('\n');
+
+    expect(transcriptScreenCaptureOptions('antigravity')).toEqual({ styles: true, historyLines: 2000 });
+    const blocks = parseExternalCliTranscript(transcript, 'antigravity');
+    expect(blocks.map(({ kind, text }) => [kind, text])).toEqual([
+      ['prompt', 'First question'],
+      ['response', 'First answer.'],
+      ['prompt', 'Reply with a greeting.\n\nSign off with Codeman.'],
+      ['status', '▸ Thought for 5s, 203 tokens'],
+      ['response', 'Hello!\n\n— Codeman'],
+    ]);
+  });
+
+  it('keeps the Antigravity welcome screen out of a new conversation', () => {
+    const rule = '─'.repeat(43);
+    const transcript = ['  Antigravity CLI 1.5.25', '  Google AI Pro', rule, '>', rule, '? for shortcuts'].join('\n');
+    expect(parseExternalCliTranscript(transcript, 'antigravity')).toEqual([]);
+    const trust = ['Accessing workspace:', '', '/tmp/agy-test', '', '> Yes, I trust this folder', '  No, exit'];
+    expect(parseExternalCliTranscript(trust.join('\n'), 'antigravity')).toEqual([]);
+  });
+
   it('extracts structured COD transcript blocks and keeps labeled status/tool entries', () => {
     const transcript = `
 ╭──────────────────────────────────────────────────────╮

@@ -71,6 +71,17 @@ const PANE_DIALECTS: Record<string, PaneDialect> = {
   },
 };
 
+// agy paints a prompt in bold blue (the live editor is bright blue), with the
+// same style on wrapped rows and on blank rows inside a multiline prompt.
+const AGY_PROMPT_STYLE = '\x1b[1m\x1b[34m';
+const SCREEN_TRANSCRIPTS = {
+  antigravity: { capture: { styles: true, historyLines: 2000 }, parse: parseAntigravityTranscript },
+  copilot: {
+    capture: {},
+    parse: (screen: string) => parseDialectTranscript(cleanTerminalTranscript(screen), PANE_DIALECTS.copilot),
+  },
+} as const;
+
 function isPromptLine(line: string): boolean {
   return /^\s*›\s*/.test(line);
 }
@@ -251,11 +262,11 @@ function normalizeWrappedText(lines: string[]): string {
     .trim();
 }
 
-function cleanTerminalTranscript(buffer: string): string {
+function cleanTerminalTranscript(buffer: string, trim = true): string {
   // Stripping ANSI/OSC/DCS escape sequences and stray C0/C1 control bytes
   // legitimately requires control characters in these patterns.
   /* eslint-disable no-control-regex */
-  return String(buffer || '')
+  const cleaned = String(buffer || '')
     .replace(/\x1b\[[\x30-\x3F]*[\x20-\x2F]*[\x40-\x7E]/g, '')
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b[PX^_][^\x1b]*\x1b\\/g, '')
@@ -264,8 +275,8 @@ function cleanTerminalTranscript(buffer: string): string {
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n')
-    .replace(/[ \t]+$/gm, '')
-    .trim();
+    .replace(/[ \t]+$/gm, '');
+  return trim ? cleaned.trim() : cleaned;
   /* eslint-enable no-control-regex */
 }
 
@@ -324,12 +335,69 @@ export function isExternalCliTranscriptMode(mode: string | null | undefined): bo
 }
 
 /**
- * Whether this mode's pane is a repainting full-screen TUI whose output stream is absolute cursor
- * moves rather than lines. The segmenter needs the SCREEN for those (tmux capture-pane), because
- * stripping the escapes from the stream concatenates every row into one run of text.
+ * The capture needed by a repainting TUI. Stripping escapes from its raw stream
+ * concatenates repaints, so the segmenter reads the rendered screen.
  */
-export function transcriptNeedsScreenCapture(mode: string | null | undefined): boolean {
-  return Object.prototype.hasOwnProperty.call(PANE_DIALECTS, String(mode || ''));
+export function transcriptScreenCaptureOptions(mode: string | null | undefined) {
+  const key = String(mode || '') as keyof typeof SCREEN_TRANSCRIPTS;
+  return Object.hasOwn(SCREEN_TRANSCRIPTS, key) ? SCREEN_TRANSCRIPTS[key].capture : null;
+}
+
+function parseAntigravityTranscript(screen: string): ResponseViewerTranscriptBlock[] {
+  const rows = screen.split('\n').map((raw) => ({
+    text: cleanTerminalTranscript(raw, false),
+    prompt: raw.startsWith(AGY_PROMPT_STYLE),
+  }));
+  // The last rule-bracketed editor can sit above a picker. Its draft and
+  // everything below it are UI chrome. Search from the bottom when history
+  // also contains the dividers between previous turns.
+  let end = rows.length;
+  for (let i = rows.length - 1, lowerRule = false; i >= 0; i--) {
+    if (!isDividerOnlyLine(rows[i].text)) continue;
+    if (lowerRule && /^>(?: |$)/.test(rows[i + 1]?.text || '') && !rows[i + 1].prompt) {
+      end = i;
+      break;
+    }
+    lowerRule = true;
+  }
+  const transcript = rows.slice(0, end);
+  // A session with no turns starts with this banner. Once scrolled off the
+  // top, the remaining rows before the first prompt can be a previous answer.
+  const banner = transcript
+    .slice(0, 12)
+    .some((row) => /(?:^|\s{2,})Antigravity CLI \d+\.\d+\.\d+\S*$|^Accessing workspace:$/.test(row.text));
+  const start = banner ? transcript.findIndex((row) => row.prompt && /^> \S/.test(row.text)) : 0;
+  if (start < 0) return [];
+  const blocks: ResponseViewerTranscriptBlock[] = [];
+  let kind: ResponseViewerTranscriptKind | null = null;
+  let lines: string[] = [];
+  const flush = () => {
+    pushBlock(blocks, kind, lines);
+    kind = null;
+    lines = [];
+  };
+  for (const { text, prompt } of transcript.slice(start)) {
+    if (prompt && /^> \S/.test(text)) {
+      flush();
+      kind = 'prompt';
+      lines = [text.slice(2)];
+    } else if (kind === 'prompt' && prompt && !/^\s*⎿/.test(text)) {
+      lines.push(text.replace(/^ {2}/, ''));
+    } else if (isDividerOnlyLine(text)) {
+      flush();
+    } else if (/^(?:[⠀-⣿] {2}[A-Z][A-Za-z ]{2,30}(?:\.\.\.|…)|▸ Thought for |\s*⎿\s+)/.test(text)) {
+      flush();
+      pushBlock(blocks, 'status', [text]);
+    } else if (text.trim() || kind === 'response') {
+      if (kind !== 'response') flush();
+      kind = 'response';
+      lines.push(text);
+    } else {
+      flush();
+    }
+  }
+  flush();
+  return blocks;
 }
 
 /**
@@ -435,11 +503,11 @@ export function parseExternalCliTranscript(
   const resolvedMode = String(mode || '');
   if (!isExternalCliTranscriptMode(resolvedMode)) return [];
 
+  const key = resolvedMode as keyof typeof SCREEN_TRANSCRIPTS;
+  if (Object.hasOwn(SCREEN_TRANSCRIPTS, key)) return SCREEN_TRANSCRIPTS[key].parse(buffer);
+
   const cleaned = cleanTerminalTranscript(buffer);
   if (!cleaned) return [];
-
-  const dialect = PANE_DIALECTS[resolvedMode];
-  if (dialect) return parseDialectTranscript(cleaned, dialect);
 
   const lines = trimLeadingStartup(cleaned.split('\n'));
   const blocks: ResponseViewerTranscriptBlock[] = [];

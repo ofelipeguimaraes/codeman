@@ -4744,21 +4744,34 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
    * Plain visible-frame text for the working/idle probe (see `session.ts`).
    *
    * One `capture-pane` and nothing else: no `display-message` cursor query, no
-   * repaint reconstruction: this feeds a regex, not a terminal. `styles` adds
+   * repaint reconstruction: this feeds a regex, not a terminal. `historyLines`
+   * also reads up to that many rows above the frame for transcript consumers. `styles` adds
    * `-e` for a reader that must tell faint text from typed text (the keep-warm
    * composer check); lines stay `\n`-separated either way. Returns null in tests
    * (no tmux) so callers fall back to their stream heuristics rather than
    * reading an empty screen as "not working".
    */
-  capturePaneText(muxName: string, paneTarget?: string, opts?: { styles?: boolean }): string | null {
+  capturePaneText(
+    muxName: string,
+    paneTarget?: string,
+    opts?: { styles?: boolean; historyLines?: number }
+  ): string | null {
     if (IS_TEST_MODE) return null;
     const target = resolveTmuxPaneTarget(muxName, paneTarget);
     if (!target) return null;
     try {
-      return execSync(`${this.tmux()} capture-pane -p${opts?.styles ? ' -e' : ''} -t ${shellescape(target)}`, {
-        encoding: 'utf-8',
-        timeout: EXEC_TIMEOUT_MS,
-      });
+      const history =
+        opts?.historyLines && Number.isSafeInteger(opts.historyLines) && opts.historyLines > 0
+          ? ` -S -${opts.historyLines}`
+          : '';
+      return execSync(
+        `${this.tmux()} capture-pane -p${opts?.styles ? ' -e' : ''}${history} -t ${shellescape(target)}`,
+        {
+          encoding: 'utf-8',
+          timeout: EXEC_TIMEOUT_MS,
+          maxBuffer: history ? DEFAULT_TERMINAL_BUFFER_MAX_BYTES : undefined,
+        }
+      );
     } catch {
       // A dead/renamed pane is an ordinary outcome here, not an error worth logging
       // on a timer; the caller treats null as "no evidence either way".

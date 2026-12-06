@@ -221,7 +221,7 @@ import { findLatestOmpSessionId } from '../../utils/omp-session-resolver.js';
 import { scanOmpSessionsHistory } from '../../omp-transcript.js';
 import { scanCodexSessionsHistory, codexThreadBySessionId } from '../../codex-transcript.js';
 import {
-  transcriptNeedsScreenCapture,
+  transcriptScreenCaptureOptions,
   getLastTranscriptResponse,
   isExternalCliTranscriptMode,
   parseExternalCliTranscript,
@@ -3166,13 +3166,11 @@ export function registerSessionRoutes(
     // the pane IS the transcript for these CLIs. Codex is already handled above,
     // where a real rollout file is the better source.
     if (isExternalCliTranscriptMode(session.mode)) {
-      // A repainting full-screen TUI (copilot) streams absolute cursor moves, not lines, so the
+      // Repainting TUIs stream absolute cursor moves, not lines, so the
       // buffer cannot be segmented; read the pane's visible screen instead, and fall back to the
       // buffer when there is no tmux pane to ask (direct PTY, tests).
-      const screen =
-        transcriptNeedsScreenCapture(session.mode) && session.muxName
-          ? (ctx.mux.capturePaneText?.(session.muxName) ?? null)
-          : null;
+      const capture = transcriptScreenCaptureOptions(session.mode);
+      const screen = capture && session.muxName ? ctx.mux.capturePaneText?.(session.muxName, undefined, capture) : null;
       const blocks = parseExternalCliTranscript(screen ?? session.terminalBuffer, session.mode);
       return {
         text: getLastTranscriptResponse(blocks),
