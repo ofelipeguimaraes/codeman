@@ -60,10 +60,15 @@ it('saves desktop layouts and provider selection while keeping the phone popover
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'webkit');
   try {
     const profile = await desktop.request.put(`${url}/api/settings/preferences`, {
-      data: { settings: { skin: 'chatgpt-like', headerStatsStyle: 'compact' } },
+      data: { settings: { skin: 'chatgpt-like', headerStatsStyle: 'compact', showSystemStats: false } },
     });
     expect(profile.ok()).toBe(true);
     const page = await desktop.newPage();
+    await page.route('**/api/system/stats*', (route) =>
+      route.fulfill({
+        json: { success: true, data: { cpu: 55, memory: { percent: 84, usedMB: 4200, totalMB: 5000 } } },
+      })
+    );
     await open(page);
     const chip = page.locator('#planUsageChip');
     const button = page.locator('#desktopPlanUsageBtn');
@@ -114,6 +119,12 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     expect(badge.y + badge.height).toBeGreaterThan(gauge.y);
     await button.click();
     const panel = page.locator('#mobilePlanUsage');
+    expect(await page.locator('#headerSystemStats').isVisible()).toBe(false);
+    const system = panel.locator('#mobileSystemStats');
+    expect(await system.isVisible()).toBe(true);
+    await system.getByText('55%', { exact: true }).waitFor();
+    await system.getByText('84%', { exact: true }).waitFor();
+    await expect.poll(() => system.locator('#mobileNetworkText').textContent()).toBe('Connected');
     expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([
       'Claude',
       'Antigravity · Gemini',

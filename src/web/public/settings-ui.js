@@ -5151,7 +5151,6 @@ Object.assign(CodemanApp.prototype, {
     } else {
       delete document.documentElement.dataset.desktopPlanUsage;
     }
-    document.documentElement.dataset.planUsageSystem = showSystemStats ? 'visible' : 'hidden';
     const desktopUsageButton = document.getElementById('desktopPlanUsageBtn');
     desktopUsageButton?.classList.toggle('btn-desktop-plan-usage--hidden', desktopUsageLayout !== 'popover');
     const panel = document.getElementById('mobilePlanUsage');

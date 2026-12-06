@@ -14127,8 +14127,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
     display: inline;
   }
 
-  html[data-desktop-plan-usage] .plan-usage-mobile-label,
-  html[data-plan-usage-system='hidden'] .mobile-system-stats {
+  html[data-desktop-plan-usage] .plan-usage-mobile-label {
     display: none;
   }
 
