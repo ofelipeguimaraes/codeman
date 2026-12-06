@@ -370,7 +370,6 @@ window.CodemanPtBr = Object.freeze({
     'Claude para em um limite de assinatura ("limite alcançado · resets 3pm") e fica lá até que você volte. Ligue isso e Codeman espera para fora o reset, em seguida, continua o trabalho por conta própria. Independente do laço respawn abaixo.',
   'Claude voice is off. Enable it in Settings > Voice.':
     'A voz de Claude está desligada. Ative- a em Definições > Voz.',
-  'Claude, Codex and Copilot plan usage limits': 'Claude, Codex e limites de utilização do plano co-piloto',
   'CLAUDE.md template': 'Modelo CLAUDE.md',
   Clear: 'Limpar',
   'Clear All': 'Limpar tudo',

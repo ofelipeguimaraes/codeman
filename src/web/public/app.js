@@ -4040,8 +4040,7 @@ class CodemanApp {
     }
   }
 
-  // Claude, Codex and Copilot plan usage limits — account-global, so the latest sample
-  // drives the shared header chip.
+  // Host account limits drive the shared desktop and mobile meters.
   _onSessionStatusTelemetry(data) {
     this.updatePlanUsageChip(data);
     // Persist last-known so the chip shows immediately on the next page load /
@@ -4114,11 +4113,13 @@ class CodemanApp {
       pct(usage?.fableWeekly) !== null ||
       pct(usage?.monthly) !== null;
     const providers = [
-      ['Claude', data, true],
-      ['Codex', data.codex, false],
-      ['Copilot', data.copilot, false],
+      ['Claude', data, true, 'CL'],
+      ['Codex', data.codex, false, 'CX'],
+      ['Copilot', data.copilot, false, 'CP'],
+      ['Antigravity · Gemini', data.antigravity?.gemini, false, 'AG', 'Antigravity'],
+      ['Antigravity · Claude/GPT', data.antigravity?.thirdParty, false, 'AG-C', 'AG Claude/GPT'],
     ].filter(([, usage]) => hasWindows(usage));
-    const row = (provider, usage, idle, labelled) => {
+    const row = ([provider, usage, idle, short, desktopLabel], mobile) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
       const windows = [
         seg('5h', pct(usage?.fiveHour), idle),
@@ -4128,13 +4129,13 @@ class CodemanApp {
       ].filter(Boolean);
       if (!windows.length) return '';
       // data-short is what the narrowest header densities show instead of the name (header-divider.js).
-      const short = { Claude: 'CL', Codex: 'CX', Copilot: 'CP' }[provider] ?? provider.slice(0, 2).toUpperCase();
-      const label = labelled ? `<span data-short="${short}" class="pu-provider">${provider}</span>` : '';
+      const label = mobile || desktopLabel || providers.length > 1
+        ? `<span data-short="${short}" class="pu-provider">${mobile ? provider : desktopLabel || provider}</span>`
+        : '';
       return `<span class="pu-row">${label}<span class="pu-windows">${windows.join('<span class="pu-sep">·</span>')}</span></span>`;
     };
-    const renderRows = (labelled) =>
-      providers.map(([provider, usage, idle]) => row(provider, usage, idle, labelled)).join('');
-    chip.innerHTML = renderRows(providers.length > 1) || '—';
+    const renderRows = (mobile) => providers.map((provider) => row(provider, mobile)).join('');
+    chip.innerHTML = renderRows(false) || '—';
     const mobileRows = document.getElementById('mobilePlanUsageRows');
     if (mobileRows) {
       mobileRows.innerHTML = renderRows(true);
@@ -4163,7 +4164,7 @@ class CodemanApp {
       return lines.length ? `${provider} plan usage\n${lines.join('\n')}` : '';
     };
     chip.title =
-      [details('Claude', data, true), details('Codex', data.codex, false), details('Copilot', data.copilot, false)]
+      providers.map(([provider, usage, idle]) => details(provider, usage, idle))
         .filter(Boolean)
         .join('\n\n') ||
       'Plan usage limits';

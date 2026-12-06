@@ -13746,8 +13746,8 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 5px rgba(56, 189, 248, 0.85));
 }
 
-/* Plan-usage chip (App Settings → Display → "Plan Usage Limits"). Shows the
-   live Claude and Codex plan limits in provider rows. Ships
+/* Plan-usage chip (App Settings → Display → "Plan Usage Limits"). Shows
+   live plan limits in provider rows. Ships
    hidden via the marker class below because display is PER-DEVICE and the
    server cannot read localStorage; settings-ui.js reveals it on load (desktop
    default ON, handhelds OFF) and on a live toggle. */
@@ -13781,6 +13781,11 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+.header-plan-usage .pu-provider[data-short^='AG'] {
+  width: auto;
+  flex-basis: auto;
+  margin-inline-end: 6px;
 }
 .header-plan-usage .pu-windows {
   display: inline-flex;

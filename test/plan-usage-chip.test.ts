@@ -10,6 +10,11 @@ function loadCodemanAppClass() {
   const constants = readFileSync(resolve(import.meta.dirname, '../src/web/public/constants.js'), 'utf8');
   const source = readFileSync(resolve(import.meta.dirname, '../src/web/public/app.js'), 'utf8');
   const chip = { innerHTML: '', title: '' };
+  const mobile = { innerHTML: '', parentElement: { dataset: { usageMode: '' } } };
+  const elements = new Map<string, object>([
+    ['planUsageChip', chip],
+    ['mobilePlanUsageRows', mobile],
+  ]);
   const context = vm.createContext({
     console,
     performance,
@@ -22,7 +27,7 @@ function loadCodemanAppClass() {
     fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
     document: {
       addEventListener: vi.fn(),
-      getElementById: (id: string) => (id === 'planUsageChip' ? chip : null),
+      getElementById: (id: string) => elements.get(id) ?? null,
     },
     localStorage: {
       length: 0,
@@ -38,12 +43,39 @@ function loadCodemanAppClass() {
   return {
     CodemanApp: (context as { __CodemanApp: new () => unknown }).__CodemanApp,
     chip,
+    mobile,
   };
 }
 
 type UsageApp = { updatePlanUsageChip: (data: unknown) => void };
 
 describe('header plan usage chip', () => {
+  it('shows Antigravity quota groups in the header and in the phone popover', () => {
+    const { CodemanApp, chip, mobile } = loadCodemanAppClass();
+    const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp & {
+      loadAppSettingsFromStorage: () => object;
+    };
+    app.loadAppSettingsFromStorage = () => ({ planUsageMode: 'remaining' });
+    app.updatePlanUsageChip({
+      antigravity: {
+        gemini: { fiveHour: { usedPercentage: 20, resetAt: 1000 } },
+        thirdParty: { sevenDay: { usedPercentage: 75, resetAt: 2000 } },
+      },
+    });
+
+    expect(chip.innerHTML).toContain('>Antigravity</span>');
+    expect(chip.innerHTML).toContain('>AG Claude/GPT</span>');
+    expect(chip.title).toContain('Antigravity · Gemini plan usage\n5-hour limit: 80% left');
+    expect(chip.title).toContain('Antigravity · Claude/GPT plan usage\nWeekly limit: 25% left');
+    expect(mobile.innerHTML).toContain('>Antigravity · Gemini</span>');
+    expect(mobile.innerHTML).toContain('>Antigravity · Claude/GPT</span>');
+    expect(mobile.parentElement.dataset.usageMode).toBe('left');
+
+    app.updatePlanUsageChip({ antigravity: null });
+    expect(chip.innerHTML).toBe('—');
+    expect(mobile.innerHTML).toBe('');
+  });
+
   it('shows what is left when planUsageMode is remaining, keeping the color by what is used', () => {
     const { CodemanApp, chip } = loadCodemanAppClass();
     const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp & {
