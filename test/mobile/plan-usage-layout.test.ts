@@ -101,12 +101,17 @@ it('saves desktop layouts and provider selection while keeping the phone popover
       app._updateConnectionIndicator();
       app.activeSessionId = session;
     })()`);
-    expect(await indicator.locator('.connection-dot.connected').isVisible()).toBe(true);
+    const dot = indicator.locator('.connection-dot.connected');
+    expect(await dot.isVisible()).toBe(true);
     expect(await indicator.locator('.connection-text').isVisible()).toBe(false);
-    const badge = (await indicator.boundingBox())!;
+    const badge = (await dot.boundingBox())!;
     const gauge = (await button.boundingBox())!;
+    expect(badge.width).toBe(14);
+    expect(badge.height).toBe(14);
     expect(badge.x).toBeGreaterThan(gauge.x + gauge.width / 2);
-    expect(badge.y).toBeLessThan(gauge.y + gauge.height / 2);
+    expect(badge.x + badge.width).toBeGreaterThan(gauge.x + gauge.width);
+    expect(badge.y).toBeLessThan(gauge.y);
+    expect(badge.y + badge.height).toBeGreaterThan(gauge.y);
     await button.click();
     const panel = page.locator('#mobilePlanUsage');
     expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([

@@ -14157,14 +14157,14 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 
     .btn-desktop-plan-usage > .connection-indicator {
       position: absolute;
-      inset-block-start: 1px;
-      inset-inline-end: 1px;
+      inset-block-start: -3px;
+      inset-inline-end: -3px;
       pointer-events: none;
     }
 
     .btn-desktop-plan-usage .connection-dot {
-      width: 10px;
-      height: 10px;
+      width: 14px;
+      height: 14px;
       border: 2px solid var(--bg-dark);
     }
 
