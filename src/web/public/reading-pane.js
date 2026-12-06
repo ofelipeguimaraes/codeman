@@ -560,12 +560,14 @@ Object.assign(CodemanApp.prototype, {
 
   // ── Terminal chrome (status strip) ──────────────────────────────────────
 
-  /** Follow the main terminal's renders, re-attaching if the terminal object was replaced. */
+  /** Follow the main terminal's buffer and viewport, even while the pane is covered. */
   _hookReadingPaneTerminal() {
     const term = this.terminal;
-    if (!term || this._readingPaneHookedTerminal === term || typeof term.onRender !== 'function') return;
+    if (!term || this._readingPaneHookedTerminal === term) return;
     this._readingPaneHookedTerminal = term;
-    term.onRender(() => this._scheduleReadingPaneChrome());
+    const refresh = () => this._scheduleReadingPaneChrome();
+    term.onWriteParsed?.(refresh);
+    term.onRender?.(refresh);
   },
 
   _scheduleReadingPaneChrome(delay = 150) {

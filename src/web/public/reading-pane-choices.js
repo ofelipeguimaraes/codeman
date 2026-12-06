@@ -48,7 +48,9 @@ const RP_KEY_SHIFT_LEFT = '\x1b[1;2D';
 function rpParseModelPicker(lines) {
   const header = lines.findLastIndex((line) => line.trim() === 'Switch Model');
   const editorBottom = lines.findLastIndex((line) => /^─{12,}\s*$/.test(line));
-  if (editorBottom < 0 || header !== editorBottom + 1) return null;
+  if (editorBottom < 0 || header <= editorBottom || lines.slice(editorBottom + 1, header).some((line) => line.trim())) {
+    return null;
+  }
   const panel = lines.slice(header + 1);
   const keyboard = panel.findIndex((line) => /^Keyboard: (?:↑\/↓ Navigate|esc Clear search)/i.test(line));
   const search = panel.findIndex((line) => /^\s{2}Search:/.test(line));

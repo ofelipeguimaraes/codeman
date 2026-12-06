@@ -56,6 +56,7 @@ describe('reading the dialog off the screen', () => {
       'Gemini 4 Hydrogen',
       'Orchestrator',
     ]);
+    expect(readDialog([rule, '>', rule, '', ...menu], true)).toEqual(dialog);
     expect(readDialog([...menu, rule, '>', rule, '? for shortcuts'], true)).toBeNull();
   });
 

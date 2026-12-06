@@ -31,6 +31,7 @@ function loadMixin(skin: string) {
   return proto as {
     _readingPaneSkin: () => string;
     _readingPaneEligible: (this: unknown) => boolean;
+    _hookReadingPaneTerminal: (this: unknown) => void;
     _readTerminalChrome: (lines: string[]) => {
       working: string;
       footer: string[];
@@ -179,6 +180,19 @@ describe('reading pane: prompts', () => {
 });
 
 describe('reading pane: wiring', () => {
+  it('updates the conversation from terminal writes without a viewport render', () => {
+    const pane = loadMixin('chatgpt-like-light');
+    let update: (() => void) | undefined;
+    let refreshes = 0;
+    const app = {
+      terminal: { onWriteParsed: (callback: () => void) => (update = callback) },
+      _scheduleReadingPaneChrome: () => refreshes++,
+    };
+    pane._hookReadingPaneTerminal.call(app);
+    update?.();
+    expect(refreshes).toBe(1);
+  });
+
   it('a dialog opens the live card through the hook state machine', () => {
     expect(app).toContain('this.onReadingPaneHooks?.(sessionId)');
   });
