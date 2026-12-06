@@ -98,7 +98,8 @@ it('saves desktop layouts and provider selection while keeping the phone popover
       'Antigravity · Claude/GPT',
     ]);
     expect(await phonePanel.locator('#mobileSystemStats').isVisible()).toBe(true);
-
+    const size = await phonePanel.evaluate((node) => ({ content: node.scrollHeight, height: node.clientHeight }));
+    expect(size.content).toBeLessThanOrEqual(size.height + 1);
   } finally {
     await desktop.close();
     await phone.close();

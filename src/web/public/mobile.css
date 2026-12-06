@@ -595,7 +595,9 @@ html.mobile-init .file-browser-panel {
         }
       }
 
-
+      .mobile-plan-usage:popover-open {
+        padding: 9px;
+      }
     }
 
     .btn-mobile-plan-usage svg {
@@ -607,6 +609,39 @@ html.mobile-init .file-browser-panel {
       display: none;
     }
 
+    .mobile-plan-usage .pu-row,
+    .mobile-system-stats {
+      margin-top: 6px;
+      padding-top: 5px;
+    }
+
+    .mobile-plan-usage .pu-row {
+      gap: 4px;
+    }
+
+    .mobile-plan-usage :is(.pu-windows, .mss-items) {
+      gap: 5px;
+    }
+
+    .mobile-plan-usage :is(.pu-win, .mss-item) {
+      grid-template-columns: 26px minmax(0, 1fr);
+      column-gap: 8px;
+      padding-block: 4px;
+    }
+
+    .mobile-plan-usage :is(.pu-win .pu-ring, .mss-ring) {
+      width: 26px;
+      height: 26px;
+    }
+
+    .mobile-plan-usage :is(.pu-win .pu-meter, .mss-meter) {
+      height: 3px;
+      margin-top: 3px;
+    }
+
+    .mss-network {
+      padding-block: 4px;
+    }
 
   }
 
