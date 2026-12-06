@@ -1,7 +1,7 @@
 /**
  * @fileoverview Process-wide last-known plan-usage telemetry (account-global).
  *
- * The Claude status-telemetry route and the host Claude, Codex and Copilot polls merge their latest
+ * The Claude status-telemetry route and the host provider polls merge their latest
  * values here. The SSE init snapshot (`getLightState`) replays the combined
  * value so the header "Plan Usage Limits" chip shows immediately on a fresh
  * page load / SSE reconnect — before either source emits another sample, and
@@ -12,16 +12,20 @@
  * @module plan-usage-latest
  */
 
+import type { AntigravityPlanUsage } from '../utils/antigravity-plan-usage.js';
+
 let latest: Record<string, unknown> | null = null;
 
 export function setLatestPlanUsage(value: Record<string, unknown>): Record<string, unknown> {
   // Replace the Claude windows and retain the other providers.
   const codex = latest?.codex;
   const copilot = latest?.copilot;
+  const antigravity = latest?.antigravity;
   latest = {
     ...value,
     ...(codex !== undefined ? { codex } : {}),
     ...(copilot !== undefined ? { copilot } : {}),
+    ...(antigravity !== undefined ? { antigravity } : {}),
   };
   return latest;
 }
@@ -39,6 +43,11 @@ export function setLatestCodexPlanUsage(value: object | null): Record<string, un
 
 export function setLatestCopilotPlanUsage(value: object | null): Record<string, unknown> {
   latest = { ...(latest ?? {}), copilot: value };
+  return latest;
+}
+
+export function setLatestAntigravityPlanUsage(value: AntigravityPlanUsage | null): Record<string, unknown> {
+  latest = { ...(latest ?? {}), antigravity: value };
   return latest;
 }
 

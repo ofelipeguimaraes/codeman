@@ -29,3 +29,12 @@ it('preserves the Copilot row when a later Claude status-line sample arrives', (
     copilot: { monthly: { usedPercentage: 12, resetAt: 5000, used: 36, limit: 300 } },
   });
 });
+
+it('retains the Antigravity quota across other provider updates and clears it independently', () => {
+  const antigravity = { gemini: { sevenDay: { usedPercentage: 20, resetAt: 5000 } } };
+  latestModule.setLatestAntigravityPlanUsage(antigravity);
+  latestModule.setLatestCodexPlanUsage({ fiveHour: { usedPercentage: 10, resetAt: 2000 } });
+  const claude = { fiveHour: { usedPercentage: 30, resetAt: 3000 } };
+  expect(latestModule.setLatestStatusLinePlanUsage(claude)).toMatchObject({ ...claude, antigravity });
+  expect(latestModule.setLatestAntigravityPlanUsage(null)).toMatchObject({ ...claude, antigravity: null });
+});

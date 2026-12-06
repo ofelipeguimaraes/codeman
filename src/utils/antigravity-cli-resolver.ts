@@ -40,6 +40,11 @@ export function resolveAntigravityDir(): string | null {
   return antigravityResolver.resolve()?.directory ?? null;
 }
 
+/** Absolute executable path for direct calls to `agy` subcommands. */
+export function resolveAntigravityBinaryPath(): string | null {
+  return antigravityResolver.resolve()?.binaryPath ?? null;
+}
+
 /**
  * Check if the Antigravity CLI is available on the system.
  */
