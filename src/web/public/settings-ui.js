@@ -3245,7 +3245,7 @@ Object.assign(CodemanApp.prototype, {
     // Gesture overlay is injected at page render (server-side), so a change to it
     // only takes effect on reload — remember the prior value to decide below.
     const _prev = this.loadAppSettingsFromStorage();
-    const showDesktopPlanUsageSettings = MobileDetection.getDeviceType() === 'desktop' && autoSkinFamily(_prev.skin);
+    const showDesktopPlanUsageSettings = window.innerWidth > 768 && autoSkinFamily(_prev.skin);
     const hasUserProfile = this._userPreferences && typeof this._userPreferences === 'object';
     const formBaseline = this._settingsFormBaseline ?? _prev;
     const voiceBefore = typeof VoiceInput._getDeepgramConfig === 'function' ? VoiceInput._getDeepgramConfig() : {};
@@ -5039,9 +5039,12 @@ Object.assign(CodemanApp.prototype, {
    * it. Both elements keep their ids, so every writer (setConnectionStatus,
    * updatePlanUsageChip) finds them wherever they sit.
    *
-   * @param {{style: 'classic'|'compact'|'tiles', showSystemStats: boolean}} opts
+   * In desktop popover mode the live connection indicator rides on the
+   * usage button instead. The phone retains its position in the header.
+   *
+   * @param {{style: 'classic'|'compact'|'tiles', showSystemStats: boolean, connectionBadgeTarget?: HTMLElement|null}} opts
    */
-  applyHeaderStatsStyle({ style, showSystemStats }) {
+  applyHeaderStatsStyle({ style, showSystemStats, connectionBadgeTarget }) {
     document.documentElement.dataset.headerStats = style;
     const stats = document.getElementById('headerSystemStats');
     const conn = document.getElementById('connectionIndicator');
@@ -5056,7 +5059,9 @@ Object.assign(CodemanApp.prototype, {
     }
     const anchors = this._headerStatsAnchors;
     const clustered = style !== 'classic';
-    if (clustered && showSystemStats) {
+    if (connectionBadgeTarget) {
+      if (conn.parentElement !== connectionBadgeTarget) connectionBadgeTarget.append(conn);
+    } else if (clustered && showSystemStats) {
       if (stats.firstElementChild !== conn) stats.prepend(conn);
     } else if (anchors.conn.nextSibling !== conn) {
       anchors.conn.after(conn);
@@ -5117,7 +5122,7 @@ Object.assign(CodemanApp.prototype, {
         this.updateMobileCaseLabel?.(previous);
       }
     }
-    const compactHeader = MobileDetection.getDeviceType() !== 'desktop';
+    const compactHeader = window.innerWidth <= 768 || MobileDetection.getDeviceType() !== 'desktop';
     const showFontControls = compactHeader ? false : (settings.showFontControls ?? defaults.showFontControls ?? false);
     const showSystemStats = compactHeader ? false : (settings.showSystemStats ?? defaults.showSystemStats ?? true);
     // Default OFF: the header stays gear + usage chips + files button unless a
@@ -5137,11 +5142,31 @@ Object.assign(CodemanApp.prototype, {
     if (tokenCountEl) {
       tokenCountEl.style.display = showTokenCount ? '' : 'none';
     }
+    let desktopUsageLayout;
+    if (window.innerWidth > 768 && autoSkinFamily(settings.skin)) {
+      desktopUsageLayout = Array.isArray(settings.desktopPlanUsageProviders) && settings.desktopPlanUsageProviders.length === 0
+        ? 'hidden'
+        : resolveDesktopPlanUsageLayout(settings);
+      document.documentElement.dataset.desktopPlanUsage = desktopUsageLayout;
+    } else {
+      delete document.documentElement.dataset.desktopPlanUsage;
+    }
+    document.documentElement.dataset.planUsageSystem = showSystemStats ? 'visible' : 'hidden';
+    const desktopUsageButton = document.getElementById('desktopPlanUsageBtn');
+    desktopUsageButton?.classList.toggle('btn-desktop-plan-usage--hidden', desktopUsageLayout !== 'popover');
+    const panel = document.getElementById('mobilePlanUsage');
+    if (!compactHeader && desktopUsageLayout !== 'popover') {
+      if (typeof panel?.hidePopover === 'function' && panel.matches(':popover-open')) panel.hidePopover();
+    }
+
     // After the System Stats visibility above: whether WS joins the stats pill
     // depends on the pill being shown.
     this.applyHeaderStatsStyle({
       style: compactHeader || this.isSoloWindow ? 'classic' : this.resolveHeaderStatsStyle(settings),
       showSystemStats,
+      connectionBadgeTarget: desktopUsageLayout === 'popover' && !this.isSoloWindow && typeof panel?.showPopover === 'function'
+        ? desktopUsageButton
+        : null,
     });
     // Used / Remaining (planUsageMode) changes the chip's numbers: redraw it from the last sample.
     this.restorePlanUsageChip?.();
@@ -5241,24 +5266,6 @@ Object.assign(CodemanApp.prototype, {
     if (planUsageChip) {
       planUsageChip.classList.toggle('header-plan-usage--hidden', !showPlanUsageLimits);
     }
-    let desktopUsageLayout;
-    if (autoSkinFamily(settings.skin)) {
-      desktopUsageLayout = Array.isArray(settings.desktopPlanUsageProviders) && settings.desktopPlanUsageProviders.length === 0
-        ? 'hidden'
-        : resolveDesktopPlanUsageLayout(settings);
-      document.documentElement.dataset.desktopPlanUsage = desktopUsageLayout;
-    } else {
-      delete document.documentElement.dataset.desktopPlanUsage;
-    }
-    document.documentElement.dataset.planUsageSystem = showSystemStats ? 'visible' : 'hidden';
-    document.getElementById('desktopPlanUsageBtn')?.classList.toggle(
-      'btn-desktop-plan-usage--hidden', desktopUsageLayout !== 'popover'
-    );
-    if (!compactHeader && desktopUsageLayout !== 'popover') {
-      const panel = document.getElementById('mobilePlanUsage');
-      if (typeof panel?.hidePopover === 'function' && panel.matches(':popover-open')) panel.hidePopover();
-    }
-
     const showRedrawButton = settings.showRedrawButton ?? defaults.showRedrawButton ?? false;
     const redrawBtn = document.querySelector('.btn-redraw-terminal');
     if (redrawBtn) {

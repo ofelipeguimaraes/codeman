@@ -89,6 +89,24 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     await page.reload({ waitUntil: 'domcontentloaded' });
     await button.waitFor();
     expect(await chip.isVisible()).toBe(false);
+    const indicator = button.locator('#connectionIndicator');
+    await indicator.waitFor({ state: 'attached' });
+    expect(await button.evaluate((element) => element.parentElement?.querySelector('button') === element)).toBe(true);
+    const settingsButton = (await page.locator('#headerRight > .btn-settings').boundingBox())!;
+    expect((await button.boundingBox())!.x).toBeLessThan(settingsButton.x);
+    await page.evaluate(`(() => {
+      const session = app.activeSessionId;
+      app.activeSessionId = 'layout-test';
+      app._wsState = 'connected';
+      app._updateConnectionIndicator();
+      app.activeSessionId = session;
+    })()`);
+    expect(await indicator.locator('.connection-dot.connected').isVisible()).toBe(true);
+    expect(await indicator.locator('.connection-text').isVisible()).toBe(false);
+    const badge = (await indicator.boundingBox())!;
+    const gauge = (await button.boundingBox())!;
+    expect(badge.x).toBeGreaterThan(gauge.x + gauge.width / 2);
+    expect(badge.y).toBeLessThan(gauge.y + gauge.height / 2);
     await button.click();
     const panel = page.locator('#mobilePlanUsage');
     expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([
@@ -100,6 +118,7 @@ it('saves desktop layouts and provider selection while keeping the phone popover
 
     await saveSkin(page, 'daylight-blue');
     expect(await button.isVisible()).toBe(false);
+    expect(await indicator.count()).toBe(0);
     expect(await chip.isVisible()).toBe(true);
     expect(await labels()).toEqual(['Claude', 'Codex', 'Antigravity', 'AG Claude/GPT']);
     const settingsRow = page.locator('#appSettingsDesktopPlanUsageLayout').locator('..');
@@ -118,6 +137,8 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     await panel.waitFor({ state: 'hidden' });
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await indicator.waitFor({ state: 'detached' });
+    expect(await page.locator('#headerRight > #connectionIndicator').count()).toBe(1);
     await page.locator('.btn-mobile-plan-usage').click();
     expect(await panel.locator('#mobilePlanUsageRows .pu-provider').allTextContents()).toEqual([
       'Claude',
