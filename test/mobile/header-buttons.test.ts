@@ -128,7 +128,8 @@ describe('Header button visibility (E2E)', () => {
         expect(await panel.locator('.pu-provider').allTextContents()).toEqual(['Claude', 'Codex', 'Copilot']);
         expect(await panel.locator('.pu-val').allTextContents()).toEqual(['3%', '60%', '80%', '30%', '85%']);
         expect(await panel.getByText('Remaining', { exact: true }).isVisible()).toBe(true);
-        expect((await panel.getByRole('status').textContent())?.trim()).toBe('No network connection');
+        const networkStatus = panel.locator('#mobileSystemStats').getByRole('status');
+        expect((await networkStatus.textContent())?.trim()).toBe('No network connection');
         expect(await page.locator('#planUsageChip').isVisible()).toBe(false);
         expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
         const bounds = await panel.boundingBox();
