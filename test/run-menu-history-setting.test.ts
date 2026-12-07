@@ -69,3 +69,29 @@ describe('Recent sessions in the Run menu setting', () => {
     }
   });
 });
+
+describe('Web / URL in the Run menu setting', () => {
+  it('tags every part of the Web / URL section and has a switch', () => {
+    const html = pub('index.html');
+    expect(html).toContain('id="appSettingsShowRunMenuWeb"');
+    expect(html).toContain('<div class="run-mode-header run-mode-web-part">Web / URL</div>');
+    expect(html).toContain('class="run-mode-webviews run-mode-web-part" id="runModeWebviews"');
+    expect(html).toContain('run-mode-option--add run-mode-web-part');
+    expect(html).toContain('run-mode-option--web run-mode-web-part" id="runModeDeepSeekWeb"');
+    expect(html.match(/run-mode-web-part/g)?.length).toBe(5);
+  });
+
+  it('is a per-device display key toggled onto <html>, hidden by CSS', () => {
+    const js = pub('settings-ui.js');
+    expect(js).toContain('settings.showRunMenuWeb !== false');
+    expect(js).toContain('showRunMenuWeb: _srmw,');
+    expect(js).toContain("'showRunMenuWeb',");
+    expect(js).toContain("toggle('run-menu-hide-web', settings.showRunMenuWeb === false)");
+    expect(readFileSync(resolve(import.meta.dirname, '../src/web/user-preferences.ts'), 'utf8')).toContain(
+      'showRunMenuWeb: z.boolean(),'
+    );
+    expect(pub('styles.css')).toMatch(/html\.run-menu-hide-web \.run-mode-web-part\s*\{\s*display: none !important;/);
+    for (const f of ['i18n-pt-br.js', 'i18n.js']) expect(pub(f)).toContain("'Web / URL in the Run menu':");
+  });
+});
+

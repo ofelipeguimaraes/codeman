@@ -643,6 +643,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowGitStatus').checked = settings.showGitStatus ?? defaults.showGitStatus ?? false;
     document.getElementById('appSettingsShowInstanceCount').checked = settings.showInstanceCount !== false;
     document.getElementById('appSettingsShowRunMenuHistory').checked = settings.showRunMenuHistory !== false;
+    document.getElementById('appSettingsShowRunMenuWeb').checked = settings.showRunMenuWeb !== false;
     document.getElementById('appSettingsShowVersion').checked = settings.showVersion !== false;
     document.getElementById('appSettingsShowCaseGit').checked = settings.showCaseGit === true;
     document.getElementById('appSettingsCasePickerLabel').value = settings.casePickerLabel === 'path' ? 'path' : 'name';
@@ -3331,6 +3332,7 @@ Object.assign(CodemanApp.prototype, {
       showGitStatus: document.getElementById('appSettingsShowGitStatus').checked,
       showInstanceCount: document.getElementById('appSettingsShowInstanceCount').checked,
       showRunMenuHistory: document.getElementById('appSettingsShowRunMenuHistory').checked,
+      showRunMenuWeb: document.getElementById('appSettingsShowRunMenuWeb').checked,
       showVersion: document.getElementById('appSettingsShowVersion').checked,
       showCaseGit: document.getElementById('appSettingsShowCaseGit').checked,
       casePickerLabel: document.getElementById('appSettingsCasePickerLabel').value === 'path' ? 'path' : 'name',
@@ -3560,6 +3562,8 @@ Object.assign(CodemanApp.prototype, {
       // The Run menu's Recent Sessions list: per-device display, absent from
       // SettingsUpdateSchema (.strict()), so sending it would 400 the PUT.
       showRunMenuHistory: _srmh,
+      // The Run menu's Web / URL section: per-device display, same strip.
+      showRunMenuWeb: _srmw,
       showVersion: _sver,
       showCaseGit: _scg,
       casePickerLabel: _cpl,
@@ -5115,6 +5119,8 @@ Object.assign(CodemanApp.prototype, {
     // The Run menu's Recent Sessions list (default on). Off, the menu also skips
     // the history request (_loadRunModeHistory).
     document.documentElement.classList.toggle('run-menu-hide-history', settings.showRunMenuHistory === false);
+    // The Run menu's Web / URL section (default on); saved web tabs are untouched.
+    document.documentElement.classList.toggle('run-menu-hide-web', settings.showRunMenuWeb === false);
     // The version in the bottom-right corner (default on).
     document.documentElement.classList.toggle('toolbar-hide-version', settings.showVersion === false);
     // The case git chip (default off): refreshCaseGitChip reads the setting and hides it.
@@ -5694,6 +5700,7 @@ Object.assign(CodemanApp.prototype, {
       'conversationAgentCards',
       'showInstanceCount',
       'showRunMenuHistory',
+      'showRunMenuWeb',
       'showVersion',
       'showCaseGit',
       'casePickerLabel',

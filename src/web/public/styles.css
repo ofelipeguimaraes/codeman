@@ -28004,3 +28004,8 @@ html.run-menu-hide-history .run-mode-history-header,
 html.run-menu-hide-history #runModeHistory {
   display: none;
 }
+
+/* App Settings → Bottom bar → Web / URL in the Run menu (default on). */
+html.run-menu-hide-web .run-mode-web-part {
+  display: none !important;
+}

@@ -901,12 +901,12 @@
               <button class="run-mode-option" data-mode="shell" onclick="app.setRunMode('shell')">
                 <span class="run-mode-dot shell"></span>Terminal / Shell
               </button>
-              <div class="run-mode-sep"></div>
+              <div class="run-mode-sep run-mode-web-part"></div>
               <!-- Web tabs: dashboards open as tabs beside agent sessions. These do NOT
                    set runMode: the Run button always means "start an agent". -->
-              <div class="run-mode-header">Web / URL</div>
-              <div class="run-mode-webviews" id="runModeWebviews"></div>
-              <button class="run-mode-option run-mode-option--add" onclick="app.showWebviewModal()">
+              <div class="run-mode-header run-mode-web-part">Web / URL</div>
+              <div class="run-mode-webviews run-mode-web-part" id="runModeWebviews"></div>
+              <button class="run-mode-option run-mode-option--add run-mode-web-part" onclick="app.showWebviewModal()">
                 <span class="run-mode-dot web"></span>Add URL&hellip;
               </button>
               <!-- The DeepSeek Harness browser UI is the vendor's OWN interactive
@@ -914,7 +914,7 @@
                    POST /api/deepseek/web starts a background `dsh web` fenced to
                    this origin, and the URL opens as a managed web tab.
                    Shown only when dsh is installed. -->
-              <button class="run-mode-option run-mode-option--web" id="runModeDeepSeekWeb" style="display: none;" onclick="app.runDeepSeekWeb()">
+              <button class="run-mode-option run-mode-option--web run-mode-web-part" id="runModeDeepSeekWeb" style="display: none;" onclick="app.runDeepSeekWeb()">
                 <span class="run-mode-dot deepseek"></span>DeepSeek web UI&hellip;
               </button>
               <div class="run-mode-sep run-mode-history-sep"></div>
@@ -2556,6 +2556,13 @@
                       <span class="set-row-desc">The list of recent sessions at the bottom of the menu that picks the agent beside Run. Off hides the list, and the menu shows only the agents, the shell and web tabs. On by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowRunMenuHistory"><span class="slider"></span></label>
+                  </div>
+                  <div class="set-row" data-search="web url dashboard tabs add url run menu model picker llm hide bottom bar toolbar">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Web / URL in the Run menu <span class="set-scope">synced</span></span>
+                      <span class="set-row-desc">The Web / URL section of the menu that picks the agent beside Run: saved web tabs and Add URL. Off hides the section; saved web tabs stay where they are. On by default.</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowRunMenuWeb"><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="git status uncommitted unpushed commit push indicator bottom bar toolbar">
                     <div class="set-row-text">

@@ -1075,6 +1075,9 @@ window.CodemanPtBr = Object.freeze({
   'Installing…': 'Instalando…',
   'Instance count': 'Número de instâncias',
   'Recent sessions in the Run menu': 'Sessões recentes no menu Executar',
+  'Web / URL in the Run menu': 'Web / URL no menu Executar',
+  'The Web / URL section of the menu that picks the agent beside Run: saved web tabs and Add URL. Off hides the section; saved web tabs stay where they are. On by default.':
+    'A seção Web / URL do menu que escolhe o agente ao lado de Executar: abas web salvas e Adicionar URL. Desligado esconde a seção; as abas web salvas continuam onde estão. Ligado por padrão.',
   'The list of recent sessions at the bottom of the menu that picks the agent beside Run. Off hides the list, and the menu shows only the agents, the shell and web tabs. On by default.':
     'A lista de sessões recentes no fim do menu que escolhe o agente ao lado de Executar. Desligado esconde a lista, e o menu mostra só os agentes, o terminal e as abas web. Ligado por padrão.',
   'Instant typing feedback with local echo': 'Feedback de digitação instantânea com eco local',

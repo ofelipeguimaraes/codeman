@@ -268,6 +268,9 @@
     'Token usage across active sessions': '活动会话的 Token 使用量',
     'Instance count': '实例数量',
     'Recent sessions in the Run menu': '运行菜单中的最近会话',
+    'Web / URL in the Run menu': '运行菜单中的 Web / URL',
+    'The Web / URL section of the menu that picks the agent beside Run: saved web tabs and Add URL. Off hides the section; saved web tabs stay where they are. On by default.':
+      '运行旁选择代理的菜单中的 Web / URL 部分：已保存的网页标签和添加 URL。关闭后隐藏该部分；已保存的网页标签保持不变。默认开启。',
     'The list of recent sessions at the bottom of the menu that picks the agent beside Run. Off hides the list, and the menu shows only the agents, the shell and web tabs. On by default.':
       '运行旁选择代理的菜单底部的最近会话列表。关闭后隐藏该列表，菜单只显示代理、终端和网页标签。默认开启。',
     'No response yet': '暂无回复',

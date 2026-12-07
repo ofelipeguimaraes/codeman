@@ -54,6 +54,7 @@ const browserSettings = z
     conversationAgentCards: z.boolean(),
     showInstanceCount: z.boolean(),
     showRunMenuHistory: z.boolean(),
+    showRunMenuWeb: z.boolean(),
     showVersion: z.boolean(),
     showCaseGit: z.boolean(),
     showTileGridButton: z.boolean(),
