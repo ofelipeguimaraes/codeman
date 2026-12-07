@@ -17,7 +17,7 @@ afterAll(async () => {
   await stopTestServer(server);
 });
 
-it('restores a saved session, language, theme, branding and Git settings on another device', async () => {
+it('restores a saved session, appearance and Git settings on another device', async () => {
   const desktop = await (await getBrowser()).newContext({ colorScheme: 'dark' });
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
   try {
@@ -39,6 +39,9 @@ it('restores a saved session, language, theme, branding and Git settings on anot
     expect((await selection).ok()).toBe(true);
 
     await first.evaluate('app.openAppSettings()');
+    const slogan = first.locator('#appSettingsShowWelcomeSlogan');
+    expect(await slogan.isChecked()).toBe(true);
+    await slogan.evaluate((checkbox: HTMLInputElement) => { checkbox.checked = false; });
     const phoneOverview = first.locator('#appSettingsMobileOverview');
     expect(await phoneOverview.isChecked()).toBe(true);
     // Hidden form controls must not overwrite preferences on the other device.
@@ -82,12 +85,14 @@ it('restores a saved session, language, theme, branding and Git settings on anot
     expect(await second.locator('html').getAttribute('data-skin')).toBe('chatgpt-like-dark');
     expect(await second.locator('html').getAttribute('data-header-brand')).toBe('favicon');
     expect(await second.evaluate('app.loadAppSettingsFromStorage()')).toMatchObject({
+      showWelcomeSlogan: false,
       showCaseGit: true,
       showGitStatus: true,
       gitStatusTree: false,
       gitStatusMaxRepos: 17,
     });
     expect(await second.locator('#appSettingsHeaderBrand option[value="favicon"]').textContent()).toBe('Ícone');
+    expect(await second.locator('#welcomeSlogan').getAttribute('hidden')).toBe('');
     expect(await second.locator('#caseGitChipMobile').evaluate((chip) => {
       chip.hidden = false;
       const badge = document.createElement('span');

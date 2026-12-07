@@ -616,7 +616,7 @@
         <aside class="home-sessions" id="homeSessions" hidden></aside>
         <div class="welcome-content">
           <h1 class="welcome-title">Codeman</h1>
-          <p class="welcome-desc">Manage AI Coding tools in persistent tmux sessions.</p>
+          <p class="welcome-desc" id="welcomeSlogan">Manage AI Coding tools in persistent tmux sessions.</p>
           <!-- Launchers (settings-ui.js renderWelcomeCliActions): one primary
                button for the first agent in the registry catalog, then a chip
                row for every other enabled CLI. The tunnel is not a launcher, so
@@ -2682,6 +2682,12 @@
                       <option value="name" selected>Name</option>
                       <option value="favicon">Icon</option>
                     </select>
+                  </div>
+                  <div class="set-row" data-search="welcome home screen slogan tagline tela inicial frase 标语">
+                    <div class="set-row-text">
+                      <span class="set-row-label" id="appSettingsWelcomeSloganLabel">Show Home Screen Slogan</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowWelcomeSlogan" aria-labelledby="appSettingsWelcomeSloganLabel" checked><span class="slider"></span></label>
                   </div>
                   <div class="set-row settings-home-link">
                     <button class="btn-toolbar" onclick="app.closeAppSettings(); app.goHome()">Go to main page</button>

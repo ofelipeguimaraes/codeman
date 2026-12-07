@@ -50,6 +50,7 @@ const browserSettings = z
     sessionLineageLines: z.boolean(),
     showSplitButton: z.boolean(),
     showLocalModelButton: z.boolean(),
+    showWelcomeSlogan: z.boolean(),
     conversationAgentCards: z.boolean(),
     showInstanceCount: z.boolean(),
     showVersion: z.boolean(),

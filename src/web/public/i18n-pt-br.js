@@ -2010,6 +2010,7 @@ window.CodemanPtBr = Object.freeze({
     'Mostra o logótipo CLI de cada agente antes do nome da sessão nas abas e na lista de abas da tela inicial. Off deixa o ponto de estado e o crachá SH da shell. As peças, os cabeçalhos divididos e os menus Executar mantêm os seus logótipos.',
   'Show fewer': 'Mostrar menos',
   'Server branding in the header': 'Identificação do servidor no cabeçalho',
+  'Show Home Screen Slogan': 'Mostrar slogan na tela inicial',
   'Show file browser panel on the right side': 'Mostrar o painel do navegador do lado direito',
   'Show folder': 'Mostrar pasta',
   'Show folder path below tab name and allow tab bar to wrap into multiple rows':

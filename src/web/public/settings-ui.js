@@ -522,6 +522,7 @@ Object.assign(CodemanApp.prototype, {
     const settings = this.loadAppSettingsFromStorage();
     document.getElementById('appSettingsDisplayName').value = settings.displayName || 'Codeman';
     document.getElementById('appSettingsHeaderBrand').value = this._headerBrandMode(settings);
+    document.getElementById('appSettingsShowWelcomeSlogan').checked = settings.showWelcomeSlogan !== false;
     document.getElementById('appSettingsLanguage').value = window.CodemanI18n?.normalizeLanguage?.(settings.language) || 'en';
     this._renderFaviconPicker(settings);
     document.getElementById('appSettingsClaudeMdPath').value = settings.defaultClaudeMdPath || '';
@@ -3264,6 +3265,7 @@ Object.assign(CodemanApp.prototype, {
         document.getElementById('appSettingsDisplayName').value
       ) || 'Codeman',
       headerBrand: document.getElementById('appSettingsHeaderBrand').value,
+      showWelcomeSlogan: document.getElementById('appSettingsShowWelcomeSlogan').checked,
       language: window.CodemanI18n?.normalizeLanguage(
         document.getElementById('appSettingsLanguage').value
       ) || 'en',
@@ -3542,6 +3544,7 @@ Object.assign(CodemanApp.prototype, {
       showAttachmentsButton: _ahb,
       showFileViewerButton: _fvb,
       headerBrand: _hb,
+      showWelcomeSlogan: _sws,
       // Desktop-only header button, per-device, and absent from
       // SettingsUpdateSchema (.strict()) — sending it 400s the whole PUT
       // (moving it into displayKeys alone is not the strip; this is).
@@ -5084,6 +5087,8 @@ Object.assign(CodemanApp.prototype, {
     const defaults = this.getDefaultSettings();
 
     document.documentElement.dataset.headerBrand = this._headerBrandMode(settings);
+    const welcomeSlogan = document.getElementById('welcomeSlogan');
+    if (welcomeSlogan) welcomeSlogan.hidden = settings.showWelcomeSlogan === false;
 
     // Tab pop-out (open-in-new-window) button: opt-in (App Settings → Tab Bar,
     // default OFF, per-device). Mirrored as a class on <html>: styles.css hides
@@ -5676,6 +5681,7 @@ Object.assign(CodemanApp.prototype, {
       'sessionLineageLines',
       'showSplitButton',
       'showLocalModelButton',
+      'showWelcomeSlogan',
       'conversationAgentCards',
       'showInstanceCount',
       'showVersion',

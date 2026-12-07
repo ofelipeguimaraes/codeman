@@ -517,6 +517,7 @@
     'Branding & Language': '品牌与语言',
     'Display Name': '显示名称',
     'Server branding in the header': '页眉中的服务器标识',
+    'Show Home Screen Slogan': '显示主页标语',
     Disable: '禁用',
     Favicon: '网站图标',
     Icon: '图标',
