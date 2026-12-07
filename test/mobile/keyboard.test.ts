@@ -163,12 +163,9 @@ describe('Virtual Keyboard', () => {
       }
     });
 
-    it('sits the bars on the keyboard with no safe-area band, and no terminal under them', async () => {
-      // The mock layer is the faithful iOS model: the layout viewport keeps its
-      // height and only the visual viewport shrinks, so KeyboardHandler lifts the
-      // fixed bars by translateY. Headless Chromium has no home indicator, so the
-      // 34px inset a Face ID iPhone reports under viewport-fit=cover is forced.
-      const { context, page } = await createDevicePage(device, 'about:blank', 'chromium');
+    it.each(['chromium', 'webkit'] as const)('anchors the bars to the app during keyboard resize in %s', async (engine) => {
+      // Force the safe-area inset and shrink only the visual viewport, as on iOS.
+      const { context, page } = await createDevicePage(device, 'about:blank', engine);
       try {
         await setupViewportMock(page);
         await page.goto(baseUrl, { waitUntil: WAIT.DOM_CONTENT_LOADED });
@@ -182,17 +179,36 @@ describe('Virtual Keyboard', () => {
           const rect = (sel: string) => (document.querySelector(sel) as HTMLElement | null)?.getBoundingClientRect();
           return {
             visualBottom: (window.visualViewport?.offsetTop ?? 0) + (window.visualViewport?.height ?? 0),
+            appTransform: getComputedStyle(document.querySelector('.app')!).transform,
             toolbar: rect('.toolbar'),
             accessory: rect('.keyboard-accessory-bar'),
             terminal: rect('#terminalContainer'),
           };
         });
-        // Flush on the keyboard: the old CSS left the toolbar 34px above it.
+        // Even at zero pan the app owns the fixed bars, so browser viewport
+        // adjustments cannot apply a second keyboard offset to them.
+        expect(layout.appTransform).not.toBe('none');
         expect(Math.abs(layout.toolbar!.bottom - layout.visualBottom)).toBeLessThanOrEqual(1);
         expect(Math.abs(layout.accessory!.bottom - layout.toolbar!.top)).toBeLessThanOrEqual(1);
         // The terminal's box ends where the bars begin, so its last row (the end of
         // the prompt being typed) is not painted under the accessory bar.
         expect(layout.terminal!.bottom).toBeLessThanOrEqual(layout.accessory!.top + 1);
+
+        const panned = await page.evaluate(() => {
+          const vv = window.visualViewport!;
+          Object.defineProperty(vv, 'offsetTop', { value: 60, configurable: true });
+          vv.dispatchEvent(new Event('scroll'));
+          return {
+            appTop: document.querySelector('.app')!.getBoundingClientRect().top,
+            toolbarBottom: document.querySelector('.toolbar')!.getBoundingClientRect().bottom,
+            visualBottom: vv.offsetTop + vv.height,
+          };
+        });
+        expect(panned.appTop).toBeCloseTo(60, 0);
+        expect(panned.toolbarBottom).toBeCloseTo(panned.visualBottom, 0);
+        await page.evaluate(() => Reflect.deleteProperty(window.visualViewport!, 'offsetTop'));
+        expect(await hideKeyboardViaMock(page)).toBe(true);
+        expect(await page.locator('.app').evaluate((el) => getComputedStyle(el).transform)).toBe('none');
       } finally {
         await context.close();
       }

@@ -443,17 +443,14 @@ const KeyboardHandler = {
       // on Chrome: offsetTop 285px with a 458px visual viewport in a 744px layout one).
       // The app is sized to the visual viewport but laid out at the top of the layout
       // viewport, so that pan left only the terminal's last line on screen. On phones,
-      // follow the pan while the keyboard is up, whatever has focus: without a pan
-      // (offsetTop 0, the usual case) nothing moves, and a focus change that keeps the
-      // pan cannot drop the shift. Every other branch clears it.
-      // ⚠️ The transform makes .app the box its position:fixed children (header,
-      // toolbar, accessory bar, the field) are placed against, so their keyboard lift
-      // below is measured from .app's bottom, not the layout viewport's, or they would
-      // be lifted twice on a partial pan. The case sheet (#mobileCasePickerModal) is
-      // inside .app too and takes the same lift.
+      // follow the pan while the keyboard is up, whatever has focus. Keep the
+      // transform even at offsetTop 0 so .app anchors its fixed bars. Some iOS
+      // browsers already move viewport-fixed elements above the keyboard; lifting
+      // them from the layout viewport as well sends the footer into the terminal.
       const appEl = document.querySelector('.app');
-      const pan = isSmallMedium ? Math.round(window.visualViewport.offsetTop || 0) : 0;
-      if (appEl) appEl.style.transform = pan > 0 ? `translateY(${pan}px)` : '';
+      const pan = Math.max(0, Math.round(window.visualViewport.offsetTop || 0));
+      const appAnchorsBars = isSmallMedium && appEl;
+      if (appEl) appEl.style.transform = isSmallMedium ? `translateY(${pan}px)` : '';
       // The layout viewport's height, which position:fixed bottoms are measured from.
       // ⚠️ Not window.innerHeight alone: on the first keyboard open after focusing the
       // pinned field, iOS Safari reported innerHeight as the shrunk visual height (323)
@@ -464,7 +461,7 @@ const KeyboardHandler = {
       const layoutHeight = Math.max(window.innerHeight, document.documentElement?.clientHeight || 0);
       const visualBottom = window.visualViewport.offsetTop + window.visualViewport.height;
       const keyboardOffset = Math.max(0, layoutHeight - visualBottom);
-      const insideLift = pan > 0 && appEl ? Math.max(0, pan + appEl.offsetHeight - visualBottom) : keyboardOffset;
+      const insideLift = appAnchorsBars ? Math.max(0, pan + appEl.offsetHeight - visualBottom) : keyboardOffset;
 
       if (isSmallMedium) {
         // Phones/small tablets: toolbar and accessory bar are position:fixed
