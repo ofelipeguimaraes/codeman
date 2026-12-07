@@ -33,6 +33,7 @@ import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import { STOCK_FAVICON_SVG, faviconCatalogPayload, resolveFaviconSvg } from './favicon-catalog.js';
+import { faviconVersion, renderFaviconPng, type FaviconPngShape, type FaviconPngSize } from './favicon-png.js';
 import fastifyMultipart from '@fastify/multipart';
 import { pasteImageDirInUseByOtherSession, startPasteImageGc, uploadDirs } from './paste-image-gc.js';
 import { CLEAN_EXIT_CLOSE_REASON, shouldCloseCleanlyExitedSession } from '../pane-exit-sweep.js';
@@ -1215,13 +1216,46 @@ export class WebServer extends EventEmitter {
         .type('image/svg+xml')
         .send(resolveFaviconSvg(settings) ?? STOCK_FAVICON_SVG);
     });
-    // The web app manifest, with the chosen icon first so an installed PWA follows it.
+    // The chosen icon as PNG, for the installed app (favicon-png.ts): Chrome prefers a
+    // PNG of the exact size over an SVG, and iOS reads only apple-touch-icon. With the
+    // default icon (or a render that failed) the stock PNG of that size is sent instead.
+    const faviconPngRoutes: Array<[string, FaviconPngSize, FaviconPngShape, string]> = [
+      ['/favicon-192.png', 192, 'any', 'icon-192.png'],
+      ['/favicon-512.png', 512, 'any', 'icon-512.png'],
+      ['/favicon-maskable-192.png', 192, 'maskable', 'icon-192.png'],
+      ['/favicon-maskable-512.png', 512, 'maskable', 'icon-512.png'],
+      // iOS rounds the corners itself and fills transparency with black: full bleed.
+      ['/apple-touch-icon.png', 180, 'maskable', 'icon-192.png'],
+    ];
+    for (const [route, size, shape, stockFile] of faviconPngRoutes) {
+      this.app.get(route, async (_req, reply) => {
+        const svg = resolveFaviconSvg(await this.readSettings(true));
+        reply.header('Cache-Control', 'no-cache');
+        if (svg !== null) {
+          try {
+            return reply.type('image/png').send(await renderFaviconPng(svg, size, shape));
+          } catch (err) {
+            console.warn(`[favicon] could not render ${route}, serving the stock icon:`, err);
+          }
+        }
+        return reply.type('image/png').sendFile(stockFile, join(__dirname, 'public'));
+      });
+    }
+    // The web app manifest. With a chosen icon, its PNG renders replace the stock ones
+    // (Chrome picks an exact-size PNG over an SVG, so leaving the stock PNGs listed made
+    // every install show the stock icon). `?v=` changes with the icon, so a browser
+    // that compares an installed app's icon URLs sees the change.
     this.app.get('/manifest.json', async (_req, reply) => {
       const manifest = JSON.parse(this.manifestTemplate) as { icons?: unknown[] };
-      if (resolveFaviconSvg(await this.readSettings(true)) !== null) {
+      const svg = resolveFaviconSvg(await this.readSettings(true));
+      if (svg !== null) {
+        const v = faviconVersion(svg);
         manifest.icons = [
-          { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-          ...(manifest.icons ?? []),
+          { src: `favicon-192.png?v=${v}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: `favicon-512.png?v=${v}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: `favicon-maskable-192.png?v=${v}`, sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: `favicon-maskable-512.png?v=${v}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+          { src: `favicon.svg?v=${v}`, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
         ];
       }
       return reply.header('Cache-Control', 'no-cache').type('application/manifest+json').send(manifest);
@@ -2082,6 +2116,11 @@ export class WebServer extends EventEmitter {
       html = html.replace(/<link rel="icon" type="image\/svg\+xml" href="([^"]*)">/, (_link, stockHref: string) => {
         return `<link rel="icon" type="image/svg+xml" href="${href}" data-stock-href="${stockHref}">`;
       });
+      // The home-screen icon on iOS, which reads no manifest icons.
+      html = html.replace(
+        '<link rel="apple-touch-icon" href="icon-192.png">',
+        `<link rel="apple-touch-icon" href="apple-touch-icon.png?v=${faviconVersion(faviconSvg)}">`
+      );
     }
     const faviconCatalogJson = escapeScriptJson(JSON.stringify(faviconCatalogPayload()));
     html = html.replace('</head>', () => `<script>window.__codemanFavicons=${faviconCatalogJson};</script>\n</head>`);
