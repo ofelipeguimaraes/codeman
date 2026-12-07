@@ -1,139 +1,168 @@
-//! A Dock icon of the user's choosing (View > Dock Icon).
+//! The Dock icon (View > Dock Icon): any icon of the browser-tab icon catalogue
+//! (App Settings > Appearance > Icon on the web page), in any of its colours.
 //!
-//! The chosen image is checked first (AppKit must be able to read it), then
-//! copied next to the app's settings as `dock-icon.<ext>`, so moving or
-//! deleting the original keeps the icon. The copy is what the config names and
-//! what every launch puts on the Dock with `setApplicationIconImage`.
+//! The catalogue is `assets/favicons.json`, generated from
+//! `src/web/favicon-catalog.ts` (`npm run generate:desktop-favicons`, pinned by
+//! `test/desktop-favicons-sync.test.ts`), so the Dock offers exactly what the
+//! page offers. An icon is an SVG template with `{bg}`, `{fg}` and `{ink}`
+//! slots filled from a palette, and AppKit draws SVG itself (NSImage), so
+//! nothing is rasterized ahead of time.
 //!
-//! That call changes the icon of the RUNNING app only: nothing in the bundle is
-//! touched (which would break its code signature), so a Dock icon kept in the
-//! Dock shows the app's own icon again while Codeman is not running.
+//! `setApplicationIconImage` changes the icon of the RUNNING app only: the
+//! bundle is never touched (its code signature stays valid), so an icon kept in
+//! the Dock shows Codeman's own icon while the app is not running.
 
-use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use serde::Deserialize;
+use std::sync::OnceLock;
 
-/// The file name of the stored copy, without its extension.
-const STORED_STEM: &str = "dock-icon";
+use crate::config::DockIcon;
 
-/// The image types the picker offers, all of which NSImage reads.
-pub const EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "icns", "heic", "tiff", "tif", "gif"];
+const CATALOGUE_JSON: &str = include_str!("../assets/favicons.json");
 
-/// The lowercase extension of `path` when it is one the picker offers.
-pub fn usable_extension(path: &Path) -> Option<String> {
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
-    EXTENSIONS.contains(&ext.as_str()).then_some(ext)
+#[derive(Debug, Deserialize)]
+pub struct Icon {
+    pub id: String,
+    pub label: String,
+    pub group: String,
+    pub svg: String,
 }
 
-/// Copies `source` into `dir` as `dock-icon.<ext>` and returns the copy's
-/// path. Copies of another type left by an earlier choice are removed, so the
-/// folder only ever holds the one in use.
-pub fn store(source: &Path, dir: &Path) -> io::Result<PathBuf> {
-    let ext = usable_extension(source)
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "not an image type the Dock icon takes"))?;
-    fs::create_dir_all(dir)?;
-    let target = dir.join(format!("{STORED_STEM}.{ext}"));
-    // Copied under a temporary name and renamed, so a failed copy never
-    // leaves half an image where the next launch reads it.
-    let tmp = dir.join(format!(".{STORED_STEM}.{ext}.tmp"));
-    fs::copy(source, &tmp)?;
-    fs::rename(&tmp, &target)?;
-    remove_stored_except(dir, Some(&target));
-    Ok(target)
+#[derive(Debug, Deserialize)]
+pub struct Palette {
+    pub id: String,
+    pub label: String,
+    pub bg: String,
+    pub fg: String,
+    pub ink: String,
 }
 
-/// Removes every stored copy in `dir` but `keep`.
-pub fn remove_stored_except(dir: &Path, keep: Option<&Path>) {
-    for ext in EXTENSIONS {
-        let path = dir.join(format!("{STORED_STEM}.{ext}"));
-        if Some(path.as_path()) != keep {
-            let _ = fs::remove_file(path);
-        }
+#[derive(Debug, Deserialize)]
+pub struct Defaults {
+    pub icon: String,
+    pub color: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Catalogue {
+    pub icons: Vec<Icon>,
+    pub palettes: Vec<Palette>,
+    pub defaults: Defaults,
+}
+
+/// The embedded catalogue. It is generated and tested, so a parse failure is
+/// a build defect: the menu then simply offers nothing.
+pub fn catalogue() -> &'static Catalogue {
+    static CATALOGUE: OnceLock<Catalogue> = OnceLock::new();
+    CATALOGUE.get_or_init(|| {
+        serde_json::from_str(CATALOGUE_JSON).unwrap_or_else(|e| {
+            eprintln!("codeman-desktop: the Dock icon catalogue does not parse: {e}");
+            Catalogue {
+                icons: Vec::new(),
+                palettes: Vec::new(),
+                defaults: Defaults {
+                    icon: String::new(),
+                    color: String::new(),
+                },
+            }
+        })
+    })
+}
+
+/// The heading of a catalogue group in the Icon menu.
+pub fn group_label(group: &str) -> &str {
+    match group {
+        "buddy" => "Buddies",
+        "robot" => "Robots",
+        "tech" => "Tech",
+        other => other,
     }
 }
 
-/// Puts the image at `path` on the Dock, or the app's own icon for None.
-/// False when the image could not be read (the Dock is then left as it was).
-/// Main thread only.
-#[cfg(target_os = "macos")]
-pub fn apply(path: Option<&Path>) -> bool {
-    imp::apply(path)
+/// The icon and palette a choice names, each falling back to the catalogue's
+/// default when unknown (the web page's rule), so an id a later catalogue
+/// dropped still shows something.
+pub fn resolve(choice: &DockIcon) -> Option<(&'static Icon, &'static Palette)> {
+    let c = catalogue();
+    let icon = c
+        .icons
+        .iter()
+        .find(|i| i.id == choice.icon)
+        .or_else(|| c.icons.iter().find(|i| i.id == c.defaults.icon))?;
+    let palette = c
+        .palettes
+        .iter()
+        .find(|p| p.id == choice.color)
+        .or_else(|| c.palettes.iter().find(|p| p.id == c.defaults.color))?;
+    Some((icon, palette))
 }
 
-/// Asks for an image with the system's open panel. None when cancelled.
-/// Main thread only.
+/// The SVG of `icon` in `palette`. With `dock_margin` the 64-unit tile gets the
+/// margin macOS app icons keep around their body (about a tenth of the canvas
+/// on each side), so it sits in the Dock at the size of its neighbours.
+pub fn svg(icon: &Icon, palette: &Palette, dock_margin: bool) -> String {
+    let filled = icon
+        .svg
+        .replace("{bg}", &palette.bg)
+        .replace("{fg}", &palette.fg)
+        .replace("{ink}", &palette.ink);
+    match dock_margin {
+        true => filled.replacen("viewBox=\"0 0 64 64\"", "viewBox=\"-7 -7 78 78\"", 1),
+        false => filled,
+    }
+}
+
+/// Puts `choice` on the Dock, or the app's own icon for None. False when the
+/// image could not be drawn (macOS older than 13 has no SVG in NSImage); the
+/// Dock is then left as it was. Main thread only.
 #[cfg(target_os = "macos")]
-pub fn choose() -> Option<PathBuf> {
-    imp::choose()
+pub fn apply(choice: Option<&DockIcon>) -> bool {
+    match choice {
+        None => imp::set_dock_image(None),
+        Some(choice) => match resolve(choice) {
+            Some((icon, palette)) => imp::set_dock_image(Some(&svg(icon, palette, true))),
+            None => false,
+        },
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn apply(_path: Option<&Path>) -> bool {
+pub fn apply(_choice: Option<&DockIcon>) -> bool {
     false
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn choose() -> Option<PathBuf> {
-    None
 }
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use std::path::{Path, PathBuf};
-
     use objc2::rc::Retained;
     use objc2::AllocAnyThread;
-    use objc2_app_kit::{NSApplication, NSImage, NSModalResponseOK, NSOpenPanel};
-    use objc2_foundation::{MainThreadMarker, NSArray, NSString};
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::{MainThreadMarker, NSData, NSSize};
 
-    use super::EXTENSIONS;
+    fn image(svg: &str) -> Option<Retained<NSImage>> {
+        let data = NSData::with_bytes(svg.as_bytes());
+        let image = NSImage::initWithData(NSImage::alloc(), &data)?;
+        image.isValid().then_some(image)
+    }
 
-    pub(super) fn apply(path: Option<&Path>) -> bool {
+    pub(super) fn set_dock_image(svg: Option<&str>) -> bool {
         let Some(mtm) = MainThreadMarker::new() else {
             return false;
         };
-        let app = NSApplication::sharedApplication(mtm);
-        let image: Option<Retained<NSImage>> = match path {
+        let image = match svg {
             None => None,
-            Some(path) => {
-                let Some(text) = path.to_str() else {
-                    return false;
-                };
-                let file = NSString::from_str(text);
-                let image = NSImage::initWithContentsOfFile(NSImage::alloc(), &file);
-                // An NSImage with no representation is a file AppKit could
-                // open but not decode: refuse it rather than blank the Dock.
-                match image {
-                    Some(image) if image.isValid() => Some(image),
-                    _ => return false,
+            Some(svg) => match image(svg) {
+                Some(image) => {
+                    // Drawn from vectors at the size the Dock asks for; this is
+                    // only the nominal size.
+                    image.setSize(NSSize::new(1024.0, 1024.0));
+                    Some(image)
                 }
-            }
+                None => return false,
+            },
         };
+        let app = NSApplication::sharedApplication(mtm);
         // SAFETY: on the main thread (checked above); nil restores the bundle's icon.
         unsafe { app.setApplicationIconImage(image.as_deref()) };
         true
-    }
-
-    pub(super) fn choose() -> Option<PathBuf> {
-        let mtm = MainThreadMarker::new()?;
-        let panel = NSOpenPanel::openPanel(mtm);
-        panel.setCanChooseFiles(true);
-        panel.setCanChooseDirectories(false);
-        panel.setAllowsMultipleSelection(false);
-        panel.setMessage(Some(&NSString::from_str("Choose an image for Codeman's Dock icon")));
-        panel.setPrompt(Some(&NSString::from_str("Use Image")));
-        let types: Vec<Retained<NSString>> = EXTENSIONS.iter().map(|e| NSString::from_str(e)).collect();
-        let types = NSArray::from_retained_slice(&types);
-        // Deprecated for allowedContentTypes (UniformTypeIdentifiers), which
-        // would add a framework for this one call; it still filters by
-        // extension on every macOS the app supports.
-        #[allow(deprecated)]
-        panel.setAllowedFileTypes(Some(&types));
-        if panel.runModal() != NSModalResponseOK {
-            return None;
-        }
-        let url = panel.URLs().firstObject()?;
-        url.path().map(|p| PathBuf::from(p.to_string()))
     }
 }
 
@@ -141,42 +170,42 @@ mod imp {
 mod tests {
     use super::*;
 
-    fn tmp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("codeman-dock-icon-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
+    #[test]
+    fn the_catalogue_parses_and_names_its_defaults() {
+        let c = catalogue();
+        assert!(c.icons.len() >= 20, "{} icons", c.icons.len());
+        assert!(c.palettes.len() >= 10, "{} palettes", c.palettes.len());
+        assert!(c.icons.iter().any(|i| i.id == c.defaults.icon));
+        assert!(c.palettes.iter().any(|p| p.id == c.defaults.color));
+        for icon in &c.icons {
+            assert!(
+                icon.svg.contains("viewBox=\"0 0 64 64\""),
+                "{} has another viewBox",
+                icon.id
+            );
+        }
     }
 
     #[test]
-    fn only_image_types_are_usable() {
-        assert_eq!(usable_extension(Path::new("/a/b.PNG")), Some("png".into()));
-        assert_eq!(usable_extension(Path::new("/a/b.icns")), Some("icns".into()));
-        assert_eq!(usable_extension(Path::new("/a/b.txt")), None);
-        assert_eq!(usable_extension(Path::new("/a/b")), None);
+    fn unknown_ids_fall_back_to_the_defaults() {
+        let c = catalogue();
+        let choice = DockIcon {
+            icon: "gone".into(),
+            color: "gone".into(),
+        };
+        let (icon, palette) = resolve(&choice).unwrap();
+        assert_eq!(icon.id, c.defaults.icon);
+        assert_eq!(palette.id, c.defaults.color);
     }
 
     #[test]
-    fn storing_keeps_one_copy_and_survives_the_original() {
-        let dir = tmp_dir("store");
-        let src = dir.join("source");
-        fs::create_dir_all(&src).unwrap();
-        let png = src.join("mine.png");
-        fs::write(&png, b"png bytes").unwrap();
-        let stored = store(&png, &dir).unwrap();
-        assert_eq!(stored, dir.join("dock-icon.png"));
-        fs::remove_file(&png).unwrap();
-        assert_eq!(fs::read(&stored).unwrap(), b"png bytes");
-
-        let icns = src.join("other.icns");
-        fs::write(&icns, b"icns bytes").unwrap();
-        let stored = store(&icns, &dir).unwrap();
-        assert_eq!(stored, dir.join("dock-icon.icns"));
-        assert!(!dir.join("dock-icon.png").exists());
-
-        assert!(store(&src.join("notes.txt"), &dir).is_err());
-        remove_stored_except(&dir, None);
-        assert!(!stored.exists());
-        let _ = fs::remove_dir_all(&dir);
+    fn the_svg_is_filled_and_given_the_dock_margin() {
+        let c = catalogue();
+        let (icon, palette) = (&c.icons[0], &c.palettes[0]);
+        let plain = svg(icon, palette, false);
+        assert!(!plain.contains("{bg}") && !plain.contains("{fg}") && !plain.contains("{ink}"));
+        assert!(plain.contains(&palette.bg));
+        let docked = svg(icon, palette, true);
+        assert!(docked.contains("viewBox=\"-7 -7 78 78\""));
     }
 }

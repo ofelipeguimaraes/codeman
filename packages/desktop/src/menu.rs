@@ -5,7 +5,8 @@ use muda::{AboutMetadata, CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Sub
 
 use crate::tabs::{PALETTE, PALETTE_NAMES};
 
-use crate::config::Config;
+use crate::config::{Config, DockIcon};
+use crate::dock_icon;
 use crate::keep_awake::{self, Mode};
 use crate::logo::{self, BlinkStyle, Signal};
 use crate::{APP_NAME, VERSION};
@@ -147,8 +148,7 @@ pub struct AppMenu {
     pub start_fullscreen: CheckMenuItem,
     /// View > Dock Icon: checked while the Dock shows the app's own icon.
     pub dock_icon_default: CheckMenuItem,
-    /// View > Dock Icon: checked while it shows an image the user chose.
-    pub dock_icon_custom: CheckMenuItem,
+
     /// The one switch for the logo. None on a Mac without a lit logo, which has no
     /// such menu.
     pub logo_switch: Option<CheckMenuItem>,
@@ -269,6 +269,18 @@ impl AppMenu {
     }
 }
 
+/// The chosen icon and colour, or the catalogue's defaults while the Dock
+/// shows the app's own icon (what a first pick starts from).
+pub fn dock_icon_choice(config: &Config) -> DockIcon {
+    config.dock_icon.clone().unwrap_or_else(|| {
+        let d = &dock_icon::catalogue().defaults;
+        DockIcon {
+            icon: d.icon.clone(),
+            color: d.color.clone(),
+        }
+    })
+}
+
 pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
     let bar = Menu::new();
     let about = PredefinedMenuItem::about(
@@ -335,19 +347,20 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
         config.start_fullscreen,
         None,
     );
-    // The custom item only shows the state: choosing an image is the item
-    // under it, and a click on it puts the check back (main.rs).
-    let custom = config.dock_icon.is_some();
-    let dock_icon_default = CheckMenuItem::with_id(menu_id::DOCK_ICON_DEFAULT, "Codeman Icon", true, !custom, None);
-    let dock_icon_custom = CheckMenuItem::new("Custom Image", false, custom, None);
+    let dock_icon_default = CheckMenuItem::with_id(
+        menu_id::DOCK_ICON_DEFAULT,
+        "Codeman Icon",
+        true,
+        config.dock_icon.is_none(),
+        None,
+    );
     let dock_icon = Submenu::with_items(
         "Dock Icon",
         true,
         &[
             &dock_icon_default,
-            &dock_icon_custom,
             &PredefinedMenuItem::separator(),
-            &MenuItem::with_id(menu_id::DOCK_ICON_CHOOSE, "Choose Image\u{2026}", true, None),
+            &MenuItem::with_id(menu_id::DOCK_ICON_CHOOSE, "Choose Icon\u{2026}", true, None),
         ],
     )?;
     let view = Submenu::with_items(
@@ -488,7 +501,7 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
         help_menu,
         start_fullscreen,
         dock_icon_default,
-        dock_icon_custom,
+
         logo_switch,
         logo_styles,
         keep_awake,

@@ -75,10 +75,23 @@ pub struct Config {
     /// tabs does (the most recent server, or `Some("")` for none).
     #[serde(deserialize_with = "lenient_string", skip_serializing_if = "Option::is_none")]
     pub default_store_server: Option<String>,
-    /// The Dock icon the user chose (View > Dock Icon, dock_icon.rs): the copy
-    /// kept next to this file. None: the app's own icon.
-    #[serde(deserialize_with = "lenient_string", skip_serializing_if = "Option::is_none")]
-    pub dock_icon: Option<String>,
+    /// The Dock icon the user chose (View > Dock Icon, dock_icon.rs): an icon
+    /// and a colour of the favicon catalogue. None: the app's own icon. Read
+    /// leniently, like `window`.
+    #[serde(deserialize_with = "lenient_dock_icon", skip_serializing_if = "Option::is_none")]
+    pub dock_icon: Option<DockIcon>,
+}
+
+/// An icon and a colour of the favicon catalogue, by id (dock_icon.rs).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DockIcon {
+    pub icon: String,
+    pub color: String,
+}
+
+fn lenient_dock_icon<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<DockIcon>, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 /// One saved tab: the server it is for, and what the user made of it.
@@ -1021,6 +1034,29 @@ mod tests {
         let (again, _) = Config::load_from(&path);
         assert_eq!(again.tabs, c.tabs);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_dock_icon_round_trips_and_a_bad_value_reads_as_none() {
+        let c = Config {
+            dock_icon: Some(DockIcon {
+                icon: "robot-tv".into(),
+                color: "grape".into(),
+            }),
+            ..Config::default()
+        };
+        let text = serde_json::to_string(&c).unwrap();
+        assert!(text.contains(r#""dockIcon":{"icon":"robot-tv","color":"grape"}"#));
+        assert_eq!(serde_json::from_str::<Config>(&text).unwrap().dock_icon, c.dock_icon);
+        for bad in [
+            r#"{"dockIcon":"/tmp/x.png"}"#,
+            r#"{"dockIcon":{"icon":1}}"#,
+            r#"{"dockIcon":null}"#,
+        ] {
+            let c: Config = serde_json::from_str(bad).unwrap();
+            assert_eq!(c.dock_icon, None, "{bad}");
+        }
+        assert!(!serde_json::to_string(&Config::default()).unwrap().contains("dockIcon"));
     }
 
     #[test]

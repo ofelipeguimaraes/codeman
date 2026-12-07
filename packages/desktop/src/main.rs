@@ -39,6 +39,7 @@ mod assets;
 mod config;
 mod credentials;
 mod dock_icon;
+mod dock_picker;
 mod gui_install;
 mod keep_awake;
 // The pure half is only used by the macOS half and the tests.
@@ -78,7 +79,7 @@ use wry::http::{HeaderMap, HeaderValue};
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, Rect as ViewRect, WebView, WebViewBuilder};
 
 use agents::{Detail, DetailPoll, Poller};
-use config::{Config, Rect, TabEntry, WindowFrame};
+use config::{Config, DockIcon, Rect, TabEntry, WindowFrame};
 use credentials::Keychain;
 use login::{choose_login, update_keychain, KeychainUpdate, ProbedLogin};
 use logo::{BlinkStyle, Signal};
@@ -154,6 +155,9 @@ const OVERVIEW_TITLE: &str = "All Servers";
 
 enum UserEvent {
     Menu(MenuEvent),
+    /// A click in the Dock icon picker (dock_picker.rs), already checked
+    /// against the catalogue.
+    DockPick(dock_picker::Pick),
     /// A message from a tab's connect page, its server page or a pop-out.
     Ipc {
         view: ViewId,
@@ -600,6 +604,8 @@ struct App {
     /// Tabs closed this run, newest last, for Reopen Closed Tab.
     closed: Vec<TabEntry>,
     popouts: HashMap<WindowId, Popout>,
+    /// View > Dock Icon > Choose Icon…, while open.
+    dock_picker: Option<dock_picker::DockPicker>,
     /// The strip, the overview and the Server menu need drawing again; done
     /// once per turn of the event loop.
     strip_dirty: bool,
@@ -716,6 +722,7 @@ fn main() {
         next_view: 1,
         closed: Vec::new(),
         popouts: HashMap::new(),
+        dock_picker: None,
         strip_dirty: true,
         overview_dirty: false,
         menu_dirty: true,
@@ -1344,6 +1351,12 @@ impl App {
         target: &EventLoopWindowTarget<UserEvent>,
         control_flow: &mut ControlFlow,
     ) {
+        if self.dock_picker.as_ref().is_some_and(|p| p.id() == id) {
+            if matches!(event, WindowEvent::CloseRequested) {
+                self.dock_picker = None;
+            }
+            return;
+        }
         let main = id == self.main_window.id();
         match event {
             WindowEvent::CloseRequested if !main => self.remove_popout(id),
@@ -1396,6 +1409,7 @@ impl App {
             },
             UserEvent::Strip(cmd) => self.on_strip_cmd(cmd),
             UserEvent::Overview(cmd) => self.on_overview_cmd(cmd),
+            UserEvent::DockPick(pick) => self.on_dock_pick(pick),
             UserEvent::ProbeDone(done) => self.on_probe_done(*done),
             UserEvent::ToConnectPage { tab, msg } => {
                 if self.choosing(tab) {
@@ -2557,6 +2571,9 @@ impl App {
                     }
                 }
             },
+            menu_id::WINDOW_CLOSE if self.dock_picker.as_ref().is_some_and(|p| p.window.is_focused()) => {
+                self.dock_picker = None;
+            }
             menu_id::WINDOW_CLOSE => match self.focused_popout() {
                 Some(window) => self.remove_popout(window),
                 None => self.close_main_window(target, control_flow),
@@ -2572,8 +2589,8 @@ impl App {
             menu_id::ADD_AGENT => self.add_agent(),
             menu_id::RELOAD => self.reload_focused(),
             menu_id::LOGO_BLINK => self.toggle_logo_blink(),
-            menu_id::DOCK_ICON_DEFAULT => self.reset_dock_icon(),
-            menu_id::DOCK_ICON_CHOOSE => self.choose_dock_icon(),
+            menu_id::DOCK_ICON_DEFAULT => self.set_dock_icon(None),
+            menu_id::DOCK_ICON_CHOOSE => self.open_dock_picker(target),
             menu_id::START_FULLSCREEN => {
                 let value = self.menu.start_fullscreen.is_checked();
                 self.config.start_fullscreen = value;
@@ -3616,85 +3633,65 @@ impl App {
         }
     }
 
-    /// Puts the Dock icon the config names on the Dock, at launch. A copy that
-    /// is gone or unreadable leaves the app's own icon and says so on stderr;
-    /// the config keeps naming it, so the menu still says Custom Image.
+    /// Puts the Dock icon the config names on the Dock, at launch. One that
+    /// cannot be drawn (macOS before 13 has no SVG in NSImage) leaves the
+    /// app's own icon and says so on stderr.
     fn apply_saved_dock_icon(&mut self) {
-        if let Some(path) = self.config.dock_icon.clone() {
-            if !dock_icon::apply(Some(Path::new(&path))) {
-                eprintln!("codeman-desktop: could not read the Dock icon {path}; showing Codeman's own");
-            }
+        if self.config.dock_icon.is_some() && !dock_icon::apply(self.config.dock_icon.as_ref()) {
+            eprintln!("codeman-desktop: could not draw the chosen Dock icon; showing Codeman's own");
         }
     }
 
-    /// View > Dock Icon > Codeman Icon: back to the app's own icon, and the
-    /// stored copy is removed.
-    fn reset_dock_icon(&mut self) {
-        dock_icon::apply(None);
-        if let Some(dir) = self.config_path.as_deref().and_then(Path::parent) {
-            dock_icon::remove_stored_except(dir, None);
-        }
-        if self.config.dock_icon.take().is_some() {
-            self.config_dirty = true;
-        }
-        self.sync_dock_icon_menu();
-    }
-
-    /// View > Dock Icon > Choose Image…: the image is tried on the Dock first,
-    /// and only an image AppKit can show is copied and remembered.
-    fn choose_dock_icon(&mut self) {
-        if let Some(source) = dock_icon::choose() {
-            self.use_dock_icon(&source);
-        }
-        self.sync_dock_icon_menu();
-    }
-
-    fn use_dock_icon(&mut self, source: &Path) {
-        let Some(dir) = self
-            .config_path
-            .as_deref()
-            .and_then(Path::parent)
-            .map(Path::to_path_buf)
-        else {
-            macos_message(
-                "Could not change the Dock icon",
-                "The app has no folder for its settings.",
-            );
-            return;
-        };
-        if dock_icon::usable_extension(source).is_none() || !dock_icon::apply(Some(source)) {
-            macos_message(
-                "Could not use this image",
-                "Choose a PNG, JPEG, HEIC, TIFF, GIF or ICNS image. A square image of 1024 x 1024 looks best.",
-            );
-            return;
-        }
-        match dock_icon::store(source, &dir) {
-            Ok(stored) => {
-                dock_icon::apply(Some(&stored));
-                self.config.dock_icon = Some(stored.display().to_string());
+    /// View > Dock Icon: Codeman Icon (None), or an icon or a colour of the
+    /// catalogue, the other half kept from the current choice.
+    fn set_dock_icon(&mut self, choice: Option<DockIcon>) {
+        let changed = self.config.dock_icon != choice;
+        if dock_icon::apply(choice.as_ref()) {
+            self.config.dock_icon = choice;
+            if changed {
                 self.config_dirty = true;
             }
-            Err(e) => {
-                // The image is on the Dock for now, but would not be at the next launch.
-                self.apply_saved_dock_icon();
-                if self.config.dock_icon.is_none() {
-                    dock_icon::apply(None);
-                }
-                macos_message(
-                    "Could not keep this image",
-                    &format!("It could not be copied next to the app's settings: {e}"),
-                );
-            }
+        } else {
+            macos_message(
+                "Could not change the Dock icon",
+                "This version of macOS cannot draw the icon. Codeman's own icon stays on the Dock.",
+            );
+        }
+        // muda flips a check item on every click, so the mark is set again
+        // from the config whatever happened.
+        self.menu.dock_icon_default.set_checked(self.config.dock_icon.is_none());
+        if let Some(picker) = &self.dock_picker {
+            picker.show_state(&menu::dock_icon_choice(&self.config), self.config.dock_icon.is_some());
         }
     }
 
-    /// The two check marks of View > Dock Icon, from the config (muda flips a
-    /// check item on every click, so they are set again after each one).
-    fn sync_dock_icon_menu(&mut self) {
-        let custom = self.config.dock_icon.is_some();
-        self.menu.dock_icon_default.set_checked(!custom);
-        self.menu.dock_icon_custom.set_checked(custom);
+    /// View > Dock Icon > Choose Icon…: the picker, or the one already open.
+    fn open_dock_picker(&mut self, target: &EventLoopWindowTarget<UserEvent>) {
+        if let Some(picker) = &self.dock_picker {
+            picker.window.set_focus();
+            return;
+        }
+        let choice = menu::dock_icon_choice(&self.config);
+        match dock_picker::DockPicker::open(
+            target,
+            self.proxy.clone(),
+            &choice,
+            self.config.dock_icon.is_some(),
+            UserEvent::DockPick,
+        ) {
+            Ok(picker) => self.dock_picker = Some(picker),
+            Err(e) => macos_message("Could not open the Dock icon picker", &e),
+        }
+    }
+
+    fn on_dock_pick(&mut self, pick: dock_picker::Pick) {
+        let current = menu::dock_icon_choice(&self.config);
+        match pick {
+            dock_picker::Pick::Default => self.set_dock_icon(None),
+            dock_picker::Pick::Icon(icon) => self.set_dock_icon(Some(DockIcon { icon, ..current })),
+            dock_picker::Pick::Color(color) => self.set_dock_icon(Some(DockIcon { color, ..current })),
+            dock_picker::Pick::Close => self.dock_picker = None,
+        }
     }
 
     fn save_config(&mut self) {
