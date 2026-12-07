@@ -15,8 +15,10 @@ function loadCodemanAppClass() {
     ['planUsageChip', chip],
     ['mobilePlanUsageRows', mobile],
   ]);
+  const resets: { dataset: { resetAt: string }; textContent: string; title: string; closest: () => boolean }[] = [];
   const context = vm.createContext({
     console,
+    Date,
     performance,
     setInterval: vi.fn(),
     clearInterval: vi.fn(),
@@ -28,6 +30,7 @@ function loadCodemanAppClass() {
     document: {
       addEventListener: vi.fn(),
       getElementById: (id: string) => elements.get(id) ?? null,
+      querySelectorAll: () => resets,
     },
     localStorage: {
       length: 0,
@@ -44,12 +47,40 @@ function loadCodemanAppClass() {
     CodemanApp: (context as { __CodemanApp: new () => unknown }).__CodemanApp,
     chip,
     mobile,
+    resets,
   };
 }
 
 type UsageApp = { updatePlanUsageChip: (data: unknown) => void };
 
 describe('header plan usage chip', () => {
+  it('refreshes the countdown and expires it without a new telemetry snapshot', () => {
+    vi.useFakeTimers();
+    try {
+      const { CodemanApp, resets } = loadCodemanAppClass();
+      const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp;
+      const resetAt = Date.now() + 127_000;
+      const header = { dataset: { resetAt: String(resetAt) }, textContent: '', title: '', closest: () => false };
+      const panel = { ...header, closest: () => true };
+      resets.push(header, panel);
+
+      app.updatePlanUsageChip({ sevenDay: { usedPercentage: 30, resetAt } });
+      expect(header.textContent).toBe('↻ 2m');
+      expect(panel.textContent).toBe('Resets in 2m');
+      expect(panel.title).toContain(new Date(resetAt).toLocaleString());
+
+      vi.advanceTimersByTime(15_000);
+      expect(panel.textContent).toBe('Resets in 1m');
+      vi.advanceTimersByTime(60_000);
+      expect(panel.textContent).toBe('Resets in <1m');
+      vi.advanceTimersByTime(60_000);
+      expect(panel.textContent).toBe('Reset time passed');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows Antigravity quota groups in the header and in the phone popover', () => {
     const { CodemanApp, chip, mobile } = loadCodemanAppClass();
     const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp & {

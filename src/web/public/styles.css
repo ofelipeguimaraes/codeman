@@ -13808,6 +13808,11 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 .header-plan-usage .pu-val {
   font-weight: 700;
 }
+.pu-reset {
+  color: var(--text-muted);
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+}
 .header-plan-usage .pu-sep {
   margin: 0 7px;
   color: var(--text-dim);
@@ -13953,6 +13958,20 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   border-radius: 10px;
   background: var(--control-bg, transparent);
   font-variant-numeric: tabular-nums;
+}
+
+.mobile-plan-usage .pu-win:has(.pu-reset) {
+  grid-template-areas:
+    "ring label"
+    "ring value"
+    "reset reset"
+    "meter meter";
+}
+
+.mobile-plan-usage .pu-reset {
+  grid-area: reset;
+  font-size: 0.7rem;
+  line-height: 1.2;
 }
 
 .mobile-plan-usage .pu-win .pu-ring,
@@ -24601,6 +24620,17 @@ html[data-header-stats='tiles'] .header-plan-usage .pu-val {
   font-variant-numeric: tabular-nums;
 }
 
+html[data-header-stats='tiles'] .header-plan-usage .pu-win:has(.pu-reset) {
+  grid-template-columns: auto auto;
+  column-gap: 5px;
+}
+
+html[data-header-stats='tiles'] .header-plan-usage .pu-reset {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+}
+
 /* Plan values keep their green/yellow/red; the stat values read as plain text
    unless they are running high. */
 html[data-header-stats='tiles'] .header-system-stats .stat-value:not(.high),
@@ -24653,6 +24683,10 @@ html[data-header-stats='tiles'] .header-plan-usage .pu-meter > i {
   height: 100%;
   border-radius: 1px;
   background: currentColor;
+}
+
+html[data-header-stats='tiles'] .header-plan-usage .pu-meter {
+  grid-column: 1 / -1;
 }
 
 html[data-header-stats='tiles'] .header-plan-usage {

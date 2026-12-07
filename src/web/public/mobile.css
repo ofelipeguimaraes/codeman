@@ -635,6 +635,14 @@ html.mobile-init .file-browser-panel {
       margin-top: 3px;
     }
 
+    .mobile-plan-usage .pu-win:has(.pu-reset) {
+      padding-block: 2px;
+    }
+
+    .mobile-plan-usage .pu-win:has(.pu-reset) .pu-meter {
+      margin-top: 1px;
+    }
+
     .mss-network {
       padding-block: 4px;
     }

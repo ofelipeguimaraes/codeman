@@ -31,7 +31,19 @@ afterAll(async () => {
 async function open(page: Page) {
   await page.route('**/sw.js*', (route) => route.abort());
   await page.addInitScript((data) => {
-    localStorage.setItem('codeman:planUsage', JSON.stringify({ t: Date.now(), data }));
+    const now = Date.now();
+    const snapshot = {
+      ...data,
+      sevenDay: { ...data.sevenDay, resetAt: now + 53.5 * 3_600_000 },
+      antigravity: {
+        ...data.antigravity,
+        thirdParty: {
+          ...data.antigravity.thirdParty,
+          sevenDay: { ...data.antigravity.thirdParty.sevenDay, resetAt: now - 3_600_000 },
+        },
+      },
+    };
+    localStorage.setItem('codeman:planUsage', JSON.stringify({ t: now, data: snapshot }));
   }, usage);
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.locator('body.app-loaded').waitFor();
@@ -78,6 +90,9 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     expect(await button.isVisible()).toBe(false);
     expect(await labels()).toEqual(['Claude', 'Codex', 'Antigravity', 'AG Claude/GPT']);
     expect(await chip.locator('.pu-ring').first().isVisible()).toBe(true);
+    const countdown = chip.getByText('↻ 2d 5h', { exact: true });
+    expect(await countdown.isVisible()).toBe(true);
+    expect(await countdown.getAttribute('title')).toMatch(/^Resets in 2d 5h · /);
 
     await saveLayout(page, 'inline', selected);
     expect(await labels()).toEqual(['Claude', 'Antigravity']);
@@ -129,6 +144,8 @@ it('saves desktop layouts and provider selection while keeping the phone popover
       'Claude',
       'Antigravity · Gemini',
     ]);
+    expect(await panel.getByText('Resets in 2d 5h', { exact: true }).isVisible()).toBe(true);
+    expect(await panel.getByText('Reset time unavailable', { exact: true }).first().isVisible()).toBe(true);
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'hidden' });
 
@@ -178,6 +195,8 @@ it('saves desktop layouts and provider selection while keeping the phone popover
       'Antigravity · Gemini',
       'Antigravity · Claude/GPT',
     ]);
+    expect(await phonePanel.getByText('Resets in 2d 5h', { exact: true }).isVisible()).toBe(true);
+    expect(await phonePanel.getByText('Reset time passed', { exact: true }).isVisible()).toBe(true);
     expect(await phonePanel.locator('#mobileSystemStats').isVisible()).toBe(true);
     expect(await phonePanel.locator('.pu-ring').first().evaluate((node) => getComputedStyle(node).width)).toBe('26px');
     const size = await phonePanel.evaluate((node) => ({ content: node.scrollHeight, height: node.clientHeight }));

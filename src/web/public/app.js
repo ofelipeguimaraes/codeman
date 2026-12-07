@@ -1059,6 +1059,7 @@ class CodemanApp {
       // instead of up to a full timeout late.
       else {
         this._checkSseStale();
+        this._updatePlanUsageResets();
         revealTabOnResume();
       }
     });
@@ -4105,7 +4106,8 @@ class CodemanApp {
     // (Tiles). styles.css hides both in the classic style, so the chip there
     // reads exactly as before. `fill` is clamped for the two graphics only; the
     // label keeps the real number.
-    const seg = (label, p, idle) => {
+    const seg = (label, usage, idle) => {
+      const p = pct(usage);
       if (p === null) {
         if (!idle) return '';
         return `<span class="pu-win pu-win-idle"><span class="pu-ring" style="--pu:0"></span><span class="pu-label">${label}</span><span class="pu-val">—</span><span class="pu-meter"><i style="width:0%"></i></span></span>`;
@@ -4114,7 +4116,8 @@ class CodemanApp {
       if (!Number.isFinite(n)) return '';
       const fill = Math.min(100, Math.max(0, shown(n)));
       const cls = colorClass(n);
-      return `<span class="pu-win"><span class="pu-ring ${cls}" style="--pu:${fill}"></span><span class="pu-label">${label}</span><span class="pu-val ${cls}">${shown(n)}%</span><span class="pu-meter ${cls}"><i style="width:${fill}%"></i></span></span>`;
+      const resetAt = Number.isFinite(usage.resetAt) && usage.resetAt > 0 && usage.resetAt <= 8.64e15 ? usage.resetAt : 0;
+      return `<span class="pu-win"><span class="pu-ring ${cls}" style="--pu:${fill}"></span><span class="pu-label">${label}</span><span class="pu-val ${cls}">${shown(n)}%</span><span class="pu-reset" data-reset-at="${resetAt}" data-i18n-skip></span><span class="pu-meter ${cls}"><i style="width:${fill}%"></i></span></span>`;
     };
     // The provider label only earns its space when there is more than one
     // provider to tell apart: a machine with Claude alone shows bare windows.
@@ -4138,10 +4141,10 @@ class CodemanApp {
     const row = ([, provider, usage, idle, short, desktopLabel], panel) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
       const windows = [
-        seg('5h', pct(usage?.fiveHour), idle),
-        seg('7d', pct(usage?.sevenDay), idle),
-        seg('Fable', pct(usage?.fableWeekly), false),
-        seg('mo', pct(usage?.monthly), false),
+        seg('5h', usage?.fiveHour, idle),
+        seg('7d', usage?.sevenDay, idle),
+        seg('Fable', usage?.fableWeekly, false),
+        seg('mo', usage?.monthly, false),
       ].filter(Boolean);
       if (!windows.length) return '';
       // data-short is what the narrowest header densities show instead of the name (header-divider.js).
@@ -4156,6 +4159,7 @@ class CodemanApp {
       panelRows.innerHTML = chipProviders.map((provider) => row(provider, true)).join('');
       panelRows.parentElement.dataset.usageMode = word;
     }
+    this._updatePlanUsageResets();
     const resetStr = (w) => (w && w.resetAt ? new Date(w.resetAt).toLocaleString(globalThis.CodemanI18n?.formatLocale) : '—');
     const details = (provider, usage, idle) => {
       const lines = [];
@@ -4183,6 +4187,42 @@ class CodemanApp {
         .filter(Boolean)
         .join('\n\n') ||
       'Plan usage limits';
+  }
+
+  _updatePlanUsageResets() {
+    this._clearTimer('_planUsageResetTimer');
+    const now = Date.now();
+    const i18n = globalThis.CodemanI18n;
+    const t = i18n?.t ?? ((key) => key);
+    let counting = false;
+    for (const reset of document.querySelectorAll('.pu-reset[data-reset-at]')) {
+      const resetAt = Number(reset.dataset.resetAt);
+      const remainingMs = resetAt - now;
+      let detail = t('Reset time unavailable');
+      let short = '—';
+      if (resetAt > 0 && remainingMs <= 0) {
+        detail = t('Reset time passed');
+        short = '…';
+      } else if (remainingMs > 0) {
+        counting = true;
+        const totalMinutes = Math.floor(remainingMs / 60_000);
+        const days = Math.floor(totalMinutes / 1440);
+        const hours = Math.floor(totalMinutes / 60) % 24;
+        const minutes = totalMinutes % 60;
+        if (days) short = hours ? `${days}d ${hours}h` : `${days}d`;
+        else if (hours) short = minutes ? `${hours}h ${minutes}m` : `${hours}h`;
+        else short = minutes ? `${minutes}m` : '<1m';
+        detail = i18n?.t('Resets in {duration}', { duration: short }) ?? `Resets in ${short}`;
+      }
+      const text = reset.closest('#mobilePlanUsageRows') ? detail : `↻ ${short}`;
+      const date = resetAt > 0 ? new Date(resetAt).toLocaleString(i18n?.formatLocale) : '';
+      const title = date ? `${detail} · ${date}` : detail;
+      if (reset.textContent !== text) reset.textContent = text;
+      if (reset.title !== title) reset.title = title;
+    }
+    if (counting && !document.hidden) {
+      this._planUsageResetTimer = setTimeout(() => this._updatePlanUsageResets(), 15_000);
+    }
   }
 
   // Scheduled runs
