@@ -210,7 +210,6 @@ import {
   setLatestPlanUsage,
 } from './plan-usage-latest.js';
 import { readClaudePlanUsage } from '../claude-plan-usage.js';
-import { telemetrySignature } from '../usage-telemetry.js';
 import { readAntigravityPlanUsage } from '../utils/antigravity-plan-usage.js';
 import { readCodexPlanUsage, resolveCodexBinaryPath } from '../utils/codex-cli-resolver.js';
 import { isCopilotAvailable } from '../utils/copilot-cli-resolver.js';
@@ -573,9 +572,6 @@ export class WebServer extends EventEmitter {
   // Token recording for daily stats (track what's been recorded to avoid double-counting)
   private lastRecordedTokens: Map<string, { input: number; output: number }> = new Map();
   private readonly planUsageInFlight = new Map<'claude' | 'codex' | 'copilot' | 'antigravity', Promise<boolean>>();
-  private lastCodexUsageSignature: string | null = null;
-  private lastCopilotUsageSignature: string | null = null;
-  private lastAntigravityUsageSignature = '';
   // Server startup time for respawn grace period calculation
   private readonly serverStartTime: number = Date.now();
   // Pending respawn start timers (for cleanup on shutdown)
@@ -3591,6 +3587,11 @@ export class WebServer extends EventEmitter {
     return result;
   }
 
+  private publishPlanUsage(snapshot: Record<string, unknown>): void {
+    this.cachedLightState = null;
+    this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+  }
+
   /**
    * Claude plan limits (5-hour, weekly and Fable) for the header chip, read from Anthropic with the
    * login Claude Code keeps on this host. Keeps the chip right when no Claude session runs here;
@@ -3600,12 +3601,7 @@ export class WebServer extends EventEmitter {
     return this.pollPlanUsage('claude', async () => {
       const usage = await readClaudePlanUsage();
       if (!usage) return false;
-      const latest = getLatestPlanUsage();
-      if (!latest || telemetrySignature(usage) !== telemetrySignature(latest)) {
-        const snapshot = setLatestPlanUsage({ ...usage });
-        this.cachedLightState = null;
-        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
-      }
+      this.publishPlanUsage(setLatestPlanUsage({ ...usage }));
       return true;
     });
   }
@@ -3614,12 +3610,8 @@ export class WebServer extends EventEmitter {
     return this.pollPlanUsage('codex', async () => {
       const binaryPath = resolveCodexBinaryPath();
       const usage = binaryPath ? await readCodexPlanUsage(binaryPath, APP_VERSION) : null;
-      const signature = usage ? telemetrySignature(usage) : '';
-      if (signature !== this.lastCodexUsageSignature) {
-        this.lastCodexUsageSignature = signature;
-        const snapshot = setLatestCodexPlanUsage(usage);
-        this.cachedLightState = null;
-        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+      if (usage || getLatestPlanUsage()?.codex) {
+        this.publishPlanUsage(setLatestCodexPlanUsage(usage));
       }
       return usage !== null;
     });
@@ -3640,12 +3632,8 @@ export class WebServer extends EventEmitter {
         copilotInstalled: isCopilotAvailable,
         read: (token) => readCopilotPlanUsage({ token }),
       });
-      const signature = usage ? telemetrySignature(usage) : '';
-      if (signature !== this.lastCopilotUsageSignature) {
-        this.lastCopilotUsageSignature = signature;
-        const snapshot = setLatestCopilotPlanUsage(usage);
-        this.cachedLightState = null;
-        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+      if (usage || getLatestPlanUsage()?.copilot) {
+        this.publishPlanUsage(setLatestCopilotPlanUsage(usage));
       }
       return usage !== null;
     });
@@ -3654,14 +3642,8 @@ export class WebServer extends EventEmitter {
   private refreshAntigravityPlanUsage(): Promise<boolean> {
     return this.pollPlanUsage('antigravity', async () => {
       const usage = await readAntigravityPlanUsage();
-      const signature = usage
-        ? JSON.stringify([telemetrySignature(usage.gemini ?? {}), telemetrySignature(usage.thirdParty ?? {})])
-        : '';
-      if (signature !== this.lastAntigravityUsageSignature) {
-        this.lastAntigravityUsageSignature = signature;
-        const snapshot = setLatestAntigravityPlanUsage(usage);
-        this.cachedLightState = null;
-        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+      if (usage || getLatestPlanUsage()?.antigravity) {
+        this.publishPlanUsage(setLatestAntigravityPlanUsage(usage));
       }
       return usage !== null;
     });

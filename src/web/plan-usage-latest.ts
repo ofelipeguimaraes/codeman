@@ -14,7 +14,8 @@
 
 import type { AntigravityPlanUsage } from '../utils/antigravity-plan-usage.js';
 
-let latest: Record<string, unknown> | null = null;
+type PlanUsageSnapshot = Record<string, unknown> & { updatedAt?: number };
+let latest: PlanUsageSnapshot | null = null;
 
 export function setLatestPlanUsage(value: Record<string, unknown>): Record<string, unknown> {
   // Replace the Claude windows and retain the other providers.
@@ -23,6 +24,7 @@ export function setLatestPlanUsage(value: Record<string, unknown>): Record<strin
   const antigravity = latest?.antigravity;
   latest = {
     ...value,
+    updatedAt: Date.now(),
     ...(codex !== undefined ? { codex } : {}),
     ...(copilot !== undefined ? { copilot } : {}),
     ...(antigravity !== undefined ? { antigravity } : {}),
@@ -37,20 +39,22 @@ export function setLatestStatusLinePlanUsage(value: Record<string, unknown>): Re
 }
 
 export function setLatestCodexPlanUsage(value: object | null): Record<string, unknown> {
-  latest = { ...(latest ?? {}), codex: value };
-  return latest;
+  return setLatestProviderUsage('codex', value);
 }
 
 export function setLatestCopilotPlanUsage(value: object | null): Record<string, unknown> {
-  latest = { ...(latest ?? {}), copilot: value };
-  return latest;
+  return setLatestProviderUsage('copilot', value);
 }
 
 export function setLatestAntigravityPlanUsage(value: AntigravityPlanUsage | null): Record<string, unknown> {
-  latest = { ...(latest ?? {}), antigravity: value };
+  return setLatestProviderUsage('antigravity', value);
+}
+
+function setLatestProviderUsage(provider: 'codex' | 'copilot' | 'antigravity', value: object | null) {
+  latest = { ...(latest ?? {}), [provider]: value, ...(value ? { updatedAt: Date.now() } : {}) };
   return latest;
 }
 
-export function getLatestPlanUsage(): Record<string, unknown> | null {
+export function getLatestPlanUsage(): PlanUsageSnapshot | null {
   return latest;
 }

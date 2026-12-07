@@ -1,6 +1,6 @@
 /** @fileoverview Merging Claude status-line usage with polled Codex usage. */
 
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import * as latestModule from '../src/web/plan-usage-latest.js';
 
 it('preserves the Codex row when a later Claude status-line sample arrives', () => {
@@ -10,11 +10,28 @@ it('preserves the Codex row when a later Claude status-line sample arrives', () 
   const setClaude = module.setLatestPlanUsage as (value: Record<string, unknown>) => unknown;
 
   setCodex({ sevenDay: { usedPercentage: 40, resetAt: 3000 } });
-  expect(setClaude({ sessionId: 's1', fiveHour: { usedPercentage: 97, resetAt: 1000 } })).toEqual({
+  expect(setClaude({ sessionId: 's1', fiveHour: { usedPercentage: 97, resetAt: 1000 } })).toMatchObject({
     sessionId: 's1',
+    updatedAt: expect.any(Number),
     fiveHour: { usedPercentage: 97, resetAt: 1000 },
     codex: { sevenDay: { usedPercentage: 40, resetAt: 3000 } },
   });
+});
+
+it('advances freshness for identical successful readings and retains it when a provider is unavailable', () => {
+  const clock = vi.spyOn(Date, 'now');
+  try {
+    const quota = { sevenDay: { usedPercentage: 40, resetAt: 3000 } };
+    clock.mockReturnValue(1000);
+    expect(latestModule.setLatestCodexPlanUsage(quota).updatedAt).toBe(1000);
+    clock.mockReturnValue(2000);
+    expect(latestModule.setLatestCodexPlanUsage(quota).updatedAt).toBe(2000);
+    clock.mockReturnValue(3000);
+    expect(latestModule.setLatestCodexPlanUsage(null).updatedAt).toBe(2000);
+    expect(latestModule.getLatestPlanUsage()?.updatedAt).toBe(2000);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it('preserves the Copilot row when a later Claude status-line sample arrives', () => {
