@@ -1,0 +1,227 @@
+{
+  "icons": [
+    {
+      "id": "buddy-sphere",
+      "label": "Buddy",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"p\" gradientUnits=\"userSpaceOnUse\" cx=\"30\" cy=\"26\" r=\"46\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><circle id=\"b\" cx=\"58\" cy=\"64\" r=\"54\"/></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#p)\"/><g fill=\"{ink}\"><rect x=\"22.7\" y=\"33\" width=\"6.6\" height=\"16\" rx=\"3.3\" transform=\"rotate(-20 26 41)\"/><rect x=\"39.7\" y=\"22\" width=\"6.6\" height=\"16\" rx=\"3.3\" transform=\"rotate(-20 43 30)\"/></g></g></svg>"
+    },
+    {
+      "id": "buddy-cube",
+      "label": "Cube buddy",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"p\" gradientUnits=\"userSpaceOnUse\" cx=\"30\" cy=\"26\" r=\"46\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><rect id=\"b\" x=\"18\" y=\"21\" width=\"90\" height=\"90\" rx=\"26\" transform=\"rotate(-12 63 66)\"/></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#p)\"/><g fill=\"{ink}\"><rect x=\"22.7\" y=\"33\" width=\"6.6\" height=\"16\" rx=\"3.3\" transform=\"rotate(-20 26 41)\"/><rect x=\"39.7\" y=\"22\" width=\"6.6\" height=\"16\" rx=\"3.3\" transform=\"rotate(-20 43 30)\"/></g></g></svg>"
+    },
+    {
+      "id": "buddy-egg",
+      "label": "Egg",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"p\" gradientUnits=\"userSpaceOnUse\" cx=\"30\" cy=\"26\" r=\"46\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><ellipse id=\"b\" cx=\"48\" cy=\"66\" rx=\"36\" ry=\"56\" transform=\"rotate(-28 48 66)\"/></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#p)\"/><g fill=\"{ink}\"><rect x=\"20.7\" y=\"32\" width=\"6.6\" height=\"16\" rx=\"3.3\" transform=\"rotate(-20 24 40)\"/><rect x=\"36.7\" y=\"21\" width=\"6.6\" height=\"16\" rx=\"3.3\" transform=\"rotate(-20 40 29)\"/></g></g></svg>"
+    },
+    {
+      "id": "buddy-drop",
+      "label": "Drop",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><path d=\"M0-70C10-54 48-30 48 2A48 48 0 0 1-48 2C-48-30-10-54 0-70z\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-27.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-30.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "buddy-cat",
+      "label": "Kitty",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><circle r=\"48\"/><path d=\"M-46-14C-44-38-40-56-34-66-24-60-14-52-6-46z\"/><path d=\"M42-22C38-42 32-56 26-64 18-58 10-52 4-48z\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><path d=\"M-38-30C-37-42-34-52-31-58-25-54-19-50-15-47z\" fill=\"{ink}\" opacity=\".18\"/><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-29.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-32.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "buddy-bunny",
+      "label": "Bunny",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><circle r=\"48\"/><rect x=\"-32\" y=\"-96\" width=\"20\" height=\"62\" rx=\"10\"/><rect x=\"4\" y=\"-98\" width=\"20\" height=\"62\" rx=\"10\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><g fill=\"{ink}\" opacity=\".16\"><rect x=\"-27\" y=\"-88\" width=\"10\" height=\"44\" rx=\"5\"/><rect x=\"9\" y=\"-90\" width=\"10\" height=\"44\" rx=\"5\"/></g><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-27.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-30.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "buddy-antenna",
+      "label": "Antenna",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><circle r=\"48\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><path d=\"M-8-46-12-68\" stroke=\"{fg}\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><circle cx=\"-12\" cy=\"-70\" r=\"5.5\" fill=\"{fg}\"/><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-36.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-39.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "buddy-apple",
+      "label": "Apple",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><path d=\"M0-38C-14-52-50-48-50-8-50 28-22 48 0 48S50 28 50-8C50-48 14-52 0-38z\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><path d=\"M0-38C0-46 2-53 6-58\" stroke=\"#7a4a26\" stroke-width=\"4\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M6-52C12-62 22-64 30-60 26-52 16-48 6-52z\" fill=\"#4caf50\"/><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-25.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-28.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "buddy-orange",
+      "label": "Orange",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><circle r=\"48\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><path d=\"M0-47C0-51 1-54 3-57\" stroke=\"#7a4a26\" stroke-width=\"3.5\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M3-54C9-62 18-63 25-59 21-52 12-50 3-54z\" fill=\"#4caf50\"/><g fill=\"{ink}\" opacity=\".14\"><circle cx=\"-30\" cy=\"-12\" r=\"1.5\"/><circle cx=\"-34\" cy=\"-30\" r=\"1.5\"/><circle cx=\"16\" cy=\"-40\" r=\"1.5\"/><circle cx=\"-14\" cy=\"-6\" r=\"1.5\"/></g><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-36.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-39.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "buddy-strawberry",
+      "label": "Strawberry",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><path d=\"M-50-22C-50-44-26-50 0-44 26-50 50-44 50-22 50 18 22 50 0 62-22 50-50 18-50-22z\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><g fill=\"{ink}\" opacity=\".26\"><ellipse cx=\"-36\" cy=\"-14\" rx=\"1.5\" ry=\"2.3\"/><ellipse cx=\"-28\" cy=\"4\" rx=\"1.5\" ry=\"2.3\"/><ellipse cx=\"-12\" cy=\"-6\" rx=\"1.5\" ry=\"2.3\"/><ellipse cx=\"22\" cy=\"-26\" rx=\"1.5\" ry=\"2.3\"/></g><path d=\"M-16-44C-14-50-8-52-4-50-2-56 4-58 8-54 12-58 18-56 18-50 22-50 26-46 24-42 12-38-6-38-16-44z\" fill=\"#4caf50\"/><path d=\"M3-52C3-57 4-60 6-63\" stroke=\"#4caf50\" stroke-width=\"3\" fill=\"none\" stroke-linecap=\"round\"/><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-27.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-30.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "buddy-pear",
+      "label": "Pear",
+      "group": "buddy",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><path d=\"M0-64C-12-64-16-54-16-42S-50-18-50 14C-50 40-26 56 0 56S50 40 50 14 16-30 16-42 12-64 0-64z\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><path d=\"M0-64C0-70 2-74 5-78\" stroke=\"#7a4a26\" stroke-width=\"3.5\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M5-74C11-81 19-82 25-78 21-71 13-70 5-74z\" fill=\"#4caf50\"/><g fill=\"{ink}\"><rect x=\"-20.8\" y=\"-22.5\" width=\"5.6\" height=\"13\" rx=\"2.8\"/><rect x=\"-2.8\" y=\"-25.5\" width=\"5.6\" height=\"13\" rx=\"2.8\"/></g></g></g></svg>"
+    },
+    {
+      "id": "robot-classic",
+      "label": "Robot",
+      "group": "robot",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><rect x=\"-46\" y=\"-48\" width=\"92\" height=\"96\" rx=\"16\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><path d=\"M-6-48V-64\" stroke=\"{fg}\" stroke-width=\"3.5\" stroke-linecap=\"round\"/><rect x=\"-56\" y=\"-26\" width=\"12\" height=\"20\" rx=\"4\" fill=\"{fg}\"/><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><circle cx=\"-6\" cy=\"-66\" r=\"5.5\" fill=\"{fg}\"/><rect x=\"-34\" y=\"-12\" width=\"30\" height=\"4.5\" rx=\"2.25\" fill=\"{ink}\" opacity=\".55\"/><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-36.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-39.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "robot-visor",
+      "label": "Visor bot",
+      "group": "robot",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><rect x=\"-48\" y=\"-48\" width=\"96\" height=\"96\" rx=\"34\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><rect x=\"-38\" y=\"-44\" width=\"52\" height=\"26\" rx=\"13\" fill=\"{ink}\"/><g fill=\"{fg}\"><rect x=\"-20.7\" y=\"-35.5\" width=\"5.4\" height=\"13\" rx=\"2.7\"/><rect x=\"-2.7\" y=\"-38.5\" width=\"5.4\" height=\"13\" rx=\"2.7\"/></g></g></g></svg>"
+    },
+    {
+      "id": "robot-dome",
+      "label": "Dome bot",
+      "group": "robot",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><path d=\"M-48 48V-2A48 48 0 0 1 48-2V48z\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><path d=\"M-20-44A14 14 0 0 1 8-44z\" fill=\"{fg}\"/><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><path d=\"M-20-44A14 14 0 0 1 8-44z\" fill=\"#fff\" opacity=\".35\"/><path d=\"M-48 2H48\" stroke=\"{ink}\" stroke-width=\"3\" opacity=\".3\"/><g fill=\"{ink}\" opacity=\".3\"><circle cx=\"-38\" cy=\"12\" r=\"2.4\"/><circle cx=\"-22\" cy=\"12\" r=\"2.4\"/><circle cx=\"-6\" cy=\"12\" r=\"2.4\"/></g><g fill=\"{ink}\"><rect x=\"-21.1\" y=\"-27.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/><rect x=\"-3.1\" y=\"-30.5\" width=\"6.2\" height=\"15\" rx=\"3.1\"/></g></g></g></svg>"
+    },
+    {
+      "id": "robot-tv",
+      "label": "Retro TV",
+      "group": "robot",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><radialGradient id=\"h\" cx=\"34%\" cy=\"26%\" r=\"80%\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".55\"/><stop offset=\".45\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".38\"/></radialGradient><rect id=\"b\" x=\"9\" y=\"19\" width=\"46\" height=\"34\" rx=\"8\"/></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#h)\"/><path d=\"M26 19 19 8M38 19l7-11\" stroke=\"{fg}\" stroke-width=\"3\" stroke-linecap=\"round\"/><rect x=\"14\" y=\"24\" width=\"36\" height=\"24\" rx=\"6\" fill=\"{ink}\"/><g fill=\"{fg}\" transform=\"rotate(-18 33 36)\"><rect x=\"26\" y=\"31.1\" width=\"4.199999999999999\" height=\"9.799999999999999\" rx=\"2.0999999999999996\"/><rect x=\"35.8\" y=\"30.05\" width=\"4.199999999999999\" height=\"9.799999999999999\" rx=\"2.0999999999999996\"/></g></svg>"
+    },
+    {
+      "id": "penguin",
+      "label": "Penguin",
+      "group": "tech",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><defs><clipPath id=\"t\"><rect width=\"64\" height=\"64\" rx=\"14\"/></clipPath><radialGradient id=\"q\" gradientUnits=\"userSpaceOnUse\" cx=\"-8\" cy=\"-45\" r=\"50\"><stop offset=\"0\" stop-color=\"#fff\" stop-opacity=\".42\"/><stop offset=\".5\" stop-color=\"#fff\" stop-opacity=\"0\"/><stop offset=\"1\" stop-color=\"#000\" stop-opacity=\".34\"/></radialGradient><g id=\"b\"><circle r=\"48\"/></g></defs><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><g clip-path=\"url(#t)\"><g transform=\"translate(56 64) rotate(-24)\"><use href=\"#b\" fill=\"{fg}\"/><use href=\"#b\" fill=\"url(#q)\"/><g fill=\"#fff\" opacity=\".95\"><ellipse cx=\"-19\" cy=\"-23\" rx=\"9.5\" ry=\"13\"/><ellipse cx=\"1\" cy=\"-26\" rx=\"9.5\" ry=\"13\"/></g><path d=\"M-16-8H0L-8 1z\" fill=\"#f59e0b\"/><g fill=\"#111\"><rect x=\"-20.7\" y=\"-28\" width=\"5.4\" height=\"12\" rx=\"2.7\"/><rect x=\"-2.7\" y=\"-31\" width=\"5.4\" height=\"12\" rx=\"2.7\"/></g></g></g></svg>"
+    },
+    {
+      "id": "terminal",
+      "label": "Terminal",
+      "group": "tech",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><rect x=\"8\" y=\"12\" width=\"48\" height=\"40\" rx=\"8\" fill=\"{fg}\"/><path d=\"M18 26l8 6-8 6\" stroke=\"{ink}\" stroke-width=\"4\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M31 40h13\" stroke=\"{ink}\" stroke-width=\"4\" stroke-linecap=\"round\"/></svg>"
+    },
+    {
+      "id": "code",
+      "label": "Code",
+      "group": "tech",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><path d=\"M23 19 11 32l12 13M41 19l12 13-12 13M36 15l-8 34\" stroke=\"{fg}\" stroke-width=\"5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    },
+    {
+      "id": "laptop",
+      "label": "Laptop",
+      "group": "tech",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><rect x=\"12\" y=\"13\" width=\"40\" height=\"29\" rx=\"4\" fill=\"{fg}\"/><rect x=\"16\" y=\"17\" width=\"32\" height=\"21\" rx=\"2\" fill=\"{ink}\"/><path d=\"M5 46h54l-5 6H10z\" fill=\"{fg}\"/><g fill=\"{fg}\" transform=\"rotate(-18 33 27.5)\"><rect x=\"27.5\" y=\"23.65\" width=\"3.3000000000000003\" height=\"7.700000000000001\" rx=\"1.6500000000000001\"/><rect x=\"35.2\" y=\"22.825\" width=\"3.3000000000000003\" height=\"7.700000000000001\" rx=\"1.6500000000000001\"/></g></svg>"
+    },
+    {
+      "id": "bolt",
+      "label": "Bolt",
+      "group": "tech",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><path d=\"M36 8 16 36h12l-4 20 20-28H32z\" fill=\"{fg}\"/></svg>"
+    },
+    {
+      "id": "spark",
+      "label": "Spark",
+      "group": "tech",
+      "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"{bg}\"/><path d=\"M32 6c2 16 10 24 26 26-16 2-24 10-26 26-2-16-10-24-26-26 16-2 24-10 26-26z\" fill=\"{fg}\"/></svg>"
+    }
+  ],
+  "palettes": [
+    {
+      "id": "classic",
+      "label": "Classic",
+      "bg": "#0a0a0a",
+      "fg": "#3b82f6",
+      "ink": "#0a0a0a"
+    },
+    {
+      "id": "snow",
+      "label": "Snow",
+      "bg": "#111111",
+      "fg": "#f2f2f2",
+      "ink": "#111111"
+    },
+    {
+      "id": "tangerine",
+      "label": "Tangerine",
+      "bg": "#1c1206",
+      "fg": "#ff9f43",
+      "ink": "#2b1600"
+    },
+    {
+      "id": "sunshine",
+      "label": "Sunshine",
+      "bg": "#1a1700",
+      "fg": "#ffd43b",
+      "ink": "#2b2400"
+    },
+    {
+      "id": "lime",
+      "label": "Lime",
+      "bg": "#0e1a05",
+      "fg": "#a3e635",
+      "ink": "#142100"
+    },
+    {
+      "id": "mint",
+      "label": "Mint",
+      "bg": "#04150f",
+      "fg": "#34d399",
+      "ink": "#032018"
+    },
+    {
+      "id": "ocean",
+      "label": "Ocean",
+      "bg": "#041320",
+      "fg": "#38bdf8",
+      "ink": "#03192a"
+    },
+    {
+      "id": "grape",
+      "label": "Grape",
+      "bg": "#140a22",
+      "fg": "#a78bfa",
+      "ink": "#1b0b33"
+    },
+    {
+      "id": "bubblegum",
+      "label": "Bubblegum",
+      "bg": "#22091a",
+      "fg": "#f472b6",
+      "ink": "#2e0a21"
+    },
+    {
+      "id": "cherry",
+      "label": "Cherry",
+      "bg": "#200808",
+      "fg": "#f87171",
+      "ink": "#2b0606"
+    },
+    {
+      "id": "paper",
+      "label": "Paper",
+      "bg": "#f4f1ea",
+      "fg": "#1f1f1f",
+      "ink": "#f4f1ea"
+    },
+    {
+      "id": "sky",
+      "label": "Sky",
+      "bg": "#e0f2fe",
+      "fg": "#0284c7",
+      "ink": "#e0f2fe"
+    },
+    {
+      "id": "peach",
+      "label": "Peach",
+      "bg": "#ffe8dc",
+      "fg": "#e8590c",
+      "ink": "#ffe8dc"
+    }
+  ],
+  "defaults": {
+    "icon": "bolt",
+    "color": "classic"
+  }
+}
