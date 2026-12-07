@@ -27997,3 +27997,10 @@ body.chat-view-showing.touch-device #cjkInput.cjk-input-visible {
 .chat-view-scroll:focus {
   outline: none;
 }
+
+/* App Settings → Bottom bar → Recent sessions in the Run menu (default on). */
+html.run-menu-hide-history .run-mode-history-sep,
+html.run-menu-hide-history .run-mode-history-header,
+html.run-menu-hide-history #runModeHistory {
+  display: none;
+}

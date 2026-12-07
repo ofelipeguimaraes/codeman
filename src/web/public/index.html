@@ -917,8 +917,8 @@
               <button class="run-mode-option run-mode-option--web" id="runModeDeepSeekWeb" style="display: none;" onclick="app.runDeepSeekWeb()">
                 <span class="run-mode-dot deepseek"></span>DeepSeek web UI&hellip;
               </button>
-              <div class="run-mode-sep"></div>
-              <div class="run-mode-header">Recent Sessions</div>
+              <div class="run-mode-sep run-mode-history-sep"></div>
+              <div class="run-mode-header run-mode-history-header">Recent Sessions</div>
               <div class="run-mode-history" id="runModeHistory"></div>
             </div>
           </div>
@@ -2549,6 +2549,13 @@
                       <span class="set-row-desc">The − 1 + stepper beside Run, for starting several sessions at once. Off hides it, and Run always starts one. On by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowInstanceCount"><span class="slider"></span></label>
+                  </div>
+                  <div class="set-row" data-search="recent sessions history run menu model picker llm list hide bottom bar toolbar">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Recent sessions in the Run menu <span class="set-scope">synced</span></span>
+                      <span class="set-row-desc">The list of recent sessions at the bottom of the menu that picks the agent beside Run. Off hides the list, and the menu shows only the agents, the shell and web tabs. On by default.</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowRunMenuHistory"><span class="slider"></span></label>
                   </div>
                   <div class="set-row" data-search="git status uncommitted unpushed commit push indicator bottom bar toolbar">
                     <div class="set-row-text">

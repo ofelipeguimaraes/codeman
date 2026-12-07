@@ -2722,6 +2722,12 @@ Object.assign(CodemanApp.prototype, {
   async _loadRunModeHistory() {
     const container = document.getElementById('runModeHistory');
     if (!container) return;
+    // App Settings → Bottom bar → Recent sessions in the Run menu (default on).
+    // Off, the CSS hides the block and no history request is made.
+    if (document.documentElement.classList.contains('run-menu-hide-history')) {
+      container.replaceChildren();
+      return;
+    }
     container.innerHTML = '<div class="run-mode-hist-empty">Loading...</div>';
 
     try {

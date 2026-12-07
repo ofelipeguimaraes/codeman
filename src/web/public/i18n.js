@@ -267,6 +267,9 @@
     'Total tokens across all sessions': '所有会话的 Token 总数',
     'Token usage across active sessions': '活动会话的 Token 使用量',
     'Instance count': '实例数量',
+    'Recent sessions in the Run menu': '运行菜单中的最近会话',
+    'The list of recent sessions at the bottom of the menu that picks the agent beside Run. Off hides the list, and the menu shows only the agents, the shell and web tabs. On by default.':
+      '运行旁选择代理的菜单底部的最近会话列表。关闭后隐藏该列表，菜单只显示代理、终端和网页标签。默认开启。',
     'No response yet': '暂无回复',
     'No response yet — send a message in this session first.': '暂无回复，请先在此会话中发送一条消息。',
     'No full conversation history available for this session': '此会话没有可显示的完整对话历史',

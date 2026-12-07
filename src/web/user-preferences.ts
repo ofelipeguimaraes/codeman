@@ -53,6 +53,7 @@ const browserSettings = z
     showWelcomeSlogan: z.boolean(),
     conversationAgentCards: z.boolean(),
     showInstanceCount: z.boolean(),
+    showRunMenuHistory: z.boolean(),
     showVersion: z.boolean(),
     showCaseGit: z.boolean(),
     showTileGridButton: z.boolean(),
