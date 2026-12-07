@@ -21,6 +21,8 @@ pub mod menu_id {
     pub const START_FULLSCREEN: &str = "start-fullscreen";
     pub const LOGO_BLINK: &str = "logo-blink";
     pub const DEVTOOLS: &str = "devtools";
+    pub const DOCK_ICON_DEFAULT: &str = "dock-icon-default";
+    pub const DOCK_ICON_CHOOSE: &str = "dock-icon-choose";
     pub const HELP_DOCS: &str = "help-docs";
     pub const HELP_GITHUB: &str = "help-github";
     pub const TAB_NEW: &str = "tab-new";
@@ -143,6 +145,10 @@ pub struct AppMenu {
     pub reopen: MenuItem,
     pub help_menu: Submenu,
     pub start_fullscreen: CheckMenuItem,
+    /// View > Dock Icon: checked while the Dock shows the app's own icon.
+    pub dock_icon_default: CheckMenuItem,
+    /// View > Dock Icon: checked while it shows an image the user chose.
+    pub dock_icon_custom: CheckMenuItem,
     /// The one switch for the logo. None on a Mac without a lit logo, which has no
     /// such menu.
     pub logo_switch: Option<CheckMenuItem>,
@@ -329,6 +335,21 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
         config.start_fullscreen,
         None,
     );
+    // The custom item only shows the state: choosing an image is the item
+    // under it, and a click on it puts the check back (main.rs).
+    let custom = config.dock_icon.is_some();
+    let dock_icon_default = CheckMenuItem::with_id(menu_id::DOCK_ICON_DEFAULT, "Codeman Icon", true, !custom, None);
+    let dock_icon_custom = CheckMenuItem::new("Custom Image", false, custom, None);
+    let dock_icon = Submenu::with_items(
+        "Dock Icon",
+        true,
+        &[
+            &dock_icon_default,
+            &dock_icon_custom,
+            &PredefinedMenuItem::separator(),
+            &MenuItem::with_id(menu_id::DOCK_ICON_CHOOSE, "Choose Image\u{2026}", true, None),
+        ],
+    )?;
     let view = Submenu::with_items(
         "View",
         true,
@@ -342,6 +363,8 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
             &PredefinedMenuItem::separator(),
             &PredefinedMenuItem::fullscreen(None),
             &start_fullscreen,
+            &PredefinedMenuItem::separator(),
+            &dock_icon,
             &PredefinedMenuItem::separator(),
             &MenuItem::with_id(
                 menu_id::DEVTOOLS,
@@ -464,6 +487,8 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
         reopen,
         help_menu,
         start_fullscreen,
+        dock_icon_default,
+        dock_icon_custom,
         logo_switch,
         logo_styles,
         keep_awake,

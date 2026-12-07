@@ -38,6 +38,7 @@ mod agents;
 mod assets;
 mod config;
 mod credentials;
+mod dock_icon;
 mod gui_install;
 mod keep_awake;
 // The pure half is only used by the macOS half and the tests.
@@ -1195,6 +1196,7 @@ impl App {
                     self.menu.bar.init_for_nsapp();
                     self.menu.window_menu.set_as_windows_menu_for_nsapp();
                     self.menu.help_menu.set_as_help_menu_for_nsapp();
+                    self.apply_saved_dock_icon();
                 }
             }
             Event::WindowEvent { window_id, event, .. } => self.on_window_event(window_id, event, target, control_flow),
@@ -2570,6 +2572,8 @@ impl App {
             menu_id::ADD_AGENT => self.add_agent(),
             menu_id::RELOAD => self.reload_focused(),
             menu_id::LOGO_BLINK => self.toggle_logo_blink(),
+            menu_id::DOCK_ICON_DEFAULT => self.reset_dock_icon(),
+            menu_id::DOCK_ICON_CHOOSE => self.choose_dock_icon(),
             menu_id::START_FULLSCREEN => {
                 let value = self.menu.start_fullscreen.is_checked();
                 self.config.start_fullscreen = value;
@@ -3612,6 +3616,87 @@ impl App {
         }
     }
 
+    /// Puts the Dock icon the config names on the Dock, at launch. A copy that
+    /// is gone or unreadable leaves the app's own icon and says so on stderr;
+    /// the config keeps naming it, so the menu still says Custom Image.
+    fn apply_saved_dock_icon(&mut self) {
+        if let Some(path) = self.config.dock_icon.clone() {
+            if !dock_icon::apply(Some(Path::new(&path))) {
+                eprintln!("codeman-desktop: could not read the Dock icon {path}; showing Codeman's own");
+            }
+        }
+    }
+
+    /// View > Dock Icon > Codeman Icon: back to the app's own icon, and the
+    /// stored copy is removed.
+    fn reset_dock_icon(&mut self) {
+        dock_icon::apply(None);
+        if let Some(dir) = self.config_path.as_deref().and_then(Path::parent) {
+            dock_icon::remove_stored_except(dir, None);
+        }
+        if self.config.dock_icon.take().is_some() {
+            self.config_dirty = true;
+        }
+        self.sync_dock_icon_menu();
+    }
+
+    /// View > Dock Icon > Choose Image…: the image is tried on the Dock first,
+    /// and only an image AppKit can show is copied and remembered.
+    fn choose_dock_icon(&mut self) {
+        if let Some(source) = dock_icon::choose() {
+            self.use_dock_icon(&source);
+        }
+        self.sync_dock_icon_menu();
+    }
+
+    fn use_dock_icon(&mut self, source: &Path) {
+        let Some(dir) = self
+            .config_path
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+        else {
+            macos_message(
+                "Could not change the Dock icon",
+                "The app has no folder for its settings.",
+            );
+            return;
+        };
+        if dock_icon::usable_extension(source).is_none() || !dock_icon::apply(Some(source)) {
+            macos_message(
+                "Could not use this image",
+                "Choose a PNG, JPEG, HEIC, TIFF, GIF or ICNS image. A square image of 1024 x 1024 looks best.",
+            );
+            return;
+        }
+        match dock_icon::store(source, &dir) {
+            Ok(stored) => {
+                dock_icon::apply(Some(&stored));
+                self.config.dock_icon = Some(stored.display().to_string());
+                self.config_dirty = true;
+            }
+            Err(e) => {
+                // The image is on the Dock for now, but would not be at the next launch.
+                self.apply_saved_dock_icon();
+                if self.config.dock_icon.is_none() {
+                    dock_icon::apply(None);
+                }
+                macos_message(
+                    "Could not keep this image",
+                    &format!("It could not be copied next to the app's settings: {e}"),
+                );
+            }
+        }
+    }
+
+    /// The two check marks of View > Dock Icon, from the config (muda flips a
+    /// check item on every click, so they are set again after each one).
+    fn sync_dock_icon_menu(&mut self) {
+        let custom = self.config.dock_icon.is_some();
+        self.menu.dock_icon_default.set_checked(!custom);
+        self.menu.dock_icon_custom.set_checked(custom);
+    }
+
     fn save_config(&mut self) {
         self.save_held_since = Instant::now();
         self.config_dirty = false;
@@ -3640,4 +3725,12 @@ impl App {
             }
         }
     }
+}
+
+/// An alert for the Dock icon menu (macos::show_message), nothing elsewhere.
+fn macos_message(title: &str, detail: &str) {
+    #[cfg(target_os = "macos")]
+    macos::show_message(title, detail);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (title, detail);
 }

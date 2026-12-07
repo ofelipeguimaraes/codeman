@@ -75,6 +75,10 @@ pub struct Config {
     /// tabs does (the most recent server, or `Some("")` for none).
     #[serde(deserialize_with = "lenient_string", skip_serializing_if = "Option::is_none")]
     pub default_store_server: Option<String>,
+    /// The Dock icon the user chose (View > Dock Icon, dock_icon.rs): the copy
+    /// kept next to this file. None: the app's own icon.
+    #[serde(deserialize_with = "lenient_string", skip_serializing_if = "Option::is_none")]
+    pub dock_icon: Option<String>,
 }
 
 /// One saved tab: the server it is for, and what the user made of it.
@@ -132,6 +136,7 @@ impl Default for Config {
             tabs: Vec::new(),
             active_tab: 0,
             default_store_server: None,
+            dock_icon: None,
         }
     }
 }
