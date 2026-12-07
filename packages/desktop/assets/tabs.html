@@ -8,7 +8,7 @@
   /* The tab strip: a 38px web view across the top of the window, under the
      macOS traffic lights. One tab per Codeman server; the native side owns
      the tabs and sends the whole list on every change. */
-  :root { color-scheme: dark; }
+  :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #141519; }
   body {
@@ -112,6 +112,30 @@
   #tabs.dragging .tab { transition: transform 150ms ease; }
   #tabs.dragging .tab.lifted { transition: none; z-index: 3; background: #1b1d22; }
   #tabs.dragging .tab.lifted.active { background: #0b0c0f; }
+  /* Light: the window follows View > Appearance (or the system), and the
+     strip with it. Same layout, light colours. */
+  @media (prefers-color-scheme: light) {
+    html, body, #strip { background: #e9eaee; }
+    body, .tab { color: #4b5160; }
+    #strip::after { background: #d3d6dd; }
+    .icon-btn { color: #5f6573; }
+    .icon-btn:hover, .tab:hover, #tabs.dragging .tab.lifted { background: #dcdee4; color: #1f2329; }
+    .tab + .tab::before { background: #c9ccd4; }
+    .tab.active, #tabs.dragging .tab.lifted.active {
+      background: #ffffff; color: #15181d;
+    }
+    .tab.active { box-shadow: inset 0 2px 0 var(--c), inset 1px 0 0 #d3d6dd, inset -1px 0 0 #d3d6dd; }
+    .tab.connect .ico { color: #2563eb; }
+    .tab.offline .name { color: #8a8f99; }
+    .rename { background: #ffffff; color: #15181d; }
+    .badge.needs { background: #ef4444; color: #ffffff; }
+    .badge.waiting { background: #f59e0b; }
+    .badge.working { border-color: #2563eb; border-right-color: transparent; }
+    .badge.offline { border-color: #8a8f99; }
+    .spin { border-color: #c9ccd4; border-top-color: var(--c); }
+    .close { color: #6b7079; }
+    .close:hover { background: #d3d6dd; color: #15181d; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .badge.working, .spin { animation: none; }
     #tabs.dragging .tab { transition: none; }

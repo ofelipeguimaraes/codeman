@@ -6,7 +6,7 @@
 <title>Codeman</title>
 <style>
   :root {
-    color-scheme: dark;
+    color-scheme: light dark;
     --bg: #0a0a0a;
     --panel: #121316;
     --line: #23252b;
@@ -233,6 +233,31 @@
   footer a { color: #aab1bb; text-decoration: none; cursor: default; }
   footer a:hover { color: var(--accent); }
   kbd { font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; padding: 2px 4px; color: #9aa1ab; }
+  /* Light: the window follows View > Appearance (or the system). The same
+     page, with the palette and the few literal colours swapped. */
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f7; --panel: #ffffff; --line: #e3e5ea; --line-strong: #d3d6dd;
+      --text: #15181d; --muted: #5f6573; --accent: #2563eb; --accent-2: #2563eb;
+      --bad: #dc2626; --warn: #b45309; --ok: #16a34a;
+    }
+    body { background: radial-gradient(1200px 600px at 50% -10%, #dfe9fb 0%, var(--bg) 60%) fixed, var(--bg); }
+    .card { box-shadow: 0 20px 60px rgba(15,23,42,0.10); }
+    input[type=text], input[type=password], .tabs, .oneliner code, #wiz-log { background: #f7f8fa; }
+    .chip, .found, .choice { background: #f9fafb; }
+    .choice:hover { border-color: #b8bcc6; }
+    button.secondary, button.secondary:disabled { background: #ffffff; }
+    button.secondary:active { background: #eef0f3; }
+    .tabs button[aria-selected="true"] { background: #ffffff; box-shadow: 0 1px 3px rgba(15,23,42,0.12); }
+    .oneliner code, #wiz-log { color: #2b3038; }
+    .dot { background: #c3c7cf; }
+    #wiz-rail li { color: #8a8f99; }
+    #wiz-rail li::before { border-color: #b8bcc6; }
+    #wiz-summary li::before { background: #b8bcc6; }
+    #wiz-agent-note a, .wiz-link { color: #6b7079; }
+    #wiz-agent-note a { color: var(--accent); }
+    footer a, kbd { color: #4b5160; }
+  }
 </style>
 </head>
 <body>

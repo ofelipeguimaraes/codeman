@@ -88,7 +88,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <style>
-  :root { color-scheme: dark; --accent: #3b82f6; }
+  :root { color-scheme: light dark; --accent: #3b82f6; }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body { font: 13px -apple-system, BlinkMacSystemFont, sans-serif; color: #e5e5e5; background: #0f0f10;
@@ -113,6 +113,16 @@ const PAGE: &str = r#"<!DOCTYPE html>
                   color: #e5e5e5; cursor: pointer; }
   footer button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   footer button:disabled { opacity: .45; cursor: default; }
+  @media (prefers-color-scheme: light) {
+    body { color: #1d1d1f; background: #f5f5f7; }
+    header, footer { border-color: #dcdce0; }
+    header img { filter: drop-shadow(0 4px 10px rgba(0,0,0,.18)); }
+    header p, h2 { color: #6e6e73; }
+    button.cell:hover { background: #e8e8ed; }
+    button.cell[aria-pressed="true"] { background: #e3ecfd; }
+    footer button { border-color: #d1d1d6; background: #ffffff; color: #1d1d1f; }
+    footer button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  }
 </style></head>
 <body>
 <header>

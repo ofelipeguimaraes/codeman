@@ -7,7 +7,7 @@
 <style>
   /* All servers (Cmd+0): one card per server tab, what needs you first. The
      native side sends the whole list, already ordered, on every change. */
-  :root { color-scheme: dark; }
+  :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
   html { min-height: 100%; background: #0b0c0f; }
   body {
@@ -102,6 +102,38 @@
     border: 2px solid #30333b; border-top-color: #60a5fa; animation: spin 0.9s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+  /* Light: the window follows View > Appearance (or the system). */
+  @media (prefers-color-scheme: light) {
+    html, body { background: #f4f5f7; color: #15181d; }
+    #summary, .url, .stext, .note, .add { color: #5f6573; }
+    #summary .needs, .row.needs .stext { color: #b91c1c; }
+    #summary .waiting, .row.waiting .stext, .note.warn { color: #a16207; }
+    .card { border-color: #dcdfe5; background: #ffffff; }
+    .card.urgent { border-color: rgba(220,38,38,0.45); }
+    .card.offline { border-color: #c9ccd4; background: #f9fafb; box-shadow: inset 0 3px 0 #c9ccd4; }
+    .head:hover .name { text-decoration-color: #b8bcc6; }
+    .name { color: #15181d; }
+    .card.offline .name { color: #6b7079; }
+    .key, .more, .row.idle .stext, .meta, .add-key { color: #8a8f99; }
+    .row:hover { background: #f0f1f4; }
+    .row.needs { background: rgba(239,68,68,0.08); }
+    .row.needs:hover { background: rgba(239,68,68,0.13); }
+    .row.waiting { background: rgba(245,158,11,0.09); }
+    .row.waiting:hover { background: rgba(245,158,11,0.15); }
+    .row.needs .mark { background: #ef4444; color: #ffffff; }
+    .row.waiting .mark::before { background: #f59e0b; }
+    .row.working .mark::before { border-color: #2563eb; border-right-color: transparent; }
+    .row.idle .mark::before { background: #c9ccd4; }
+    .foot { border-top-color: #eceef2; }
+    .action { border-color: #d3d6dd; background: #ffffff; color: #15181d; }
+    .action:hover { background: #f0f1f4; border-color: #b8bcc6; }
+    .action.urgent { border-color: #ef4444; background: #ef4444; color: #ffffff; }
+    .action.urgent:hover { border-color: #dc2626; background: #dc2626; }
+    .add { border-color: #c9ccd4; }
+    .add:hover { border-color: #9aa0ab; color: #15181d; }
+    .add-ico { border-color: #b8bcc6; }
+    .spin { border-color: #d3d6dd; border-top-color: #2563eb; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .row.working .mark::before, .spin { animation: none; }
   }
