@@ -13884,10 +13884,13 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   gap: 8px;
 }
 
-.plan-usage-refresh.btn-icon-header {
+.plan-usage-refresh {
+  display: grid;
+  place-items: center;
   flex: none;
   width: 32px;
   height: 32px;
+  padding: 0;
   border: 1px solid var(--border);
   background: var(--bg-secondary);
 }
