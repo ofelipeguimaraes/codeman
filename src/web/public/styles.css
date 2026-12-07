@@ -27035,6 +27035,17 @@ html:is(
   border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent);
   animation: cg-rise 0.4s ease-out both;
 }
+button.cg-stat,
+button.cg-alert {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.cg-stat.is-hot,
+button.cg-alert.is-hot {
+  outline: 2px solid var(--tone);
+  outline-offset: -2px;
+}
 .cg-stat:nth-child(2) {
   animation-delay: 0.04s;
 }
@@ -27079,6 +27090,7 @@ html:is(
   background: color-mix(in srgb, var(--tone) 16%, transparent);
 }
 .cg-stat-num {
+  display: block;
   margin-top: 8px;
   font-size: 1.8rem;
   line-height: 1;
@@ -27090,11 +27102,13 @@ html:is(
   color: var(--text-muted);
 }
 .cg-stat-label {
+  display: block;
   margin-top: 6px;
   font-weight: 600;
   color: var(--text);
 }
 .cg-stat-sub {
+  display: block;
   margin-top: 2px;
   font-size: 0.72rem;
   color: var(--text-muted);
@@ -27471,9 +27485,6 @@ html:is(
 }
 
 /* Activity extras */
-.cg-activity {
-  position: relative;
-}
 .cg-subtitle {
   margin: 16px 0 8px;
   font-size: 0.7rem;
@@ -27585,7 +27596,8 @@ html:is(
   position: absolute;
   z-index: 2;
   width: max-content;
-  max-width: min(320px, 86%);
+  max-width: min(320px, calc(100% - 16px));
+  overflow: auto;
   padding: 9px 11px;
   border-radius: 12px;
   font-size: 0.76rem;
@@ -27594,8 +27606,10 @@ html:is(
   border: 1px solid var(--cg-line);
   box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.5);
   pointer-events: none;
-  transform: translate(var(--cg-tip-shift, -50%), calc(-100% - 8px));
   animation: cg-fade 0.12s ease-out both;
+}
+.cg-tip.is-pinned {
+  pointer-events: auto;
 }
 .cg-tip[hidden] {
   display: none;
@@ -27609,6 +27623,7 @@ html:is(
 }
 .cg-tip-count {
   color: var(--cg-ok);
+  flex: none;
 }
 .cg-tip-row {
   display: flex;
@@ -27616,6 +27631,16 @@ html:is(
   gap: 7px;
   margin-top: 3px;
   overflow-wrap: anywhere;
+}
+.cg-tip-item {
+  min-width: 0;
+}
+.cg-tip-detail {
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cg-tip-none {
   margin-top: 3px;

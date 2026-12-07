@@ -381,23 +381,23 @@ Object.assign(CodemanApp.prototype, {
       return ((parts[0]?.[0] || '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
     };
     const shortPath = (p) => String(p || '').replace(/^\/(?:home|Users)\/[^/]+/, '~');
+    this._caseGitWindow?.abort();
+    const { signal } = (this._caseGitWindow = new AbortController());
     body.replaceChildren(el('div', 'case-git-loading', 'Reading the repository…'));
     document.getElementById('caseGitModalTitle').replaceChildren(userText(el('span', '', name)));
     modal.classList.add('active');
-    if (!this._caseGitEsc) {
-      this._caseGitEsc = (e) => {
-        if (e.key === 'Escape') this.closeCaseGitWindow();
-      };
-    }
-    document.addEventListener('keydown', this._caseGitEsc);
+    let dismissPreview = () => false;
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !dismissPreview()) this.closeCaseGitWindow();
+    }, { signal });
     let data;
     try {
-      const res = await fetch(`/api/cases/${encodeURIComponent(name)}/git-info`);
+      const res = await fetch(`/api/cases/${encodeURIComponent(name)}/git-info`, { signal });
       data = (await res.json())?.data;
     } catch {
       data = null;
     }
-    if (!modal.classList.contains('active')) return;
+    if (signal.aborted) return;
     if (!data?.repo) {
       body.replaceChildren(el('div', 'case-git-loading', 'This case folder is not a git repository.'));
       return;
@@ -405,8 +405,115 @@ Object.assign(CodemanApp.prototype, {
     const changes = Number(data.changes) || 0;
     const ahead = Number(data.ahead) || 0;
     const behind = Number(data.behind) || 0;
-    const worktreeCount = Math.max(0, (data.worktreeList?.length || 1) - 1);
+    const worktrees = (data.worktreeList || []).filter((w) => !w.main);
+    const worktreeCount = data.worktrees ?? worktrees.length;
     const stashes = Number(data.stashes) || 0;
+
+    // One floating preview in the existing modal. Only clicking/tapping pins a preview.
+    const surface = body.parentElement;
+    const tip = el('div', 'cg-tip');
+    tip.id = 'caseGitPreview';
+    tip.hidden = true;
+    surface.append(tip);
+    let anchor = null;
+    let pinned = false;
+    const positionPreview = () => {
+      if (!anchor) return;
+      const frame = surface.getBoundingClientRect();
+      const bounds = body.getBoundingClientRect();
+      const rect = anchor.getBoundingClientRect();
+      const gap = 8;
+      tip.style.maxHeight = `${Math.max(0, bounds.height - gap * 2)}px`;
+      const left = rect.left + (rect.width - tip.offsetWidth) / 2;
+      const above = rect.top - tip.offsetHeight - gap;
+      const top = above >= bounds.top + gap ? above : rect.bottom + gap;
+      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+      tip.style.left = `${clamp(left, bounds.left + gap, bounds.right - tip.offsetWidth - gap) - frame.left}px`;
+      tip.style.top = `${clamp(top, bounds.top + gap, bounds.bottom - tip.offsetHeight - gap) - frame.top}px`;
+    };
+    dismissPreview = () => {
+      if (!anchor) return false;
+      anchor.classList.remove('is-hot');
+      anchor.setAttribute('aria-expanded', 'false');
+      tip.hidden = true;
+      anchor = null;
+      pinned = false;
+      return true;
+    };
+    body.addEventListener('scroll', positionPreview, { signal, passive: true });
+    window.addEventListener('resize', positionPreview, { signal });
+    signal.addEventListener('abort', () => tip.remove(), { once: true });
+    document.addEventListener('click', (event) => {
+      if (anchor && !anchor.contains(event.target) && !tip.contains(event.target)) dismissPreview();
+    }, { capture: true, signal });
+
+    const showPreview = (target, summary, pin) => {
+      if (anchor === target) {
+        pinned ||= pin;
+        tip.classList.toggle('is-pinned', pinned);
+        return;
+      }
+      dismissPreview();
+      anchor = target;
+      pinned = pin;
+      const { title, total, items, empty, countLabel } = summary;
+      const head = el('div', 'cg-tip-head');
+      head.append(el('span', 'cg-tip-title', title), el('span', 'cg-tip-count', countLabel ?? total));
+      const rows = [head];
+      if (!items.length) rows.push(el('div', 'cg-tip-none', total ? 'Details unavailable.' : empty));
+      for (const item of items.slice(0, 4)) {
+        const row = el('div', 'cg-tip-row');
+        const text = el('div', 'cg-tip-item');
+        text.append(userText(el('div', '', item.label)));
+        if (item.detail) text.append(userText(el('div', 'cg-tip-detail', item.detail)));
+        row.append(tinted(el('span', 'cg-dot'), item.hue || item.label), text);
+        rows.push(row);
+      }
+      const remaining = total - Math.min(items.length, 4);
+      if (items.length && remaining > 0) rows.push(el('div', 'cg-tip-none', `+${remaining} more`));
+      tip.replaceChildren(...rows);
+      globalThis.CodemanI18n?.translateNode(tip);
+      tip.classList.toggle('is-pinned', pinned);
+      tip.hidden = false;
+      anchor.classList.add('is-hot');
+      anchor.setAttribute('aria-expanded', 'true');
+      positionPreview();
+    };
+    const bindPreview = (node, read) => {
+      node.setAttribute('aria-controls', tip.id);
+      node.setAttribute('aria-expanded', 'false');
+      const show = (pin) => {
+        if (pin || !pinned) showPreview(node, read(), pin);
+      };
+      const leave = () => {
+        if (anchor === node && !pinned) dismissPreview();
+      };
+      node.addEventListener('pointerenter', (event) => {
+        if (event.pointerType === 'mouse') show(false);
+      });
+      node.addEventListener('pointerleave', leave);
+      node.addEventListener('focus', () => show(false));
+      node.addEventListener('blur', leave);
+      node.addEventListener('click', () => show(true));
+    };
+
+    const commitItems = (commits) => (commits || []).map((c) => ({ label: c.subject || c.hash, detail: c.subject ? c.hash : '', hue: c.author }));
+    const summaries = {
+      dirty: {
+        title: 'Changes not committed', total: changes, empty: 'Nothing uncommitted.',
+        items: (data.changedFiles || []).map((path) => {
+          const slash = path.lastIndexOf('/', path.length - (path.endsWith('/') ? 2 : 1));
+          return { label: path.slice(slash + 1), detail: slash >= 0 ? path.slice(0, slash) : '' };
+        }),
+      },
+      ahead: { title: 'To push', total: ahead, items: commitItems(data.outgoingCommits), empty: data.upstream ? 'No commits to push.' : 'No upstream' },
+      behind: { title: 'To pull', total: behind, items: commitItems(data.incomingCommits), empty: data.upstream ? 'No commits to pull.' : 'No upstream' },
+      tree: {
+        title: 'Worktrees', total: worktreeCount, empty: 'No linked worktrees.',
+        items: worktrees.map((tree) => ({ label: tree.branch || shortPath(tree.path), detail: tree.branch ? shortPath(tree.path) : '' })),
+      },
+      stash: { title: 'Stashes', total: stashes, items: (data.stashSubjects || []).map((label) => ({ label })) },
+    };
 
     // ── Hero: the branch, where it tracks, and one headline for its state.
     let tone = 'clean';
@@ -452,11 +559,13 @@ Object.assign(CodemanApp.prototype, {
     // ── Number tiles.
     const stats = el('div', 'cg-stats');
     const stat = (key, kind, value, label, sub) => {
-      const tile = el('div', `cg-stat cg-stat--${kind}${value ? '' : ' is-zero'}`);
-      const head = el('div', 'cg-stat-head');
+      const tile = el('button', `cg-stat cg-stat--${kind}${value ? '' : ' is-zero'}`);
+      tile.type = 'button';
+      const head = el('span', 'cg-stat-head');
       head.append(icon(key, 'cg-icon cg-stat-icon'));
-      tile.append(head, el('div', 'cg-stat-num', value === null ? '–' : value), el('div', 'cg-stat-label', label));
-      if (sub) tile.append(el('div', 'cg-stat-sub', sub));
+      tile.append(head, el('span', 'cg-stat-num', value === null ? '–' : value), el('span', 'cg-stat-label', label));
+      if (sub) tile.append(el('span', 'cg-stat-sub', sub));
+      bindPreview(tile, () => summaries[kind]);
       stats.append(tile);
     };
     stat('edit', 'dirty', changes, 'Not committed', changes ? null : 'nothing, clean');
@@ -467,22 +576,35 @@ Object.assign(CodemanApp.prototype, {
 
     // ── What needs looking after: one coloured line per thing to act on, worst first.
     const alerts = [];
-    const alert = (tone, key, text) => alerts.push({ tone, key, text });
-    if (data.detached) alert('warn', 'branch', 'HEAD is detached: commits made here belong to no branch.');
+    const alert = (tone, key, text, summary = summaries[tone]) => alerts.push({ tone, key, text, summary });
+    if (data.detached) {
+      const items = commitItems((data.commits || []).slice(0, 1));
+      alert('warn', 'branch', 'HEAD is detached: commits made here belong to no branch.', {
+        title: 'Detached HEAD', total: items.length, items, empty: 'No commits yet.',
+      });
+    }
     if (changes) alert('dirty', 'edit', changes === 1 ? '1 file not committed' : `${changes} files not committed`);
     if (ahead) alert('ahead', 'up', ahead === 1 ? '1 commit not pushed' : `${ahead} commits not pushed`);
     if (behind) alert('behind', 'down', behind === 1 ? '1 commit to pull' : `${behind} commits to pull`);
     const unpushed = (data.branches || []).filter((b) => !b.current && b.upstream && !b.gone && b.ahead > 0);
     if (unpushed.length) {
-      alert('ahead', 'up', unpushed.length === 1 ? '1 other branch has commits not pushed' : `${unpushed.length} other branches have commits not pushed`);
+      alert('ahead', 'up', unpushed.length === 1 ? '1 other branch has commits not pushed' : `${unpushed.length} other branches have commits not pushed`, {
+        title: 'To push', total: unpushed.length,
+        items: unpushed.map((b) => ({ label: b.name, detail: `↑ ${b.ahead}` })),
+      });
     }
     const localOnly = (data.branches || []).filter((b) => !b.upstream);
     if (localOnly.length) {
-      alert('warn', 'branch', localOnly.length === 1 ? '1 branch exists only on this machine' : `${localOnly.length} branches exist only on this machine`);
+      alert('warn', 'branch', localOnly.length === 1 ? '1 branch exists only on this machine' : `${localOnly.length} branches exist only on this machine`, {
+        title: 'No upstream', total: localOnly.length, items: localOnly.map((b) => ({ label: b.name })),
+      });
     }
     const gone = (data.branches || []).filter((b) => b.gone);
     if (gone.length) {
-      alert('muted', 'branch', gone.length === 1 ? '1 branch was deleted on the remote and can be cleaned up' : `${gone.length} branches were deleted on the remote and can be cleaned up`);
+      alert('muted', 'branch', gone.length === 1 ? '1 branch was deleted on the remote and can be cleaned up' : `${gone.length} branches were deleted on the remote and can be cleaned up`, {
+        title: 'Upstream not on remote', total: gone.length,
+        items: gone.map((b) => ({ label: b.name, detail: b.upstream })),
+      });
     }
     if (stashes) alert('stash', 'box', stashes === 1 ? '1 stash kept aside' : `${stashes} stashes kept aside`);
     const attention = el('section', `cg-attention${alerts.length ? '' : ' is-calm'}`);
@@ -493,8 +615,10 @@ Object.assign(CodemanApp.prototype, {
     } else {
       attention.append(el('div', 'cg-attention-title', 'Needs attention'));
       for (const a of alerts) {
-        const row = el('div', `cg-alert cg-alert--${a.tone}`);
+        const row = el('button', `cg-alert cg-alert--${a.tone}`);
+        row.type = 'button';
         row.append(icon(a.key, 'cg-icon cg-icon--sm'), el('span', '', a.text));
+        bindPreview(row, () => a.summary);
         attention.append(row);
       }
     }
@@ -535,56 +659,26 @@ Object.assign(CodemanApp.prototype, {
       }
     }
     const activity = section('Activity', 'cg-activity');
-    // One floating card, shared by every bar and heat cell: the day, the count, the first subjects.
-    const tip = el('div', 'cg-tip');
-    tip.hidden = true;
-    let tipFor = null;
-    const showTip = (target, age) => {
-      tipFor = target;
+    const bindDay = (node, age) => {
       const list = byDay.get(age) || [];
-      const n = list.length;
-      const dayLabel = dayDate(age).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-      const head = el('div', 'cg-tip-head');
-      head.append(userText(el('span', 'cg-tip-date', dayLabel)), el('span', 'cg-tip-count', n === 1 ? '1 commit' : `${n} commits`));
-      const rows = [head];
-      if (!n) rows.push(el('div', 'cg-tip-none', 'No commits this day.'));
-      for (const c of list.slice(0, 4)) {
-        const r = el('div', 'cg-tip-row');
-        r.append(userText(tinted(el('span', 'cg-dot'), c.a)), userText(el('span', '', c.s)));
-        rows.push(r);
-      }
-      if (n > 4) rows.push(el('div', 'cg-tip-none', `+${n - 4} more`));
-      tip.replaceChildren(...rows);
-      tip.hidden = false;
-      const box = activity.getBoundingClientRect();
-      const r = target.getBoundingClientRect();
-      const x = r.left + r.width / 2 - box.left;
-      tip.style.left = `${Math.max(8, Math.min(box.width - 8, x))}px`;
-      tip.style.top = `${r.top - box.top}px`;
-      tip.style.setProperty('--cg-tip-shift', x < box.width * 0.25 ? '0%' : x > box.width * 0.75 ? '-100%' : '-50%');
-      for (const on of activity.querySelectorAll('.is-hot')) on.classList.remove('is-hot');
-      target.classList.add('is-hot');
-    };
-    const hideTip = () => {
-      tipFor = null;
-      tip.hidden = true;
-      for (const on of activity.querySelectorAll('.is-hot')) on.classList.remove('is-hot');
-    };
-    const hover = (node, age) => {
-      node.addEventListener('pointerenter', (e) => {
-        if (e.pointerType === 'mouse') showTip(node, age);
+      const title = dayDate(age).toLocaleDateString(globalThis.CodemanI18n?.language, {
+        weekday: 'short', day: 'numeric', month: 'short',
       });
-      node.addEventListener('pointerleave', (e) => {
-        if (e.pointerType === 'mouse') hideTip();
+      const countLabel = list.length === 1 ? '1 commit' : `${list.length} commits`;
+      node.setAttribute('role', 'button');
+      node.setAttribute('tabindex', '0');
+      node.setAttribute('aria-label', `${title}, ${globalThis.CodemanI18n?.t(countLabel) ?? countLabel}`);
+      node.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          node.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        }
       });
-      // A tap shows the card and a second tap on the same day hides it.
-      node.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse') return;
-        if (tipFor === node) hideTip();
-        else showTip(node, age);
-      });
+      bindPreview(node, () => ({
+        title, total: list.length, countLabel, empty: 'No commits this day.',
+        items: list.slice(0, 4).map((c) => ({ label: c.s, hue: c.a })),
+      }));
     };
-    activity.addEventListener('pointerleave', hideTip);
 
     const nums = el('div', 'cg-activity-nums');
     const big = (n, label, extra) => {
@@ -616,7 +710,7 @@ Object.assign(CodemanApp.prototype, {
     else {
       // Bars: the last 30 days, today on the right.
       const max30 = Math.max(1, ...Array.from({ length: 30 }, (_, d) => countOn(d)));
-      const chart = svgEl('svg', { viewBox: '0 0 300 72', preserveAspectRatio: 'none', class: 'cg-chart', role: 'img' });
+      const chart = svgEl('svg', { viewBox: '0 0 300 72', preserveAspectRatio: 'none', class: 'cg-chart', role: 'group' });
       chart.setAttribute('aria-label', `${last30} commits in 30 days`);
       for (let i = 0; i < 30; i++) {
         const age = 29 - i;
@@ -635,7 +729,7 @@ Object.assign(CodemanApp.prototype, {
         });
         bar.style.setProperty('--i', String(i));
         g.append(bar);
-        hover(g, age);
+        bindDay(g, age);
         chart.append(g);
       }
       const axis = el('div', 'cg-chart-axis');
@@ -646,7 +740,7 @@ Object.assign(CodemanApp.prototype, {
       const heatTitle = el('div', 'cg-subtitle', 'Last 13 weeks');
       const todayDow = new Date(tomorrow.getTime() - DAY_MS).getDay();
       const maxDay = Math.max(1, ...[...byDay.values()].map((l) => l.length));
-      const heat = svgEl('svg', { viewBox: `0 0 ${13 * 14} ${7 * 14}`, class: 'cg-heat', role: 'img' });
+      const heat = svgEl('svg', { viewBox: `0 0 ${13 * 14} ${7 * 14}`, class: 'cg-heat', role: 'group' });
       heat.setAttribute('aria-label', 'Commits per day, last 13 weeks');
       for (let w = 0; w < 13; w++) {
         for (let dow = 0; dow < 7; dow++) {
@@ -663,7 +757,7 @@ Object.assign(CodemanApp.prototype, {
             class: `cg-heat-cell l${level}${age === 0 ? ' is-today' : ''}`,
           });
           cell.style.setProperty('--i', String(w * 7 + dow));
-          hover(cell, age);
+          bindDay(cell, age);
           heat.append(cell);
         }
       }
@@ -673,7 +767,6 @@ Object.assign(CodemanApp.prototype, {
       scale.append(el('span', '', 'More'));
       activity.append(heatTitle, heat, scale);
     }
-    activity.append(tip);
 
     // ── Who committed (90 days): one stacked bar and a legend; pointing at a name lights its share.
     const authors = (data.authors || []).filter((a) => a.count > 0);
@@ -830,7 +923,8 @@ Object.assign(CodemanApp.prototype, {
 
   closeCaseGitWindow() {
     document.getElementById('caseGitModal')?.classList.remove('active');
-    if (this._caseGitEsc) document.removeEventListener('keydown', this._caseGitEsc);
+    this._caseGitWindow?.abort();
+    this._caseGitWindow = null;
   },
 
   /** True under the Claude and ChatGPT skins, the only ones with the wide case box and the git chip. */

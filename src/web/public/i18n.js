@@ -360,6 +360,10 @@
     'Git worktrees': 'Git 工作树',
     'Close git worktrees': '关闭 Git 工作树',
     Worktrees: '工作树',
+    'No commits to push.': '没有待推送的提交。',
+    'No commits to pull.': '没有待拉取的提交。',
+    'No linked worktrees.': '没有关联的工作树。',
+    'Details unavailable.': '暂无详细信息。',
     'Worktrees…': '工作树…',
     "Each worktree is its own checkout of the case's repository, on its own branch, in .claude/worktrees/ of the case. Agents working in parallel then never share one folder.":
       '每个工作树都是案例仓库的独立检出，有自己的分支，位于案例的 .claude/worktrees/ 中。并行工作的智能体因此不会共用同一个文件夹。',
