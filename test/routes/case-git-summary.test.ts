@@ -105,6 +105,31 @@ describe('case git summary', () => {
     expect(data.commits[0]).toMatchObject({ subject: 'init', author: 'T' });
   });
 
+  it('returns short previews of distinct files and the commits on each side of the upstream', async () => {
+    git(repo, 'remote', 'add', 'origin', 'https://example.com/repo.git');
+    git(repo, 'switch', '-q', '-c', 'incoming');
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'remote change');
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git(repo, 'switch', '-q', 'main');
+    git(repo, 'branch', '--set-upstream-to=origin/main');
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'local change');
+    writeFileSync(join(repo, 'README.md'), '# staged\n');
+    git(repo, 'add', 'README.md');
+    writeFileSync(join(repo, 'README.md'), '# unstaged too\n');
+    for (let i = 1; i <= 5; i++) writeFileSync(join(repo, `new-${i}.txt`), 'new\n');
+
+    const res = await app.inject({ method: 'GET', url: '/api/cases/gitcase/git-info' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toMatchObject({
+      changes: 6,
+      changedFiles: ['README.md', 'new-1.txt', 'new-2.txt', 'new-3.txt'],
+      ahead: 1,
+      behind: 1,
+      outgoingCommits: [{ subject: 'local change' }],
+      incomingCommits: [{ subject: 'remote change' }],
+    });
+  });
+
   it('answers repo: false for a folder that is not a repository', async () => {
     mkdirSync(join(CASES_DIR, 'plain'), { recursive: true });
     const res = await summary('plain');

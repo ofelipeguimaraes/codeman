@@ -63,7 +63,9 @@ import {
   getGitWorkspaceStatus,
   isInsideAny,
   isUnrelatedAncestor,
+  parseCommitLog,
   runGit,
+  type GitCommitEntry,
   type GitRunner,
 } from '../../git-workspace-status.js';
 import {
@@ -161,6 +163,11 @@ export interface CaseGitInfo extends CaseGitSummary {
   repoRoot?: string;
   upstream?: string | null;
   stashes?: number;
+  /** Bounded previews for the dashboard cards. The corresponding counts are exact. */
+  changedFiles?: string[];
+  outgoingCommits?: GitCommitEntry[];
+  incomingCommits?: GitCommitEntry[];
+  stashSubjects?: string[];
   branches?: CaseGitBranch[];
   branchesTruncated?: boolean;
   worktreeList?: Array<{ path: string; branch: string | null; detached: boolean; main: boolean; current: boolean }>;
@@ -177,6 +184,7 @@ export interface CaseGitInfo extends CaseGitSummary {
 const GIT_INFO_MAX_BRANCHES = 50;
 /** Recent commits the window lists. */
 const GIT_INFO_MAX_COMMITS = 10;
+const GIT_INFO_PREVIEW_LIMIT = 4;
 /** Days of commit activity the window charts. */
 const ACTIVITY_DAYS = 91;
 /** Most commit times read for the chart. */
@@ -380,7 +388,7 @@ export function registerWorktreeRoutes(
         return '';
       }
     };
-    const [refs, remoteText, logText, activityText] = await Promise.all([
+    const [refs, remoteText, logText, activityText, incomingText, stashText] = await Promise.all([
       safe([
         'for-each-ref',
         '--sort=-committerdate',
@@ -396,6 +404,16 @@ export function registerWorktreeRoutes(
         `--since=${ACTIVITY_DAYS}.days.ago`,
         '--format=%ct%x1f%an%x1f%s',
       ]),
+      status.behind
+        ? safe([
+            'log',
+            `--max-count=${GIT_INFO_PREVIEW_LIMIT}`,
+            '--format=%h%x1f%an%x1f%ct%x1f%s%x1e',
+            'HEAD..@{upstream}',
+            '--',
+          ])
+        : '',
+      status.counts.stashes ? safe(['stash', 'list', `--max-count=${GIT_INFO_PREVIEW_LIMIT}`, '--format=%gs']) : '',
     ]);
     const branches: CaseGitBranch[] = refs
       .split('\n')
@@ -442,6 +460,13 @@ export function registerWorktreeRoutes(
       .sort((a, b) => b[1] - a[1])
       .slice(0, ACTIVITY_MAX_AUTHORS)
       .map(([n, count]) => ({ name: n, count }));
+    const previewCommits = (rows: GitCommitEntry[]) =>
+      rows.slice(0, GIT_INFO_PREVIEW_LIMIT).map(({ hash, time, author, subject }) => ({
+        hash,
+        time,
+        author: author.slice(0, 100),
+        subject: subject.slice(0, 200),
+      }));
     return {
       success: true,
       data: {
@@ -449,6 +474,14 @@ export function registerWorktreeRoutes(
         repoRoot: status.repoRoot,
         upstream: status.upstream,
         stashes: status.counts.stashes,
+        changedFiles: [...new Set(status.files.map((file) => file.path))].slice(0, GIT_INFO_PREVIEW_LIMIT),
+        outgoingCommits: status.ahead ? previewCommits(status.unpushed) : [],
+        incomingCommits: previewCommits(parseCommitLog(incomingText)),
+        stashSubjects: stashText
+          .split('\n')
+          .filter(Boolean)
+          .slice(0, GIT_INFO_PREVIEW_LIMIT)
+          .map((s) => s.slice(0, 200)),
         branches: branches.slice(0, GIT_INFO_MAX_BRANCHES),
         branchesTruncated: branches.length > GIT_INFO_MAX_BRANCHES,
         worktreeList: list.slice(0, 50).map((wt, i) => ({
