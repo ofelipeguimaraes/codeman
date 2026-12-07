@@ -4959,6 +4959,7 @@ Object.assign(CodemanApp.prototype, {
     // already translated into a data-i18n-skip span, so the translator above
     // cannot revert it; its own language compare makes this one call repaint it.
     this._updateConnectionIndicator?.();
+    this._updatePlanUsageResets?.();
   },
 
   // Resolved per-device state of the plan-usage chip. Desktop defaults ON,

@@ -6834,14 +6834,13 @@ Object.assign(CodemanApp.prototype, {
 
   async refreshPlanUsage() {
     const button = this.$('planUsageRefreshBtn');
-    const status = this.$('planUsageRefreshStatus');
     if (button.disabled) return;
-    const t = (key) => globalThis.CodemanI18n?.t(key) ?? key;
-    button.disabled = true;
-    status.textContent = t('Refreshing usage…');
-    this._updateConnectionIndicator();
+    const view = this._planUsageRefreshView;
+    this._setPlanUsageRefreshState('pending', 'Refreshing usage…');
+    let error = null;
 
     try {
+      this._updateConnectionIndicator();
       const [systemUpdated, plan] = await Promise.all([
         this.fetchSystemStats(),
         this._settingsReadOnly?.()
@@ -6854,17 +6853,33 @@ Object.assign(CodemanApp.prototype, {
               }
             ),
       ]);
-      if (plan?.planUsage) this._onSessionStatusTelemetry(plan.planUsage);
-      let message = 'Usage refreshed.';
-      if (!systemUpdated) message = 'Could not refresh system stats.';
-      else if (!plan?.enabled) message = 'System stats refreshed.';
-      else if (!plan.refreshed) message = 'System stats refreshed. Plan usage is unavailable.';
-      status.textContent = t(message);
+      if (plan?.planUsage && plan.planUsage.updatedAt >= (this._latestPlanUsage?.updatedAt ?? 0)) {
+        this._onSessionStatusTelemetry(plan.planUsage);
+      }
+      if (!systemUpdated) error = 'Could not refresh system stats.';
+      else if (plan?.enabled && !plan.refreshed) error = 'Plan usage is unavailable.';
     } catch {
-      status.textContent = t('Could not refresh usage.');
-    } finally {
-      button.disabled = false;
+      error = 'Could not refresh usage.';
     }
+
+    if (view !== this._planUsageRefreshView) {
+      this._setPlanUsageRefreshState('idle');
+    } else if (error) {
+      this._setPlanUsageRefreshState('failed', error);
+    } else {
+      this._setPlanUsageRefreshState('done', 'Usage refreshed.');
+      this._planUsageRefreshTimer = setTimeout(() => this._setPlanUsageRefreshState('idle'), 60_000);
+    }
+  },
+
+  _setPlanUsageRefreshState(state, label = 'Refresh plan usage') {
+    const button = this.$('planUsageRefreshBtn');
+    const text = globalThis.CodemanI18n?.t(label) ?? label;
+    button.dataset.refreshState = state;
+    button.disabled = state === 'pending' || state === 'done';
+    button.setAttribute('aria-busy', String(state === 'pending'));
+    button.setAttribute('aria-label', text);
+    button.title = button.disabled ? '' : text;
   },
 
   updateSystemStatsDisplay(stats) {
@@ -6936,7 +6951,14 @@ Object.assign(CodemanApp.prototype, {
     const panel = document.getElementById('mobilePlanUsage');
     if (!panel || this._mobileSystemStatsWired) return;
     this._mobileSystemStatsWired = true;
+    panel.addEventListener('beforetoggle', (event) => {
+      if (event.newState !== 'closed') return;
+      this._planUsageRefreshView = (this._planUsageRefreshView ?? 0) + 1;
+      this._clearTimer('_planUsageRefreshTimer');
+      if (this.$('planUsageRefreshBtn').dataset.refreshState !== 'pending') this._setPlanUsageRefreshState('idle');
+    });
     panel.addEventListener('toggle', (event) => {
+      this._updatePlanUsageResets();
       if (event.newState !== 'open') return;
       this._updateConnectionIndicator();
       this.fetchSystemStats();

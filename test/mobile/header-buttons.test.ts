@@ -252,13 +252,16 @@ describe('Header button visibility (E2E)', () => {
 
       await page.evaluate(() => {
         const { app } = window as Window & {
-          app?: { _onSessionStatusTelemetry: (data: { codex: { fiveHour: { usedPercentage: number } } }) => void };
+          app?: {
+            _onSessionStatusTelemetry: (data: { updatedAt: number; codex: { fiveHour: { usedPercentage: number } } }) => void;
+          };
         };
-        app!._onSessionStatusTelemetry({ codex: { fiveHour: { usedPercentage: 68 } } });
+        app!._onSessionStatusTelemetry({ updatedAt: Date.now() - 5 * 60_000, codex: { fiveHour: { usedPercentage: 68 } } });
       });
       expect(await panel.getByText('Codex', { exact: true }).isVisible()).toBe(true);
       expect(await panel.getByText('68%', { exact: true }).isVisible()).toBe(true);
       expect(await panel.getByText('Used', { exact: true }).isVisible()).toBe(true);
+      expect(await panel.getByText('Last updated 5 minutes ago', { exact: true }).isVisible()).toBe(true);
       expect(await emptyState.isVisible()).toBe(false);
 
       await context.setOffline(true);
@@ -267,6 +270,57 @@ describe('Header button visibility (E2E)', () => {
       await context.setOffline(false);
       await expect.poll(() => panel.locator('#mobileNetworkText').textContent()).toBe('Connected');
     } finally {
+      await context.close();
+    }
+  });
+
+  it('holds the refresh check for a minute and resets it when the panel closes', async () => {
+    const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
+    let finishFirst!: () => void;
+    const firstResponse = new Promise<void>((resolve) => { finishFirst = resolve; });
+    try {
+      const page = await context.newPage();
+      await page.clock.install();
+      let requests = 0;
+      await page.route('**/api/system/plan-usage/refresh', async (route) => {
+        if (++requests === 1) await firstResponse;
+        const updatedAt = await page.evaluate(() => Date.now());
+        await route.fulfill({ json: { success: true, data: {
+          enabled: true, refreshed: true, planUsage: { updatedAt, codex: { sevenDay: { usedPercentage: 35 } } },
+        } } });
+      });
+      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+      await page.locator('body.app-loaded').waitFor();
+      const trigger = page.getByRole('button', { name: 'Plan Usage', exact: true });
+      const button = page.locator('#planUsageRefreshBtn');
+      const check = button.locator('.plan-usage-refresh-check');
+      const age = page.locator('#planUsageUpdated');
+      await trigger.tap();
+      await button.tap();
+      expect(await button.getAttribute('data-refresh-state')).toBe('pending');
+      expect(await button.isDisabled()).toBe(true);
+      expect(await age.textContent()).toBe('');
+      finishFirst();
+      await check.waitFor();
+      expect(await age.textContent()).toBe('Last updated just now');
+      await page.keyboard.press('Escape');
+      await trigger.tap();
+      expect(await button.isEnabled()).toBe(true);
+      expect(await check.isVisible()).toBe(false);
+      expect(await age.textContent()).toBe('Last updated just now');
+
+      await button.tap();
+      await check.waitFor();
+      expect(requests).toBe(2);
+      await page.clock.fastForward(50_000);
+      expect(await button.isDisabled()).toBe(true);
+      await page.clock.fastForward(10_000);
+      await expect.poll(() => button.isEnabled()).toBe(true);
+      expect(await check.isVisible()).toBe(false);
+      await page.clock.fastForward(15_000);
+      expect(await age.textContent()).toBe('Last updated 1 minute ago');
+    } finally {
+      finishFirst();
       await context.close();
     }
   });

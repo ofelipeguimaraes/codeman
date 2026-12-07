@@ -13895,24 +13895,41 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   background: var(--bg-secondary);
 }
 
-.plan-usage-refresh:disabled {
+.plan-usage-refresh[data-refresh-state="pending"] {
   cursor: wait;
-  opacity: 0.65;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .plan-usage-refresh:disabled svg {
+  .plan-usage-refresh[data-refresh-state="pending"] .plan-usage-refresh-icon {
     animation: spin 1s linear infinite;
   }
 }
 
-.plan-usage-refresh-status {
+.plan-usage-refresh-check,
+.plan-usage-refresh[data-refresh-state="done"] .plan-usage-refresh-icon {
+  display: none;
+}
+
+.plan-usage-refresh[data-refresh-state="done"] {
+  color: var(--success);
+  cursor: default;
+}
+
+.plan-usage-refresh[data-refresh-state="done"] .plan-usage-refresh-check {
+  display: block;
+}
+
+.plan-usage-refresh[data-refresh-state="failed"] {
+  color: var(--danger);
+}
+
+.plan-usage-updated {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.8rem;
 }
 
-.plan-usage-refresh-status:not(:empty) {
+.plan-usage-updated:not(:empty) {
   margin-top: 6px;
 }
 

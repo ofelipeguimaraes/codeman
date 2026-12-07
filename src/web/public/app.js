@@ -4200,7 +4200,7 @@ class CodemanApp {
     const now = Date.now();
     const i18n = globalThis.CodemanI18n;
     const t = i18n?.t ?? ((key) => key);
-    let counting = false;
+    let counting = this._updatePlanUsageAge(now, i18n);
     for (const reset of document.querySelectorAll('.pu-reset[data-reset-at]')) {
       const resetAt = Number(reset.dataset.resetAt);
       const remainingMs = resetAt - now;
@@ -4230,6 +4230,37 @@ class CodemanApp {
     if (counting && !document.hidden) {
       this._planUsageResetTimer = setTimeout(() => this._updatePlanUsageResets(), 15_000);
     }
+  }
+
+  _updatePlanUsageAge(now, i18n) {
+    const label = document.getElementById('planUsageUpdated');
+    if (!label) return false;
+    const updatedAt = this._latestPlanUsage?.updatedAt;
+    if (!Number.isFinite(updatedAt) || updatedAt <= 0 || updatedAt > 8.64e15) {
+      label.textContent = '';
+      label.removeAttribute('title');
+      return false;
+    }
+
+    const minutes = Math.floor((now - updatedAt) / 60_000);
+    const language = i18n?.language ?? 'en';
+    let time = i18n?.t('just now') ?? 'just now';
+    if (minutes > 0) {
+      const [unit, size] = [
+        ['year', 525_600],
+        ['month', 43_200],
+        ['week', 10_080],
+        ['day', 1440],
+        ['hour', 60],
+        ['minute', 1],
+      ].find(([, size]) => minutes >= size);
+      time = new Intl.RelativeTimeFormat(language).format(-Math.floor(minutes / size), unit);
+    }
+
+    const text = i18n?.t('Last updated {time}', { time }) ?? `Last updated ${time}`;
+    if (label.textContent !== text) label.textContent = text;
+    label.title = new Date(updatedAt).toLocaleString(language);
+    return this._mobileSystemStatsOpen?.() ?? false;
   }
 
   // Scheduled runs
