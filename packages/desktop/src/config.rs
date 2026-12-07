@@ -80,6 +80,52 @@ pub struct Config {
     /// leniently, like `window`.
     #[serde(deserialize_with = "lenient_dock_icon", skip_serializing_if = "Option::is_none")]
     pub dock_icon: Option<DockIcon>,
+    /// View > Appearance: follow the system, or always light or dark. The web
+    /// view's `prefers-color-scheme` follows it, so Codeman skins that track the
+    /// system (Claude-like, ChatGPT-like) and the app's own pages switch with
+    /// it. A value this version does not know reads as `System`.
+    #[serde(deserialize_with = "lenient_appearance")]
+    pub appearance: Appearance,
+}
+
+/// The window's light or dark look (View > Appearance).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Appearance {
+    /// Whatever macOS uses, following it live.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    pub const ALL: [Appearance; 3] = [Appearance::System, Appearance::Light, Appearance::Dark];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Appearance::System => "Use System Setting",
+            Appearance::Light => "Light",
+            Appearance::Dark => "Dark",
+        }
+    }
+
+    pub fn menu_id(self) -> &'static str {
+        match self {
+            Appearance::System => "appearance-system",
+            Appearance::Light => "appearance-light",
+            Appearance::Dark => "appearance-dark",
+        }
+    }
+
+    pub fn from_menu_id(id: &str) -> Option<Appearance> {
+        Appearance::ALL.into_iter().find(|a| a.menu_id() == id)
+    }
+}
+
+fn lenient_appearance<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Appearance, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 /// An icon and a colour of the favicon catalogue, by id (dock_icon.rs).
@@ -150,6 +196,7 @@ impl Default for Config {
             active_tab: 0,
             default_store_server: None,
             dock_icon: None,
+            appearance: Appearance::System,
         }
     }
 }
@@ -1034,6 +1081,38 @@ mod tests {
         let (again, _) = Config::load_from(&path);
         assert_eq!(again.tabs, c.tabs);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_appearance_round_trips_and_a_bad_value_reads_as_system() {
+        assert_eq!(Config::default().appearance, Appearance::System);
+        for a in Appearance::ALL {
+            let c = Config {
+                appearance: a,
+                ..Config::default()
+            };
+            let text = serde_json::to_string(&c).unwrap();
+            assert_eq!(serde_json::from_str::<Config>(&text).unwrap().appearance, a);
+            assert_eq!(Appearance::from_menu_id(a.menu_id()), Some(a));
+        }
+        assert!(serde_json::to_string(&Config {
+            appearance: Appearance::Light,
+            ..Config::default()
+        })
+        .unwrap()
+        .contains(r#""appearance":"light""#));
+        for bad in [
+            r#"{"appearance":"sepia"}"#,
+            r#"{"appearance":1}"#,
+            r#"{"appearance":null}"#,
+        ] {
+            assert_eq!(
+                serde_json::from_str::<Config>(bad).unwrap().appearance,
+                Appearance::System,
+                "{bad}"
+            );
+        }
+        assert_eq!(Appearance::from_menu_id("reload"), None);
     }
 
     #[test]

@@ -79,7 +79,7 @@ use wry::http::{HeaderMap, HeaderValue};
 use wry::{NewWindowResponse, PageLoadEvent, PermissionResponse, Rect as ViewRect, WebView, WebViewBuilder};
 
 use agents::{Detail, DetailPoll, Poller};
-use config::{Config, DockIcon, Rect, TabEntry, WindowFrame};
+use config::{Appearance, Config, DockIcon, Rect, TabEntry, WindowFrame};
 use credentials::Keychain;
 use login::{choose_login, update_keychain, KeychainUpdate, ProbedLogin};
 use logo::{BlinkStyle, Signal};
@@ -775,11 +775,22 @@ fn monitors(target: &EventLoopWindowTarget<UserEvent>) -> Vec<Rect> {
     target.available_monitors().map(|m| display_rect(&m)).collect()
 }
 
-/// What every app window starts from.
+/// The window theme for a View > Appearance choice: None follows the system.
+fn theme_of(appearance: Appearance) -> Option<Theme> {
+    match appearance {
+        Appearance::System => None,
+        Appearance::Light => Some(Theme::Light),
+        Appearance::Dark => Some(Theme::Dark),
+    }
+}
+
+/// What every app window starts from. No theme here: on macOS a window's
+/// theme sets the whole app's appearance, so it is set once from the config
+/// (`create_main_window`, `App::choose_appearance`) and every window, pop-outs
+/// and the Dock icon picker included, follows it.
 fn window_builder() -> WindowBuilder {
     let builder = WindowBuilder::new()
         .with_title(APP_NAME)
-        .with_theme(Some(Theme::Dark))
         .with_min_inner_size(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1));
     // The app has tabs of its own: macOS's automatic window tabbing would
     // merge pop-outs into a tab bar of the system's (in full screen above all).
@@ -849,6 +860,7 @@ fn create_main_window(
         }
     }
     let window = builder.build(target)?;
+    window.set_theme(theme_of(config.appearance));
     // Full screen is entered after the window exists at its windowed frame,
     // not set on the builder: a window built straight into full screen gets
     // the whole screen as its frame, and that is the frame AppKit puts back
@@ -2543,6 +2555,10 @@ impl App {
             self.choose_keep_awake_mode(mode);
             return;
         }
+        if let Some(appearance) = Appearance::from_menu_id(id) {
+            self.choose_appearance(appearance);
+            return;
+        }
         if let Some((tab, action)) = TabAction::parse(id) {
             self.on_tab_menu(tab, action);
             return;
@@ -3644,6 +3660,21 @@ impl App {
 
     /// View > Dock Icon: Codeman Icon (None), or an icon or a colour of the
     /// catalogue, the other half kept from the current choice.
+    /// View > Appearance: the app's light or dark look. Every web view's
+    /// `prefers-color-scheme` follows it at once, so Codeman's system-tracking
+    /// skins and the app's own pages switch without a reload.
+    fn choose_appearance(&mut self, appearance: Appearance) {
+        self.main_window.set_theme(theme_of(appearance));
+        if self.config.appearance != appearance {
+            self.config.appearance = appearance;
+            self.config_dirty = true;
+        }
+        // muda flips a check item on every click: set every mark from the config.
+        for (choice, item) in &self.menu.appearance {
+            item.set_checked(*choice == self.config.appearance);
+        }
+    }
+
     fn set_dock_icon(&mut self, choice: Option<DockIcon>) {
         let changed = self.config.dock_icon != choice;
         if dock_icon::apply(choice.as_ref()) {

@@ -5,7 +5,7 @@ use muda::{AboutMetadata, CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Sub
 
 use crate::tabs::{PALETTE, PALETTE_NAMES};
 
-use crate::config::{Config, DockIcon};
+use crate::config::{Appearance, Config, DockIcon};
 use crate::dock_icon;
 use crate::keep_awake::{self, Mode};
 use crate::logo::{self, BlinkStyle, Signal};
@@ -148,6 +148,8 @@ pub struct AppMenu {
     pub start_fullscreen: CheckMenuItem,
     /// View > Dock Icon: checked while the Dock shows the app's own icon.
     pub dock_icon_default: CheckMenuItem,
+    /// View > Appearance: one item per choice, the chosen one checked.
+    pub appearance: Vec<(Appearance, CheckMenuItem)>,
 
     /// The one switch for the logo. None on a Mac without a lit logo, which has no
     /// such menu.
@@ -363,6 +365,22 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
             &MenuItem::with_id(menu_id::DOCK_ICON_CHOOSE, "Choose Icon\u{2026}", true, None),
         ],
     )?;
+    let appearance_menu = Submenu::new("Appearance", true);
+    let mut appearance = Vec::new();
+    for choice in Appearance::ALL {
+        let item = CheckMenuItem::with_id(
+            choice.menu_id(),
+            choice.label(),
+            true,
+            config.appearance == choice,
+            None,
+        );
+        appearance_menu.append(&item)?;
+        if choice == Appearance::System {
+            appearance_menu.append(&PredefinedMenuItem::separator())?;
+        }
+        appearance.push((choice, item));
+    }
     let view = Submenu::with_items(
         "View",
         true,
@@ -377,6 +395,7 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
             &PredefinedMenuItem::fullscreen(None),
             &start_fullscreen,
             &PredefinedMenuItem::separator(),
+            &appearance_menu,
             &dock_icon,
             &PredefinedMenuItem::separator(),
             &MenuItem::with_id(
@@ -501,6 +520,7 @@ pub fn build_menu(config: &Config) -> muda::Result<AppMenu> {
         help_menu,
         start_fullscreen,
         dock_icon_default,
+        appearance,
 
         logo_switch,
         logo_styles,
