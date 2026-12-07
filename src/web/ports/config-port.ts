@@ -26,6 +26,7 @@ export interface ConfigPort {
   getDefaultClaudeMdPath(): Promise<string | undefined>;
   getLightState(identity?: { username: string; role: 'admin' | 'user' }): unknown;
   getLightSessionsState(): unknown[];
+  refreshAllPlanUsage(): Promise<{ planUsage: Record<string, unknown> | null; refreshed: boolean; enabled: boolean }>;
   startTranscriptWatcher(sessionId: string, transcriptPath: string): void;
   stopTranscriptWatcher(sessionId: string): void;
   /**

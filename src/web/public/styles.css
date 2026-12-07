@@ -13866,7 +13866,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 
 .mobile-plan-usage-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   color: var(--text-muted);
@@ -13876,6 +13876,41 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   margin: 0;
   font-size: 1rem;
   color: var(--text);
+}
+
+.mobile-plan-usage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-usage-refresh.btn-icon-header {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.plan-usage-refresh:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .plan-usage-refresh:disabled svg {
+    animation: spin 1s linear infinite;
+  }
+}
+
+.plan-usage-refresh-status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.plan-usage-refresh-status:not(:empty) {
+  margin-top: 6px;
 }
 
 .mobile-plan-usage-used,

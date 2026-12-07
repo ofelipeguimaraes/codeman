@@ -242,6 +242,12 @@ export function registerSystemRoutes(
 
   app.get('/api/status', async (req) => ctx.getLightState(req.authUser));
 
+  app.post('/api/system/plan-usage/refresh', async (req, reply) => {
+    if (!requireAdmin(req, reply)) return;
+    reply.header('Cache-Control', 'no-store');
+    return ctx.refreshAllPlanUsage();
+  });
+
   // ========== Tunnel ==========
 
   // `loginConfigured` (#706) tells the page whether a tunnel would have a login in front

@@ -146,6 +146,7 @@ export function createMockRouteContext(options?: {
       }
       return result;
     }),
+    refreshAllPlanUsage: vi.fn(async () => ({ planUsage: null, refreshed: false, enabled: true })),
     startTranscriptWatcher: vi.fn(),
     stopTranscriptWatcher: vi.fn(),
     getTranscriptPath: vi.fn(() => null),

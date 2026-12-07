@@ -572,13 +572,9 @@ export class WebServer extends EventEmitter {
   private cachedSessionsList: { data: unknown[]; timestamp: number } | null = null;
   // Token recording for daily stats (track what's been recorded to avoid double-counting)
   private lastRecordedTokens: Map<string, { input: number; output: number }> = new Map();
-  private codexUsageRefreshInFlight = false;
+  private readonly planUsageInFlight = new Map<'claude' | 'codex' | 'copilot' | 'antigravity', Promise<boolean>>();
   private lastCodexUsageSignature: string | null = null;
-  private claudeUsageRefreshInFlight = false;
-  private lastClaudeUsageSignature: string | null = null;
-  private copilotUsageRefreshInFlight = false;
   private lastCopilotUsageSignature: string | null = null;
-  private antigravityUsageRefreshInFlight = false;
   private lastAntigravityUsageSignature = '';
   // Server startup time for respawn grace period calculation
   private readonly serverStartTime: number = Date.now();
@@ -1051,6 +1047,7 @@ export class WebServer extends EventEmitter {
       getDefaultClaudeMdPath: this.getDefaultClaudeMdPath.bind(this),
       getLightState: this.getLightState.bind(this),
       getLightSessionsState: this.getLightSessionsState.bind(this),
+      refreshAllPlanUsage: this.refreshAllPlanUsage.bind(this),
       startTranscriptWatcher: this.startTranscriptWatcher.bind(this),
       stopTranscriptWatcher: this.stopTranscriptWatcher.bind(this),
       getTranscriptPath: (sessionId: string) => this.transcriptWatchers.get(sessionId)?.getPath() ?? null,
@@ -3568,43 +3565,64 @@ export class WebServer extends EventEmitter {
     }
   }
 
+  private async refreshAllPlanUsage() {
+    const enabled = await readPlanUsageTelemetryEnabled();
+    if (!enabled) return { planUsage: null, refreshed: false, enabled };
+    const results = await Promise.all([
+      this.refreshClaudePlanUsage(),
+      this.refreshCodexPlanUsage(),
+      this.refreshCopilotPlanUsage(),
+      this.refreshAntigravityPlanUsage(),
+    ]);
+    return { planUsage: getLatestPlanUsage(), refreshed: results.some(Boolean), enabled };
+  }
+
+  /** A manual request and the timer share the same provider read when they overlap. */
+  private pollPlanUsage(
+    provider: 'claude' | 'codex' | 'copilot' | 'antigravity',
+    read: () => Promise<boolean>
+  ): Promise<boolean> {
+    const pending = this.planUsageInFlight.get(provider);
+    if (pending) return pending;
+    const result = read()
+      .catch(() => false)
+      .finally(() => this.planUsageInFlight.delete(provider));
+    this.planUsageInFlight.set(provider, result);
+    return result;
+  }
+
   /**
    * Claude plan limits (5-hour, weekly and Fable) for the header chip, read from Anthropic with the
    * login Claude Code keeps on this host. Keeps the chip right when no Claude session runs here;
    * a statusline report from a live session still updates it in between.
    */
-  private async refreshClaudePlanUsage(): Promise<void> {
-    if (this.claudeUsageRefreshInFlight) return;
-    this.claudeUsageRefreshInFlight = true;
-    try {
+  private refreshClaudePlanUsage(): Promise<boolean> {
+    return this.pollPlanUsage('claude', async () => {
       const usage = await readClaudePlanUsage();
-      if (!usage) return;
-      const signature = telemetrySignature(usage);
-      if (signature === this.lastClaudeUsageSignature) return;
-      this.lastClaudeUsageSignature = signature;
-      const snapshot = setLatestPlanUsage({ ...usage });
-      this.cachedLightState = null;
-      this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
-    } finally {
-      this.claudeUsageRefreshInFlight = false;
-    }
+      if (!usage) return false;
+      const latest = getLatestPlanUsage();
+      if (!latest || telemetrySignature(usage) !== telemetrySignature(latest)) {
+        const snapshot = setLatestPlanUsage({ ...usage });
+        this.cachedLightState = null;
+        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+      }
+      return true;
+    });
   }
 
-  private async refreshCodexPlanUsage(): Promise<void> {
-    if (this.codexUsageRefreshInFlight) return;
-    this.codexUsageRefreshInFlight = true;
-    try {
+  private refreshCodexPlanUsage(): Promise<boolean> {
+    return this.pollPlanUsage('codex', async () => {
       const binaryPath = resolveCodexBinaryPath();
       const usage = binaryPath ? await readCodexPlanUsage(binaryPath, APP_VERSION) : null;
       const signature = usage ? telemetrySignature(usage) : '';
-      if (signature === this.lastCodexUsageSignature) return;
-      this.lastCodexUsageSignature = signature;
-      const snapshot = setLatestCodexPlanUsage(usage);
-      this.cachedLightState = null;
-      this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
-    } finally {
-      this.codexUsageRefreshInFlight = false;
-    }
+      if (signature !== this.lastCodexUsageSignature) {
+        this.lastCodexUsageSignature = signature;
+        const snapshot = setLatestCodexPlanUsage(usage);
+        this.cachedLightState = null;
+        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+      }
+      return usage !== null;
+    });
   }
 
   /**
@@ -3613,10 +3631,8 @@ export class WebServer extends EventEmitter {
    * plan-usage display is on (so turning the chip off also stops the outbound request), only with a
    * sign-in token and only with the Copilot CLI installed; nothing is sent to GitHub otherwise.
    */
-  private async refreshCopilotPlanUsage(): Promise<void> {
-    if (this.copilotUsageRefreshInFlight) return;
-    this.copilotUsageRefreshInFlight = true;
-    try {
+  private refreshCopilotPlanUsage(): Promise<boolean> {
+    return this.pollPlanUsage('copilot', async () => {
       // A null clears the row, so switching the chip off also takes the last quota off the page.
       const usage = await readCopilotPlanUsageIfEnabled({
         planUsageEnabled: readPlanUsageTelemetryEnabled,
@@ -3625,32 +3641,30 @@ export class WebServer extends EventEmitter {
         read: (token) => readCopilotPlanUsage({ token }),
       });
       const signature = usage ? telemetrySignature(usage) : '';
-      if (signature === this.lastCopilotUsageSignature) return;
-      this.lastCopilotUsageSignature = signature;
-      const snapshot = setLatestCopilotPlanUsage(usage);
-      this.cachedLightState = null;
-      this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
-    } finally {
-      this.copilotUsageRefreshInFlight = false;
-    }
+      if (signature !== this.lastCopilotUsageSignature) {
+        this.lastCopilotUsageSignature = signature;
+        const snapshot = setLatestCopilotPlanUsage(usage);
+        this.cachedLightState = null;
+        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+      }
+      return usage !== null;
+    });
   }
 
-  private async refreshAntigravityPlanUsage(): Promise<void> {
-    if (this.antigravityUsageRefreshInFlight) return;
-    this.antigravityUsageRefreshInFlight = true;
-    try {
+  private refreshAntigravityPlanUsage(): Promise<boolean> {
+    return this.pollPlanUsage('antigravity', async () => {
       const usage = await readAntigravityPlanUsage();
       const signature = usage
         ? JSON.stringify([telemetrySignature(usage.gemini ?? {}), telemetrySignature(usage.thirdParty ?? {})])
         : '';
-      if (signature === this.lastAntigravityUsageSignature) return;
-      this.lastAntigravityUsageSignature = signature;
-      const snapshot = setLatestAntigravityPlanUsage(usage);
-      this.cachedLightState = null;
-      this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
-    } finally {
-      this.antigravityUsageRefreshInFlight = false;
-    }
+      if (signature !== this.lastAntigravityUsageSignature) {
+        this.lastAntigravityUsageSignature = signature;
+        const snapshot = setLatestAntigravityPlanUsage(usage);
+        this.cachedLightState = null;
+        this.broadcast(SseEvent.SessionStatusTelemetry, snapshot);
+      }
+      return usage !== null;
+    });
   }
 
   async start(): Promise<void> {

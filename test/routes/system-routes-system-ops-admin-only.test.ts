@@ -112,6 +112,27 @@ describe('server-wide system operations are admin-only in multi-user mode', () =
     }
   });
 
+  describe('POST /api/system/plan-usage/refresh', () => {
+    const url = '/api/system/plan-usage/refresh';
+
+    it('refuses a non-admin before reading the host accounts', async () => {
+      const { app, ctx } = await as(NON_ADMIN);
+      forbidden(await app.inject({ method: 'POST', url }));
+      expect(ctx.refreshAllPlanUsage).not.toHaveBeenCalled();
+    });
+
+    it('returns the snapshot from the completed refresh to an admin', async () => {
+      const { app, ctx } = await as(ADMIN);
+      const snapshot = { planUsage: { fiveHour: { usedPercentage: 21, resetAt: 0 } }, refreshed: true, enabled: true };
+      ctx.refreshAllPlanUsage.mockResolvedValueOnce(snapshot);
+      const res = await app.inject({ method: 'POST', url });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.json()).toEqual(snapshot);
+      expect(ctx.refreshAllPlanUsage).toHaveBeenCalledOnce();
+    });
+  });
+
   describe('POST /api/system/span-displays', () => {
     it('refuses a non-admin before anything else', async () => {
       const { app } = await as(NON_ADMIN);

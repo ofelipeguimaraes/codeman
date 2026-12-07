@@ -6796,7 +6796,7 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  async fetchSystemStats() {
+  fetchSystemStats() {
     // Skip polling when nothing shows the readings: the desktop header pill is
     // hidden (always, off the desktop) and the phone's usage panel is closed.
     const statsEl = document.getElementById('headerSystemStats');
@@ -6804,9 +6804,13 @@ Object.assign(CodemanApp.prototype, {
     if (!headerShown && !this._mobileSystemStatsOpen()) return;
     // One request at a time: the poll fires every 2 s, and a slow answer (a cold WSL sampler, a hung
     // server) must not pile up requests behind it.
-    if (this._systemStatsPending) return;
-    this._systemStatsPending = true;
+    this._systemStatsPending ??= this._readSystemStats().finally(() => {
+      this._systemStatsPending = null;
+    });
+    return this._systemStatsPending;
+  },
 
+  async _readSystemStats() {
     try {
       // Opt-in readings are only requested while their header setting is on (default off).
       const settings = this.loadAppSettingsFromStorage?.() ?? {};
@@ -6819,12 +6823,47 @@ Object.assign(CodemanApp.prototype, {
             ? AbortSignal.timeout(8000)
             : undefined,
       });
+      if (!res.ok) return false;
       const stats = await res.json();
       this.updateSystemStatsDisplay(stats.data);
+      return true;
     } catch (err) {
-      // Silently fail - system stats are not critical
+      return false;
+    }
+  },
+
+  async refreshPlanUsage() {
+    const button = this.$('planUsageRefreshBtn');
+    const status = this.$('planUsageRefreshStatus');
+    if (button.disabled) return;
+    const t = (key) => globalThis.CodemanI18n?.t(key) ?? key;
+    button.disabled = true;
+    status.textContent = t('Refreshing usage…');
+    this._updateConnectionIndicator();
+
+    try {
+      const [systemUpdated, plan] = await Promise.all([
+        this.fetchSystemStats(),
+        this._settingsReadOnly?.()
+          ? null
+          : fetch('/api/system/plan-usage/refresh', { method: 'POST', signal: AbortSignal.timeout(30_000) }).then(
+              async (res) => {
+                if (res.status === 403) return null;
+                if (!res.ok) throw new Error('Plan usage refresh failed');
+                return (await res.json()).data;
+              }
+            ),
+      ]);
+      if (plan?.planUsage) this._onSessionStatusTelemetry(plan.planUsage);
+      let message = 'Usage refreshed.';
+      if (!systemUpdated) message = 'Could not refresh system stats.';
+      else if (!plan?.enabled) message = 'System stats refreshed.';
+      else if (!plan.refreshed) message = 'System stats refreshed. Plan usage is unavailable.';
+      status.textContent = t(message);
+    } catch {
+      status.textContent = t('Could not refresh usage.');
     } finally {
-      this._systemStatsPending = false;
+      button.disabled = false;
     }
   },
 
