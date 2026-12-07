@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { WebServer } from '../../src/web/server.js';
 import { REPRESENTATIVE_DEVICES } from './devices.js';
-import { closeAllBrowsers, createDeviceContext } from './helpers/browser.js';
+import { closeAllBrowsers, createDeviceContext, getBrowser } from './helpers/browser.js';
 import { hideKeyboardViaMock, setupViewportMock, showKeyboardViaMock } from './helpers/keyboard-sim.js';
 import { createTestServer, stopTestServer } from './helpers/server.js';
 
-describe('Phone conversation layout', () => {
+describe('Conversation layout', () => {
   let server: WebServer;
   let baseUrl: string;
 
@@ -17,6 +17,55 @@ describe('Phone conversation layout', () => {
   afterAll(async () => {
     await closeAllBrowsers();
     await stopTestServer(server);
+  });
+
+  it('shows the jump arrow next to Terminal on desktop when reading earlier messages', async () => {
+    const context = await (await getBrowser()).newContext({ viewport: { width: 1365, height: 820 } });
+    let sessionId: string | undefined;
+    try {
+      const session = await context.request.post(`${baseUrl}/api/sessions`, {
+        data: { mode: 'claude', name: 'Desktop conversation scroll test' },
+      });
+      expect(session.ok()).toBe(true);
+      sessionId = (await session.json()).data.session.id;
+      const profile = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+        data: { settings: { skin: 'chatgpt-like-light', language: 'en' } },
+      });
+      expect(profile.ok()).toBe(true);
+      const page = await context.newPage();
+      const messages = Array.from({ length: 40 }, (_, index) => ({
+        role: index % 2 === 0 ? 'user' : 'assistant',
+        text: `Desktop conversation message ${index + 1}`,
+      }));
+      await page.route(
+        (url) => url.pathname === `/api/sessions/${sessionId}/last-response`,
+        (route) => route.fulfill({ json: { success: true, data: { messages } } })
+      );
+      await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('body.app-loaded').waitFor();
+
+      const history = page.locator('#readingPaneBody');
+      const jump = page.locator('#readingPaneJump');
+      const distanceFromEnd = () => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+      await history.getByText('Desktop conversation message 40', { exact: true }).waitFor();
+      await page.locator(`.session-tab.active[data-id="${sessionId}"][aria-busy="false"]`).waitFor();
+      await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
+      await jump.waitFor({ state: 'hidden' });
+      await history.evaluate((el) => (el.scrollTop = 0));
+      await jump.waitFor();
+      const arrow = (await jump.boundingBox())!;
+      const terminal = (await page.locator('#readingPaneTerminal').boundingBox())!;
+      expect(arrow.x).toBeGreaterThan(terminal.x + terminal.width);
+      expect(arrow.y + arrow.height).toBeCloseTo(terminal.y + terminal.height, 0);
+      await jump.click();
+      await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
+      await jump.waitFor({ state: 'hidden' });
+    } finally {
+      if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+      await context.close();
+    }
   });
 
   it.each([
@@ -34,17 +83,14 @@ describe('Phone conversation layout', () => {
       const result = await response.json();
       expect(result.success).toBe(true);
       sessionId = result.data.session.id;
+      const profile = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+        data: { settings: { skin, language: 'pt-BR' } },
+      });
+      expect(profile.ok()).toBe(true);
 
       const page = await context.newPage();
       await page.emulateMedia({ colorScheme: skin.endsWith('-dark') ? 'dark' : 'light' });
       await setupViewportMock(page);
-      await page.addInitScript(
-        ({ skin, sessionId }) => {
-          localStorage.setItem('codeman-active-session', sessionId!);
-          localStorage.setItem('codeman-app-settings-mobile', JSON.stringify({ skin, language: 'pt-BR' }));
-        },
-        { skin, sessionId }
-      );
       const messages = Array.from({ length: 30 }, (_, index) => ({
         role: index % 2 === 0 ? 'user' : 'assistant',
         text: `Mensagem de teste número ${index + 1}`,
@@ -55,7 +101,7 @@ describe('Phone conversation layout', () => {
       );
       await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
       await page.route('**/sw.js*', (route) => route.abort());
-      await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
       await page.locator('body.app-loaded').waitFor();
 
       const history = page.locator('#readingPaneBody');

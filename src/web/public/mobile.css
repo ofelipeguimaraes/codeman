@@ -688,10 +688,6 @@ html.mobile-init .file-browser-panel {
     height: 44px;
   }
 
-  .reading-pane-jump:not([hidden]) + .reading-pane-switch--terminal {
-    inset-inline-end: 76px;
-  }
-
   /* The end marker drives the jump button. Keep it a pixel tall so the
      floating switches share the last row with the transcript actions. */
   .reading-pane-body {
@@ -709,27 +705,6 @@ html.mobile-init .file-browser-panel {
   .reading-pane-column > .reading-pane-user:last-child,
   .reading-pane-body > .rp-live {
     padding-inline-end: 52px;
-  }
-
-  .reading-pane-jump:not([hidden]) {
-    position: absolute;
-    inset-inline-end: 24px;
-    bottom: calc(100% + 8px);
-    z-index: 1;
-    width: 44px;
-    height: 44px;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--border-light);
-    border-radius: 50%;
-    background: var(--rp-composer);
-    color: var(--text);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
-    cursor: pointer;
-  }
-
-  .reading-pane-jump:active {
-    background: var(--bg-hover);
   }
 
   /* Hide header settings gear, lifecycle log, away digest, and session manager
