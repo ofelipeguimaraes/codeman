@@ -4139,7 +4139,7 @@
               <label>Parent Folder</label>
               <div class="path-input-group">
                 <input type="text" id="newCasePath" placeholder="~/projects" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="app.updateNewCasePathPreview()">
-                <button type="button" class="btn path-input-browse" onclick="app.openNewCasePathPicker()">Browse&hellip;</button>
+                <button type="button" class="btn-toolbar path-input-browse" onclick="app.openNewCasePathPicker()">Browse&hellip;</button>
               </div>
               <span class="form-hint" id="newCasePathPreview">Pick the folder the new case folder should be created inside.</span>
             </div>
@@ -4217,7 +4217,7 @@
               <label>Parent Folder</label>
               <div class="path-input-group">
                 <input type="text" id="cloneCasePath" placeholder="~/projects" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" oninput="app.updateCloneCasePathPreview()">
-                <button type="button" class="btn path-input-browse" onclick="app.openCloneCasePathPicker()">Browse&hellip;</button>
+                <button type="button" class="btn-toolbar path-input-browse" onclick="app.openCloneCasePathPicker()">Browse&hellip;</button>
               </div>
               <span class="form-hint" id="cloneCasePathPreview">Pick the folder the repository should be cloned inside. It goes into a subfolder named after the case.</span>
             </div>
@@ -4276,7 +4276,7 @@
               <label>Folder Path</label>
               <div class="path-input-group">
                 <input type="text" id="linkCasePath" placeholder="/mnt/d/AI/my-project" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-                <button type="button" class="btn path-input-browse" onclick="app.openLinkCasePathPicker()">Browse&hellip;</button>
+                <button type="button" class="btn-toolbar path-input-browse" onclick="app.openLinkCasePathPicker()">Browse&hellip;</button>
               </div>
               <span class="form-hint">Choose an existing folder from this computer or enter its absolute path</span>
             </div>
@@ -4395,7 +4395,7 @@
               <label>Container Workdir</label>
               <div class="path-input-group">
                 <input type="text" id="dockerAdoptWorkdir" placeholder="/workspace" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-                <button type="button" class="btn path-input-browse" onclick="app.openDockerWorkdirPicker()">Browse&hellip;</button>
+                <button type="button" class="btn-toolbar path-input-browse" onclick="app.openDockerWorkdirPicker()">Browse&hellip;</button>
               </div>
               <span class="form-hint">A path that already exists inside the container. Adoption mounts nothing, so this need not match the host workspace path.</span>
             </div>
@@ -4408,7 +4408,7 @@
               <label>Workspace Path</label>
               <div class="path-input-group">
                 <input type="text" id="dockerWorkspacePath" placeholder="/home/user/projects/sandbox" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-                <button type="button" class="btn path-input-browse" onclick="app.openDockerWorkspacePathPicker()">Browse&hellip;</button>
+                <button type="button" class="btn-toolbar path-input-browse" onclick="app.openDockerWorkspacePathPicker()">Browse&hellip;</button>
               </div>
               <span class="form-hint">Absolute HOST directory, bind-mounted into the container. Codeman scaffolds CLAUDE.md + hooks into it.</span>
             </div>
