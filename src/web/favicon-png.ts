@@ -22,6 +22,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
+import { PEEK_CLIP } from './favicon-catalog.js';
 
 /** The sizes the routes serve: the manifest's 192 and 512, and iOS's 180. */
 export const FAVICON_PNG_SIZES = [180, 192, 512] as const;
@@ -58,13 +59,21 @@ export function tileColor(svg: string): string | null {
  * The SVG a maskable icon is drawn from: the tile colour over the whole square
  * and the original icon, scaled into the safe zone, on top. The original is
  * nested as an `<svg>` element, so its own viewBox, gradients and ids stay as
- * they are.
+ * they are. A peeking buddy is cropped by the tile (`PEEK_CLIP`); scaled down,
+ * that crop would show as straight edges inside the square, so here the crop
+ * is widened to the whole square (and the nested viewport left unclipped): the
+ * head runs to the edges as it runs to the tile's, and its eyes stay inside.
  */
 export function maskableSvg(svg: string): string {
   const bg = tileColor(svg) ?? '#0a0a0a';
   const inset = (100 - MASKABLE_SAFE_ZONE_PCT) / 2;
   const side = MASKABLE_SAFE_ZONE_PCT;
-  const inner = svg.replace(/^<svg\b/, `<svg x="${inset}" y="${inset}" width="${side}" height="${side}"`);
+  // The whole square, in the icon's own 64-unit coordinates.
+  const reach = (inset / side) * 64;
+  const fullBleedClip = `<clipPath id="t"><rect x="${-reach}" y="${-reach}" width="${64 + 2 * reach}" height="${64 + 2 * reach}"/></clipPath>`;
+  const inner = svg
+    .replace(PEEK_CLIP, fullBleedClip)
+    .replace(/^<svg\b/, `<svg x="${inset}" y="${inset}" width="${side}" height="${side}" overflow="visible"`);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">` +
     `<rect width="100" height="100" fill="${bg}"/>${inner}</svg>`

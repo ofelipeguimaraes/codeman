@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { WebServer } from '../src/web/server.js';
 import { dataPath } from '../src/config/instance.js';
-import { resolveFaviconSvg } from '../src/web/favicon-catalog.js';
+import { PEEK_CLIP, resolveFaviconSvg } from '../src/web/favicon-catalog.js';
 import { faviconVersion, maskableSvg, renderFaviconPng, tileColor } from '../src/web/favicon-png.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +58,18 @@ describe('favicon PNG renders', () => {
     const [r, g, b, a] = pixel(png, 0, 0);
     expect([r, g, b]).toEqual(hexRgb('#140a22'));
     expect(a).toBe(255);
+  });
+
+  it("widens a peeking buddy's crop to the whole square, so no straight edge shows inside it", async () => {
+    const buddy = resolveFaviconSvg({ faviconIcon: 'buddy-sphere', faviconColor: 'snow' })!;
+    expect(buddy).toContain(PEEK_CLIP);
+    const mask = maskableSvg(buddy);
+    expect(mask).not.toContain(PEEK_CLIP);
+    expect(mask).toContain('<clipPath id="t"><rect x="-8" y="-8" width="80" height="80"/></clipPath>');
+    // The head reaches the square's bottom-right corner instead of stopping short of it.
+    const png = PNG.sync.read(await renderFaviconPng(buddy, 512, 'maskable'));
+    expect(pixel(png, 511, 511).slice(0, 3)).not.toEqual(hexRgb('#111111'));
+    expect(pixel(png, 0, 0).slice(0, 3)).toEqual(hexRgb('#111111'));
   });
 
   it('memoizes a render', async () => {

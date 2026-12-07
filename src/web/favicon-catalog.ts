@@ -104,7 +104,9 @@ function flat(inner: string): string {
 // A buddy is drawn much larger than the tile and sits low and to the right, so the
 // tile's edge crops it: only the top of its head shows, as if it were peeking in
 // from the bottom corner, with its two capsule eyes looking up and to the right.
-const PEEK_CLIP = '<clipPath id="t"><rect width="64" height="64" rx="14"/></clipPath>';
+// Exported so a full-bleed render (favicon-png.ts, the installed app's maskable icon)
+// can find it and widen it: the buddy then peeks into the whole square.
+export const PEEK_CLIP = '<clipPath id="t"><rect width="64" height="64" rx="14"/></clipPath>';
 // Light from the top left, falling off toward the cropped rim; user-space so the
 // glow sits on the visible part of the head whatever the shape's size.
 const PEEK_SHADE =
