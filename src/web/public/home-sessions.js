@@ -1,6 +1,6 @@
 /**
- * @fileoverview Desktop home screen session list: the open tabs as a rail docked
- * down the left edge of the welcome overlay.
+ * @fileoverview Home screen session list: open tabs fill the left column,
+ * then continue in the right gutter of the welcome overlay as needed.
  *
  * The welcome screen centers ~560px of content in a window that is usually
  * 1400px+, so the two gutters are dead space. The left one now carries the same
@@ -13,13 +13,9 @@
  * index (Alt+1..9), so it is deliberately NOT sequential down a sorted rail:
  * it names a shortcut, not a row position.
  *
- * DESKTOP ONLY, and only in a wide enough window: the rail is absolutely
- * positioned so the centered welcome content never moves, which means it can
- * only exist where the gutter is genuinely wider than the rail. Below
- * `HOME_SESSIONS_MIN_WIDTH` nothing renders; on a phone the mobile overview owns
- * the home screen entirely and this surface stays out of its way. Width and type
- * both scale with the viewport (see the `.home-sessions` block in styles.css) —
- * a fixed 256px card looks abandoned on a 2560px display.
+ * On desktops and tablets the columns sit on either side of the centered
+ * welcome content. Below `HOME_SESSIONS_MIN_WIDTH` the phone overview owns the
+ * home screen and keeps a single vertical list.
  *
  * Each row carries when the session was FIRST CREATED and how long it has been
  * in the state it is in ("created 3d ago · working 12m"), and that second stamp is
@@ -49,13 +45,8 @@
  * @loadorder 12.56 of 16, after mobile-overview.js, before entrance-animations.js
  */
 
-/**
- * Narrowest window that gets the rail. The welcome content is 560px wide and
- * centered, so at 1180px each gutter is 310px, enough for the rail at its
- * 250px floor and still a visible gap. Anything narrower would overlap the
- * search panel, which is why this is a width gate and not a device-type gate.
- */
-const HOME_SESSIONS_MIN_WIDTH = 1180;
+/** The phone overview owns widths below 600px. Keep the CSS backstop in sync. */
+const HOME_SESSIONS_MIN_WIDTH = 600;
 
 /** How often the relative stamps are rewritten while the home screen is up. */
 const HOME_SESSIONS_CLOCK_MS = 20000;
@@ -151,6 +142,10 @@ Object.assign(CodemanApp.prototype, {
     if (this._homeSessionsWired) return;
     this._homeSessionsWired = true;
     this._wireHomeSessionsBreakpoint();
+
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => this._layoutHomeSessions(el)).observe(el);
+    }
 
     el.addEventListener('click', (event) => {
       const target = event.target?.closest?.('[data-hs-action]');
@@ -275,17 +270,52 @@ Object.assign(CodemanApp.prototype, {
       return;
     }
     el.hidden = false;
-
+    const overflowScroll = el.querySelector('.home-sessions-list--right')?.scrollTop ?? 0;
     el.replaceChildren();
     el.appendChild(this._buildHomeSessionsHeader(rows.length + webviews.length));
 
-    const list = document.createElement('div');
-    list.className = 'home-sessions-list';
-    for (const row of rows) list.appendChild(this._buildHomeSessionRow(row));
-    for (const webview of webviews) list.appendChild(this._buildHomeSessionsWebviewRow(webview));
-    el.appendChild(list);
+    const left = document.createElement('div');
+    left.className = 'home-sessions-list home-sessions-list--left';
+    for (const row of rows) left.appendChild(this._buildHomeSessionRow(row));
+    for (const webview of webviews) left.appendChild(this._buildHomeSessionsWebviewRow(webview));
+    const right = document.createElement('div');
+    right.className = 'home-sessions-list home-sessions-list--right';
+    right.hidden = true;
+    el.append(left, right);
+    this._layoutHomeSessions(el);
+    if (overflowScroll) right.scrollTop = overflowScroll;
 
     this._startHomeSessionsClock();
+  },
+
+  /** Fit whole cards into the left column, retaining DOM order across both columns. */
+  _layoutHomeSessions(el) {
+    if (el.hidden) return;
+    const left = el.querySelector('.home-sessions-list--left');
+    const right = el.querySelector('.home-sessions-list--right');
+    if (!left?.clientHeight || !right) return;
+
+    const { paddingTop, paddingBottom, rowGap } = window.getComputedStyle(left);
+    const available = left.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+    const gap = parseFloat(rowGap);
+    const leftCount = left.childElementCount;
+    const cards = [...left.children, ...right.children];
+    let used = 0;
+    let split = cards.length;
+    for (const [index, card] of cards.entries()) {
+      used += card.getBoundingClientRect().height + (index ? gap : 0);
+      if (index > 0 && used > available) {
+        split = index;
+        break;
+      }
+    }
+    if (split === leftCount) return;
+
+    const focused = document.activeElement;
+    if (split < leftCount) right.prepend(...cards.slice(split, leftCount));
+    else left.append(...cards.slice(leftCount, split));
+    right.hidden = right.childElementCount === 0;
+    if (focused && document.activeElement !== focused && el.contains(focused)) focused.focus({ preventScroll: true });
   },
 
   // ═══════════════════════════════════════════════════════════════

@@ -3,7 +3,7 @@
  * surface in place, whichever width the page loaded at (#702).
  *
  * Both breakpoint listeners (the phone overview's `(max-width: 599px)` and the
- * desktop rail's `(min-width: 1180px)`) used to be wired from the first show of
+ * welcome rail's `(min-width: 600px)`) used to be wired from the first show of
  * their own surface. A page that loaded wide never showed the phone overview,
  * so folding it to phone width left the welcome screen up until something
  * called `showWelcome()` again. They are now installed once at startup.
@@ -49,6 +49,7 @@ describe('home surface follows a fold or unfold without a reload', () => {
   async function open(width: number, height: number): Promise<[BrowserContext, Page]> {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
     const page = await context.newPage();
+    await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
     await page.goto(`http://localhost:${server.boundPort}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => (window as any).app?.terminal, null, { timeout: 30000 });
     // The load selects the one session; Home is where a fold has to swap surfaces.
@@ -84,22 +85,21 @@ describe('home surface follows a fold or unfold without a reload', () => {
   }
 
   const PHONE: Surface = { welcome: false, overview: true, rail: false };
-  const TABLET: Surface = { welcome: true, overview: false, rail: false };
-  const DESKTOP: Surface = { welcome: true, overview: false, rail: true };
+  const WELCOME: Surface = { welcome: true, overview: false, rail: true };
 
   it('loaded wide: folding to phone width shows the phone overview, unfolding brings the welcome back', async () => {
     const [context, page] = await open(1440, 900);
     try {
-      expect(await surface(page)).toEqual(DESKTOP);
-      await resizeTo(page, 768, 900, TABLET);
-      await resizeTo(page, 767, 900, TABLET);
-      await resizeTo(page, 600, 900, TABLET);
+      expect(await surface(page)).toEqual(WELCOME);
+      await resizeTo(page, 768, 900, WELCOME);
+      await resizeTo(page, 767, 900, WELCOME);
+      await resizeTo(page, 600, 900, WELCOME);
       await resizeTo(page, 599, 900, PHONE);
       await resizeTo(page, 390, 844, PHONE);
-      await resizeTo(page, 600, 900, TABLET);
-      await resizeTo(page, 767, 900, TABLET);
-      await resizeTo(page, 768, 900, TABLET);
-      await resizeTo(page, 1440, 900, DESKTOP);
+      await resizeTo(page, 600, 900, WELCOME);
+      await resizeTo(page, 767, 900, WELCOME);
+      await resizeTo(page, 768, 900, WELCOME);
+      await resizeTo(page, 1440, 900, WELCOME);
       // A straight fold, the way a real device changes posture, in one step.
       await resizeTo(page, 390, 844, PHONE);
     } finally {
@@ -112,13 +112,13 @@ describe('home surface follows a fold or unfold without a reload', () => {
     try {
       expect(await surface(page)).toEqual(PHONE);
       await resizeTo(page, 599, 844, PHONE);
-      await resizeTo(page, 600, 844, TABLET);
-      await resizeTo(page, 767, 844, TABLET);
-      await resizeTo(page, 768, 844, TABLET);
-      await resizeTo(page, 1440, 900, DESKTOP);
-      await resizeTo(page, 768, 900, TABLET);
-      await resizeTo(page, 767, 900, TABLET);
-      await resizeTo(page, 600, 900, TABLET);
+      await resizeTo(page, 600, 844, WELCOME);
+      await resizeTo(page, 767, 844, WELCOME);
+      await resizeTo(page, 768, 844, WELCOME);
+      await resizeTo(page, 1440, 900, WELCOME);
+      await resizeTo(page, 768, 900, WELCOME);
+      await resizeTo(page, 767, 900, WELCOME);
+      await resizeTo(page, 600, 900, WELCOME);
       await resizeTo(page, 599, 900, PHONE);
     } finally {
       await context.close();
@@ -148,4 +148,89 @@ describe('home surface follows a fold or unfold without a reload', () => {
       await context.close();
     }
   }, 60000);
+
+  it('fills the left rail before using the right gutter and returns to one list on phones', async () => {
+    const baseUrl = `http://localhost:${server.boundPort}`;
+    for (let index = 1; index <= 7; index++) {
+      const response = await fetch(`${baseUrl}/api/sessions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          workingDir: workDir,
+          name: index % 3 ? `Agent ${index}` : `Agent ${index} with a long name that wraps on a small tablet`,
+        }),
+      });
+      expect(response.ok).toBe(true);
+    }
+
+    const [context, page] = await open(1440, 1120);
+    try {
+      const left = page.locator('.home-sessions-list--left');
+      const right = page.locator('.home-sessions-list--right');
+      const cards = page.locator('#homeSessions [data-hs-session]');
+      await expect.poll(() => cards.count()).toBe(8);
+      const labels = () => cards.evaluateAll((rows) => rows.map((row) => ({
+        id: (row as HTMLElement).dataset.hsSession,
+        number: row.querySelector('.home-sessions-number')?.textContent,
+      })));
+      const original = await labels();
+      expect(await right.isVisible()).toBe(false);
+
+      for (const width of [1440, 768, 600]) {
+        await page.setViewportSize({ width, height: 520 });
+        await right.waitFor({ state: 'visible' });
+        await expect.poll(() => left.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+        const geometry = await page.evaluate(() => {
+          const left = document.querySelector<HTMLElement>('.home-sessions-list--left')!;
+          const right = document.querySelector<HTMLElement>('.home-sessions-list--right')!;
+          const content = document.querySelector('.welcome-content')!.getBoundingClientRect();
+          const first = right.firstElementChild!.getBoundingClientRect();
+          const last = left.lastElementChild!.getBoundingClientRect();
+          const leftRect = left.getBoundingClientRect();
+          const { paddingBottom, rowGap, scrollbarWidth } = getComputedStyle(left);
+          return {
+            unusedHeight: leftRect.bottom - parseFloat(paddingBottom) - last.bottom,
+            nextHeight: first.height + parseFloat(rowGap),
+            contentInGutter: leftRect.right > content.left + 1 || right.getBoundingClientRect().left < content.right - 1,
+            scrollbarWidth,
+          };
+        });
+        expect(geometry.unusedHeight).toBeLessThan(geometry.nextHeight);
+        expect(geometry.contentInGutter).toBe(false);
+        expect(geometry.scrollbarWidth).toBe('none');
+        expect(await labels()).toEqual(original);
+      }
+
+      await page.setViewportSize({ width: 768, height: 290 });
+      await expect.poll(() => right.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(1);
+      expect(await right.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
+      await expect.poll(async () => {
+        await right.hover();
+        await page.mouse.wheel(0, 300);
+        return right.evaluate((el) => el.scrollTop);
+      }, { timeout: 5000 }).toBeGreaterThan(0);
+
+      await page.setViewportSize({ width: 1440, height: 1120 });
+      await right.waitFor({ state: 'hidden', timeout: 5000 });
+      expect(await left.locator('[data-hs-session]').count()).toBe(8);
+
+      await resizeTo(page, 390, 844, PHONE);
+      const phoneRows = page.locator('#mobileOverview [data-mo-session]');
+      await expect.poll(() => phoneRows.count()).toBe(8);
+      const rects = await phoneRows.evaluateAll((rows) => rows.map((row) => {
+        const { x, top } = row.getBoundingClientRect();
+        return { x, top };
+      }));
+      expect(new Set(rects.map(({ x }) => x)).size).toBe(1);
+      expect(rects.map(({ top }) => top)).toEqual(rects.map(({ top }) => top).sort((a, b) => a - b));
+
+      await resizeTo(page, 1440, 520, WELCOME);
+      const overflowCard = right.locator('[data-hs-session]').first();
+      const selected = await overflowCard.getAttribute('data-hs-session');
+      await overflowCard.click();
+      await expect.poll(() => page.evaluate(() => (window as any).app.activeSessionId)).toBe(selected);
+    } finally {
+      await context.close();
+    }
+  });
 });

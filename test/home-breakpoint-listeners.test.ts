@@ -76,7 +76,7 @@ function loadHomeApp(innerWidth = 1440) {
 }
 
 const PHONE_QUERY = '(max-width: 599px)';
-const RAIL_QUERY = '(min-width: 1180px)';
+const RAIL_QUERY = '(min-width: 600px)';
 
 describe('home-screen breakpoint listeners (#702)', () => {
   it('installs each listener once, with nothing shown yet', () => {

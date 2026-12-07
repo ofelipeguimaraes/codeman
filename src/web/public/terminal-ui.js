@@ -3098,8 +3098,7 @@ Object.assign(CodemanApp.prototype, {
       this.applyWelcomeCliVisibility();
       this.loadHistorySessions();
       this.initSearchPanel();
-      // Open tabs down the left gutter. Self-gating: a window too narrow to hold
-      // the column without overlapping the content leaves it hidden.
+      // Open tabs in the welcome gutters. Phones use the overview instead.
       this.showHomeSessions?.();
       // Sessions a human opened outside Codeman. Polls only while this screen is
       // up (stopped in hideWelcome), see foreign-sessions.js.

@@ -212,12 +212,10 @@ describe('home sessions column: gate', () => {
     expect(loadHomeSessionsApp({}, 1512, 'horizontal').shouldShowHomeSessions()).toBe(true);
   });
 
-  it('stays out of a window too narrow to hold it beside the centered content', () => {
-    // Absolutely positioned: below the gate it would overlap the search panel
-    // rather than push it aside.
-    expect(loadHomeSessionsApp({}, 1100).shouldShowHomeSessions()).toBe(false);
-    expect(loadHomeSessionsApp({}, 1179).shouldShowHomeSessions()).toBe(false);
-    expect(loadHomeSessionsApp({}, 1180).shouldShowHomeSessions()).toBe(true);
+  it('shows the rails on tablets down to the phone breakpoint', () => {
+    expect(loadHomeSessionsApp({}, 768).shouldShowHomeSessions()).toBe(true);
+    expect(loadHomeSessionsApp({}, 600).shouldShowHomeSessions()).toBe(true);
+    expect(loadHomeSessionsApp({}, 599).shouldShowHomeSessions()).toBe(false);
   });
 
   it('yields to the phone overview, which already lists the same sessions', () => {
@@ -246,8 +244,8 @@ describe('home sessions column: wiring', () => {
     expect(cssMax).toBe(jsMin - 1);
   });
 
-  it('re-asserts [hidden] over the flex display', () => {
-    // .home-sessions is display:flex, which defeats the `hidden` attribute — the
+  it('re-asserts [hidden] over the grid display', () => {
+    // .home-sessions is display:grid, which defeats the `hidden` attribute — the
     // module's only visibility lever — unless this rule exists.
     expect(css).toMatch(/\.home-sessions\[hidden\]\s*\{\s*display:\s*none;/);
   });
