@@ -38,8 +38,10 @@ export type { PromptCacheStatus };
 export interface UsageWindow {
   /** Percent of the window consumed, 0–100. */
   usedPercentage: number;
-  /** Epoch MILLISECONDS when the window resets (statusline reports seconds). */
+  /** Epoch MILLISECONDS when the window resets, or 0 if none was reported. */
   resetAt: number;
+  /** The provider explicitly indicates that no reset is scheduled. */
+  resetScheduled?: false;
   /**
    * Absolute counts, for a window measured in requests rather than as a bare percent (Copilot's
    * monthly premium-request quota). Absent for the Claude and Codex windows.
@@ -352,11 +354,13 @@ export function formatSessionStatusText(s: SessionStatus | null, now: number = D
  * localStorage write + identical chip re-render each time.
  */
 export function telemetrySignature(t: StatusTelemetry): string {
-  const parts: Array<number | null> = [
+  const parts: Array<number | boolean | null> = [
     t.fiveHour ? Math.round(t.fiveHour.usedPercentage) : null,
     t.fiveHour?.resetAt ?? null,
+    t.fiveHour?.resetScheduled ?? null,
     t.sevenDay ? Math.round(t.sevenDay.usedPercentage) : null,
     t.sevenDay?.resetAt ?? null,
+    t.sevenDay?.resetScheduled ?? null,
   ];
   if (t.fableWeekly) {
     parts.push(Math.round(t.fableWeekly.usedPercentage), t.fableWeekly.resetAt);

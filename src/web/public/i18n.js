@@ -1198,6 +1198,8 @@
     'Resets in {duration}': '{duration}后重置',
     'Reset time unavailable': '重置时间未知',
     'Reset time passed': '已过重置时间',
+    'Quota full': '额度全部可用',
+    'No reset scheduled': '未计划重置',
     Used: '已用',
     Remaining: '剩余',
     'Plan Wizard Agents': '计划向导智能体',

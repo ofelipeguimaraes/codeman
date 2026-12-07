@@ -37,8 +37,9 @@ export function parseAntigravityPlanUsage(payload: unknown): AntigravityPlanUsag
       const resetTime = typeof reset === 'string' ? Date.parse(reset) : NaN;
       (usage[pool] ??= {})[window] = {
         usedPercentage: (1 - remaining) * 100,
-        // agy reports the Unix epoch when the quota window has no scheduled reset.
         resetAt: Number.isFinite(resetTime) && resetTime > 0 ? resetTime : 0,
+        // agy reports a full quota with the Unix epoch when no reset is scheduled.
+        ...(resetTime === 0 && remaining === 1 ? { resetScheduled: false } : {}),
       };
     }
   }

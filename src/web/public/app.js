@@ -4117,7 +4117,8 @@ class CodemanApp {
       const fill = Math.min(100, Math.max(0, shown(n)));
       const cls = colorClass(n);
       const resetAt = Number.isFinite(usage.resetAt) && usage.resetAt > 0 && usage.resetAt <= 8.64e15 ? usage.resetAt : 0;
-      return `<span class="pu-win"><span class="pu-ring ${cls}" style="--pu:${fill}"></span><span class="pu-label">${label}</span><span class="pu-val ${cls}">${shown(n)}%</span><span class="pu-reset" data-reset-at="${resetAt}" data-i18n-skip></span><span class="pu-meter ${cls}"><i style="width:${fill}%"></i></span></span>`;
+      const unscheduled = resetAt === 0 && usage.resetScheduled === false ? ' data-reset-unscheduled' : '';
+      return `<span class="pu-win"><span class="pu-ring ${cls}" style="--pu:${fill}"></span><span class="pu-label">${label}</span><span class="pu-val ${cls}">${shown(n)}%</span><span class="pu-reset" data-reset-at="${resetAt}"${unscheduled} data-i18n-skip></span><span class="pu-meter ${cls}"><i style="width:${fill}%"></i></span></span>`;
     };
     // The provider label only earns its space when there is more than one
     // provider to tell apart: a machine with Claude alone shows bare windows.
@@ -4160,17 +4161,22 @@ class CodemanApp {
       panelRows.parentElement.dataset.usageMode = word;
     }
     this._updatePlanUsageResets();
-    const resetStr = (w) => (w && w.resetAt ? new Date(w.resetAt).toLocaleString(globalThis.CodemanI18n?.formatLocale) : '—');
+    const i18n = globalThis.CodemanI18n;
+    const resetStr = (w) => {
+      if (w.resetAt) return `resets ${new Date(w.resetAt).toLocaleString(i18n?.formatLocale)}`;
+      const key = w.resetScheduled === false ? 'No reset scheduled' : 'Reset time unavailable';
+      return i18n?.t(key) ?? key;
+    };
     const details = (provider, usage, idle) => {
       const lines = [];
       const five = pct(usage?.fiveHour);
       const seven = pct(usage?.sevenDay);
-      if (five !== null) lines.push(`5-hour limit: ${shown(five)}% ${word} (resets ${resetStr(usage.fiveHour)})`);
+      if (five !== null) lines.push(`5-hour limit: ${shown(five)}% ${word} (${resetStr(usage.fiveHour)})`);
       else if (idle && seven !== null) lines.push('5-hour limit: no active session window');
-      if (seven !== null) lines.push(`Weekly limit: ${shown(seven)}% ${word} (resets ${resetStr(usage.sevenDay)})`);
+      if (seven !== null) lines.push(`Weekly limit: ${shown(seven)}% ${word} (${resetStr(usage.sevenDay)})`);
       const fable = pct(usage?.fableWeekly);
       if (fable !== null) {
-        lines.push(`Fable weekly limit: ${shown(fable)}% ${word} (resets ${resetStr(usage.fableWeekly)})`);
+        lines.push(`Fable weekly limit: ${shown(fable)}% ${word} (${resetStr(usage.fableWeekly)})`);
       }
       const month = pct(usage?.monthly);
       if (month !== null) {
@@ -4178,7 +4184,7 @@ class CodemanApp {
         const m = usage.monthly;
         const counts =
           Number.isFinite(m.used) && Number.isFinite(m.limit) ? `${Math.round(m.used)} of ${Math.round(m.limit)} requests, ` : '';
-        lines.push(`Premium requests this month: ${shown(month)}% ${word} (${counts}resets ${resetStr(m)})`);
+        lines.push(`Premium requests this month: ${shown(month)}% ${word} (${counts}${resetStr(m)})`);
       }
       return lines.length ? `${provider} plan usage\n${lines.join('\n')}` : '';
     };
@@ -4198,7 +4204,8 @@ class CodemanApp {
     for (const reset of document.querySelectorAll('.pu-reset[data-reset-at]')) {
       const resetAt = Number(reset.dataset.resetAt);
       const remainingMs = resetAt - now;
-      let detail = t('Reset time unavailable');
+      const unscheduled = reset.dataset.resetUnscheduled !== undefined;
+      let detail = t(unscheduled ? 'Quota full' : 'Reset time unavailable');
       let short = '—';
       if (resetAt > 0 && remainingMs <= 0) {
         detail = t('Reset time passed');
@@ -4216,7 +4223,7 @@ class CodemanApp {
       }
       const text = reset.closest('#mobilePlanUsageRows') ? detail : `↻ ${short}`;
       const date = resetAt > 0 ? new Date(resetAt).toLocaleString(i18n?.formatLocale) : '';
-      const title = date ? `${detail} · ${date}` : detail;
+      const title = date ? `${detail} · ${date}` : unscheduled ? t('No reset scheduled') : detail;
       if (reset.textContent !== text) reset.textContent = text;
       if (reset.title !== title) reset.title = title;
     }

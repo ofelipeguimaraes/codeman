@@ -14,7 +14,7 @@ const usage = {
   codex: { sevenDay: { usedPercentage: 34 } },
   antigravity: {
     gemini: { fiveHour: { usedPercentage: 2 }, sevenDay: { usedPercentage: 1 } },
-    thirdParty: { fiveHour: { usedPercentage: 0 }, sevenDay: { usedPercentage: 0 } },
+    thirdParty: { fiveHour: { usedPercentage: 0, resetAt: 0, resetScheduled: false }, sevenDay: { usedPercentage: 0 } },
   },
 };
 
@@ -197,6 +197,9 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     ]);
     expect(await phonePanel.getByText('Resets in 2d 5h', { exact: true }).isVisible()).toBe(true);
     expect(await phonePanel.getByText('Reset time passed', { exact: true }).isVisible()).toBe(true);
+    const unscheduled = phonePanel.getByText('Quota full', { exact: true });
+    expect(await unscheduled.isVisible()).toBe(true);
+    expect(await unscheduled.getAttribute('title')).toBe('No reset scheduled');
     expect(await phonePanel.locator('#mobileSystemStats').isVisible()).toBe(true);
     expect(await phonePanel.locator('.pu-ring').first().evaluate((node) => getComputedStyle(node).width)).toBe('26px');
     const size = await phonePanel.evaluate((node) => ({ content: node.scrollHeight, height: node.clientHeight }));

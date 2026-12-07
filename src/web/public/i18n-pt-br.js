@@ -1613,6 +1613,8 @@ window.CodemanPtBr = Object.freeze({
   'Resets in {duration}': 'Renova em {duration}',
   'Reset time unavailable': 'Renovação sem horário',
   'Reset time passed': 'Horário já passou',
+  'Quota full': 'Cota cheia',
+  'No reset scheduled': 'Sem renovação agendada',
   'Plan Wizard Agents': 'Agentes de Assistente de Planos',
   'Plan:': 'Plano:',
   'Play a short beep for critical events': 'Tocar um pequeno bip para eventos críticos',
