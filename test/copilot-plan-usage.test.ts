@@ -115,10 +115,12 @@ describe('parseCopilotQuotaResponse', () => {
   it('feeds the change-detection signature without disturbing the Claude/Codex one', () => {
     const copilot = parseCopilotQuotaResponse(RESPONSE)!;
     expect(telemetrySignature(copilot)).not.toBe(telemetrySignature({}));
-    // A Claude-only payload has exactly the four-element signature it always had.
+    // A Claude-only payload carries only the general windows and their reset metadata.
     expect(JSON.parse(telemetrySignature({ fiveHour: { usedPercentage: 10, resetAt: 1 } }))).toEqual([
       10,
       1,
+      null,
+      null,
       null,
       null,
     ]);
