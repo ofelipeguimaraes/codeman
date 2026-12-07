@@ -146,7 +146,8 @@ self.addEventListener('push', (event) => {
   const options = {
     body: body || '',
     tag: tag || 'codeman-default',
-    icon: B('/icon-192.png'),
+    // The chosen browser-tab icon (the stock one while the default is chosen).
+    icon: B('/favicon-192.png'),
     badge: B('/icon-192.png'),
     data: { sessionId, approvalId, url: sessionId ? B(`/?session=${sessionId}`) : B('/') },
     renotify: true,
