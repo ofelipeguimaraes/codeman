@@ -581,10 +581,12 @@
             <div class="reading-pane-body" id="readingPaneBody"><span id="readingPaneEnd" aria-hidden="true"></span></div>
           </div>
           <div class="reading-pane-composer">
-            <button type="button" class="reading-pane-jump" id="readingPaneJump" aria-label="Jump to the end of the conversation" aria-controls="readingPaneBody" hidden>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
-            </button>
-            <button type="button" class="reading-pane-switch reading-pane-switch--terminal" id="readingPaneTerminal" onclick="app.toggleReadingPane()" title="Show the full terminal" aria-label="Terminal" aria-controls="terminalContainer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span>Terminal</span></button>
+            <div class="reading-pane-floating">
+              <button type="button" class="reading-pane-switch reading-pane-switch--terminal" id="readingPaneTerminal" onclick="app.toggleReadingPane()" title="Show the full terminal" aria-label="Terminal" aria-controls="terminalContainer"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg><span>Terminal</span></button>
+              <button type="button" class="reading-pane-jump" id="readingPaneJump" aria-label="Jump to the end of the conversation" aria-controls="readingPaneBody" hidden>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+              </button>
+            </div>
             <div class="rp-attachments" id="readingPaneAttachments" hidden></div>
             <dialog class="reading-pane-composer-box" id="readingPaneEditor" aria-label="Message editor" open>
               <textarea id="readingPaneInput" rows="2" placeholder="Ask anything" aria-label="Message the agent" autocomplete="off" spellcheck="true"></textarea>

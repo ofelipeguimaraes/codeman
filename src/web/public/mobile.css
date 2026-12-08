@@ -683,6 +683,10 @@ html.mobile-init .file-browser-panel {
     display: none;
   }
 
+  .reading-pane-composer {
+    --rp-composer-padding: clamp(10px, calc(8vw - 16px), 16px);
+  }
+
   .reading-pane .reading-pane-composer-box:not(:modal),
   .reading-pane[data-site='claude'] .reading-pane-composer-box:not(:modal) {
     flex-direction: row;
@@ -700,7 +704,7 @@ html.mobile-init .file-browser-panel {
 
   .reading-pane-composer-box:not(:modal) .rp-editor-toggle {
     position: static;
-    width: 30px;
+    width: 28px;
     height: 34px;
   }
 
@@ -710,16 +714,32 @@ html.mobile-init .file-browser-panel {
 
   .reading-pane-composer-box:not(:modal) #readingPaneAttach {
     order: -1;
+    width: 30px;
+  }
+
+  .reading-pane-composer-box:not(:modal) #readingPaneMic:not(.recording) {
+    width: 30px;
   }
 
   .reading-pane-composer-box:not(:modal) .rp-composer-spacer {
     display: none;
   }
 
-  .reading-pane-composer-box:not(:modal) .rp-model-btn {
-    max-width: min(26%, 7rem);
-    padding-inline: 4px;
-    font-size: 12px;
+  .reading-pane-floating {
+    max-width: calc(100% - 7rem - var(--rp-composer-end));
+  }
+
+  .reading-pane-floating > .rp-model-btn:not([hidden]) {
+    min-width: 0;
+    max-width: 9rem;
+    padding-inline: 10px;
+  }
+
+  .reading-pane:not(.reading-pane--agent-view):has(.reading-pane-floating > .rp-model-btn:not([hidden])) :is(
+    .reading-pane-user:last-child > .rp-answer-actions,
+    .rp-live:has(> .rp-live-card[hidden]) > .rp-activity
+  ) {
+    margin-inline-end: min(35vw, 9rem);
   }
 
   .rp-answer-actions button {

@@ -4820,7 +4820,8 @@ html[data-tab-logos='off'] .home-sessions-harness {
 
 /* Main - Terminal Area */
 .active-session-heading:not([hidden]),
-.reading-pane-switch {
+.reading-pane-switch,
+.reading-pane-floating > .rp-model-btn:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -25821,10 +25822,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   }
 }
 .reading-pane-jump:not([hidden]) {
-  position: absolute;
-  inset-inline-end: var(--rp-composer-end);
-  bottom: calc(100% + 8px);
-  z-index: 6;
+  flex: none;
   width: var(--rp-jump-size);
   height: var(--rp-jump-size);
   display: grid;
@@ -26000,11 +25998,17 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   top: 8px;
 }
 .reading-pane-switch--terminal {
+  position: static;
+  flex: none;
+}
+.reading-pane-floating {
+  position: absolute;
   inset-inline-end: var(--rp-composer-end);
   bottom: calc(100% + 8px);
-}
-.reading-pane-jump:not([hidden]) + .reading-pane-switch--terminal {
-  inset-inline-end: calc(var(--rp-composer-end) + 8px + var(--rp-jump-size));
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 /* Leave room to reach the last response actions alongside the floating switch. */
 .reading-pane-body > #readingPaneEnd {
@@ -27129,6 +27133,9 @@ html[data-skin*='-like-'] body .btn-toolbar.btn-shell:hover {
 /* Nothing can be typed to a subagent: its screen shows only the banner, no composer. */
 .reading-pane--agent-view :is(.reading-pane-composer-box, .rp-attachments, .rp-footer) {
   display: none !important;
+}
+.reading-pane--agent-view .reading-pane-floating .rp-model-btn {
+  display: none;
 }
 .reading-pane--agent-view .rp-agent-banner {
   margin-bottom: 4px;

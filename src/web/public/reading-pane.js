@@ -1031,6 +1031,18 @@ Object.assign(CodemanApp.prototype, {
     input.dataset.bound = '1';
     const viewport = window.visualViewport;
     const phone = window.matchMedia('(max-width: 599px)');
+    const model = document.getElementById('readingPaneModel');
+    if (model) {
+      const actions = model.parentElement;
+      const floating = editor.parentElement.querySelector('.reading-pane-floating');
+      const placeModel = () => {
+        if (phone.matches) floating.prepend(model);
+        else actions.insertBefore(model, document.getElementById('readingPaneMic'));
+      };
+      placeModel();
+      phone.addEventListener('change', placeModel);
+      model.addEventListener('click', () => this.openReadingPaneModelPicker());
+    }
     const grow = (event) => {
       send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
       if (!input.offsetParent || editor.matches(':modal')) return;
@@ -1063,7 +1075,7 @@ Object.assign(CodemanApp.prototype, {
       const width = entry.contentRect.width;
       if (width === inputWidth) return;
       inputWidth = width;
-      // Inline controls can change the wrapping width when a model or mic appears.
+      // Dictation expands the mic and changes the phone's wrapping width.
       if (phone.matches && width > 0) resize();
     }).observe(input);
     this._growReadingPaneInput = grow;
@@ -1154,7 +1166,6 @@ Object.assign(CodemanApp.prototype, {
       });
       picker.click();
     });
-    document.getElementById('readingPaneModel')?.addEventListener('click', () => this.openReadingPaneModelPicker());
     document.getElementById('readingPaneMic')?.addEventListener('click', () => {
       if (typeof VoiceInput === 'undefined') return;
       VoiceInput._targetSessionId = this.activeSessionId;

@@ -148,6 +148,7 @@ describe('Conversation layout', () => {
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await jump.waitFor({ state: 'hidden' });
       const composer = (await page.locator('#readingPaneEditor').boundingBox())!;
+      expect(await page.locator('#readingPaneEditor #readingPaneModel').isVisible()).toBe(true);
       const terminalAlone = (await terminalSwitch.boundingBox())!;
       expect(terminalAlone.x + terminalAlone.width).toBeCloseTo(composer.x + composer.width, 0);
       expect(terminalAlone.y + terminalAlone.height).toBeLessThan(composer.y);
@@ -320,9 +321,13 @@ describe('Conversation layout', () => {
       const inputBounds = (await input.boundingBox())!;
       const attach = (await page.locator('#readingPaneAttach').boundingBox())!;
       const send = (await page.locator('#readingPaneSend').boundingBox())!;
+      const modelBounds = (await model.boundingBox())!;
+      const terminalBounds = (await page.locator('#readingPaneTerminal').boundingBox())!;
       expect(attach.x + attach.width).toBeLessThan(inputBounds.x);
-      expect(inputBounds.width).toBeGreaterThan(100);
-      expect(inputBounds.x + inputBounds.width).toBeLessThan((await model.boundingBox())!.x);
+      expect(inputBounds.width).toBeGreaterThan(composerBounds.width / 2);
+      expect(modelBounds.y + modelBounds.height).toBeLessThan(inputBounds.y);
+      expect(modelBounds.x + modelBounds.width).toBeLessThan(terminalBounds.x);
+      expect(modelBounds.height).toBeCloseTo(terminalBounds.height, 0);
       expect(attach.y + attach.height / 2).toBeCloseTo(inputBounds.y + inputBounds.height / 2, 0);
       expect(inputBounds.y + inputBounds.height / 2).toBeCloseTo(send.y + send.height / 2, 0);
       await input.fill('Line one');
