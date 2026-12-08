@@ -9523,6 +9523,8 @@ class CodemanApp {
     if (!anyLayout && !this._tabLayoutEditable()) return false;
     const menu = document.createElement('div');
     menu.className = 'tab-rail-action-menu tab-layout-group-action-menu';
+    const headerGroup = trigger?.classList?.contains('session-tab-group');
+    if (headerGroup) menu.classList.add('tab-header-group-menu');
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', ariaLabel);
     for (const action of actions) {
@@ -9588,7 +9590,7 @@ class CodemanApp {
     this._tabGroupMenu = menu;
     this._tabGroupMenuTrigger = trigger;
     this._tabGroupMenuKey = identity;
-    if (trigger?.classList?.contains('session-tab-group')) trigger.setAttribute('aria-expanded', 'true');
+    if (headerGroup) trigger.setAttribute('aria-expanded', 'true');
     this._tabGroupMenuOutside = (pointerEvent) => {
       if (menu.contains(pointerEvent.target) || (trigger && trigger.contains?.(pointerEvent.target))) return;
       this.closeTabGroupMenu();

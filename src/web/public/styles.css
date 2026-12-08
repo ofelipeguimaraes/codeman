@@ -3498,6 +3498,10 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
   outline-offset: -2px;
 }
 
+.tab-header-group-menu button:is(:hover, :focus-visible) {
+  outline: none;
+}
+
 .tab-rail-action-menu .danger {
   color: var(--red);
 }

@@ -225,7 +225,12 @@ describe('grouped rail editing in Chromium', () => {
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
     await group.click();
     expect(await page.getByRole('separator').count()).toBe(1);
-    await page.getByRole('menuitem', { name: 'Remove One from group', exact: true }).click();
+    const remove = page.getByRole('menuitem', { name: 'Remove One from group', exact: true });
+    const background = await remove.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await remove.hover();
+    expect(await remove.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+    expect(await remove.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(background);
+    await remove.click();
     await settled();
     expect(puts.at(-1).layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three']);
     expect(puts.at(-1).layout.ungrouped).toEqual([{ kind: 'session', id: 'one' }]);
