@@ -87,6 +87,15 @@ model · project · main · Ready · Context 92% left
 Documented the helper in docs/retry.md, including the five-attempt ceiling.
 `.trim();
 
+const AGY_PANE = [
+  '  Antigravity CLI 1.5.25',
+  '\x1b[1m\x1b[34m> summarise the retry logic\x1b[0m',
+  '  The retry helper backs off exponentially and gives up after five attempts.',
+  '\x1b[1m\x1b[34m> now document it\x1b[0m',
+  '● Ran 1 command',
+  '  Documented the helper in docs/retry.md, including the five-attempt ceiling.',
+].join('\n');
+
 describe('GET /api/sessions/:id/last-response — external CLI panes', () => {
   let harness: LocalHarness;
   let session: ReturnType<typeof createMockSession>;
@@ -107,7 +116,7 @@ describe('GET /api/sessions/:id/last-response — external CLI panes', () => {
   for (const mode of ['opencode', 'gemini', 'antigravity', 'pi'] as const) {
     it(`returns the last assistant response from the ${mode} pane buffer`, async () => {
       session.mode = mode;
-      session.terminalBuffer = PANE;
+      session.terminalBuffer = mode === 'antigravity' ? AGY_PANE : PANE;
 
       const { res, body } = await lastResponse();
 
@@ -185,7 +194,7 @@ describe('GET /api/sessions/:id/last-response — external CLI panes', () => {
       const { res, body } = await lastResponse();
 
       expect(res.statusCode).toBe(200);
-      expect(capture).toHaveBeenCalledWith(session.muxName);
+      expect(capture).toHaveBeenCalledWith(session.muxName, undefined, {});
       expect(body.data.text).toBe('The screen answer.');
       expect(body.data.text).not.toContain('STREAM-ONLY');
       expect(body.data.hasContext).toBe(true);
@@ -199,7 +208,7 @@ describe('GET /api/sessions/:id/last-response — external CLI panes', () => {
       const { res, body } = await lastResponse();
 
       expect(res.statusCode).toBe(200);
-      expect(capture).toHaveBeenCalledWith(session.muxName);
+      expect(capture).toHaveBeenCalledWith(session.muxName, undefined, {});
       expect(body.data.text).toBe('The buffer answer.');
     });
 
