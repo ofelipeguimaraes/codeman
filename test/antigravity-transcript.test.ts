@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AntigravityTranscriptReader, antigravityLockIds } from '../src/antigravity-transcript.js';
 
-const id = '801f9a14-c66e-4295-9a5f-ea22aa5a3592';
-const otherId = 'dfe36c90-023a-4d6a-a44c-d7c2f461f56a';
+const id = '00000000-0000-4000-8000-000000000001';
+const otherId = '00000000-0000-4000-8000-000000000002';
 const step = (index: number, type: string, content: string, truncated_fields?: string[]) =>
   JSON.stringify({ step_index: index, type, content, truncated_fields, created_at: '2026-12-08T12:00:00Z' });
 

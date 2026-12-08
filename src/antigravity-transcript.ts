@@ -109,7 +109,10 @@ export class AntigravityTranscriptReader {
         const run = (file: string, args: string[]) =>
           exec(file, args, { timeout: 1500, maxBuffer: 2 * 1024 * 1024 })
             .then(({ stdout }) => stdout)
-            .catch(() => '');
+            .catch((error: { code?: number; stdout?: string }) => {
+              // lsof can report a matching lock and still exit 1 for other entries in +d.
+              return file === 'lsof' && error.code === 1 ? (error.stdout ?? '') : '';
+            });
         this.snapshot = {
           at: Date.now(),
           result: Promise.all([
