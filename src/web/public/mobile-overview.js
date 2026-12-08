@@ -593,7 +593,8 @@ Object.assign(CodemanApp.prototype, {
     }
 
     this._startMobileOverviewClock();
-    if (focusedView) viewControls?.querySelector(`[data-home-tab-view="${focusedView}"]`)?.focus({ preventScroll: true });
+    if (focusedView)
+      viewControls?.querySelector(`[data-home-tab-view="${focusedView}"]`)?.focus({ preventScroll: true });
   },
 
   /**

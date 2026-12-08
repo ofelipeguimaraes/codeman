@@ -314,7 +314,10 @@ Object.assign(CodemanApp.prototype, {
   },
 
   _buildHomeSessionCards(rows, webviews, grouped) {
-    const layout = this._projectHomeGroups(rows.map((row) => row.id), webviews.map((webview) => webview.id));
+    const layout = this._projectHomeGroups(
+      rows.map((row) => row.id),
+      webviews.map((webview) => webview.id)
+    );
     const names = new Map((layout?.sections ?? []).map((group) => [group.id, group.name]));
     const groupOf = (key) => layout?.sectionByRef[key];
     const cards = new Map();
