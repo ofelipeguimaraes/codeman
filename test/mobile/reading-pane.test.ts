@@ -60,12 +60,35 @@ describe('Conversation layout', () => {
           iconHeights: buttons.map((button) => button.querySelector('svg')?.getBoundingClientRect().height),
           distanceFromText: bounds.top - row.previousElementSibling!.getBoundingClientRect().bottom,
           distanceToNextMessage: row.nextElementSibling!.getBoundingClientRect().top - bounds.bottom,
+          indent: buttons[0].getBoundingClientRect().left - bounds.left,
         };
       });
       expect(actionLayout.buttonHeights).toEqual([28, 28]);
       expect(actionLayout.iconHeights).toEqual([14, 14]);
       expect(actionLayout.distanceFromText).toBeCloseTo(4, 0);
       expect(actionLayout.distanceToNextMessage).toBeCloseTo(16, 0);
+      expect(actionLayout.indent).toBeCloseTo(8, 0);
+      const copyInset = await history.locator('.reading-pane-user').first().evaluate((message) => {
+        const bubble = message.querySelector('.reading-pane-bubble')!.getBoundingClientRect();
+        const copy = message.querySelector('.rp-answer-actions button')!.getBoundingClientRect();
+        return bubble.right - copy.right;
+      });
+      expect(copyInset).toBeCloseTo(8, 0);
+      const actionColors = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
+        const html = document.documentElement;
+        const skin = html.dataset.skin!;
+        const icons = [...row.querySelectorAll('svg')];
+        const iconColors = () => icons.map((icon) => getComputedStyle(icon).stroke);
+        const light = iconColors();
+        html.dataset.skin = 'chatgpt-like-dark';
+        const dark = iconColors();
+        html.dataset.skin = skin;
+        return { light, dark };
+      });
+      expect(actionColors).toEqual({
+        light: ['rgb(111, 111, 111)', 'rgb(111, 111, 111)'],
+        dark: ['rgb(143, 143, 143)', 'rgb(143, 143, 143)'],
+      });
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await jump.waitFor({ state: 'hidden' });
       const composer = (await page.locator('#readingPaneEditor').boundingBox())!;
