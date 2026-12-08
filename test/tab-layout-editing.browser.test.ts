@@ -213,6 +213,11 @@ describe('grouped rail editing in Chromium', () => {
     expect(puts).toHaveLength(1);
     expect(puts[0].layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three', 'one']);
     expect(await page.locator('.session-tab[data-id="one"]').count()).toBe(0);
+    expect(await group.getAttribute('aria-selected')).toBe('true');
+    expect(await group.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset');
+    const inactiveGroup = page.locator('[data-tab-group-header="gx"]');
+    expect(await inactiveGroup.getAttribute('aria-selected')).toBe('false');
+    expect(await inactiveGroup.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('inset');
     const logo = group.locator('.tab-group-logos .antigravity');
     expect(await logo.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
     expect(await logo.evaluate((el) => el.getBoundingClientRect().left)).toBeLessThan(
