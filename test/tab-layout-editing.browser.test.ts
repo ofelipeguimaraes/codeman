@@ -240,17 +240,28 @@ describe('grouped rail editing in Chromium', () => {
     const status = member.locator('.tab-group-status');
     expect(await groupIndicator()).toEqual(['hidden', 'none']);
     expect(await status.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('tab-load-spin');
-    for (const [hook, state] of [['idle_prompt', 'waiting'], ['permission_prompt', 'needs']]) {
-      await page.evaluate((name) => {
+    for (const [sessionStatus, hook, alert, state] of [
+      ['idle', '', '', 'idle'],
+      ['error', '', '', 'error'],
+      ['busy', 'idle_prompt', 'idle', 'waiting'],
+      ['busy', 'permission_prompt', 'action', 'needs'],
+    ]) {
+      await page.evaluate(({ sessionStatus, hook, alert }) => {
         const app = (window as any).__app;
-        app.pendingHooks.set('one', new Set([name]));
-        app._syncHeaderGroupMenuStatuses();
-      }, hook);
+        app.sessions.get('one').status = sessionStatus;
+        if (hook) app.pendingHooks.set('one', new Set([hook]));
+        if (alert) app.tabAlerts.set('one', alert);
+        app._syncHeaderTabGroups(document.getElementById('sessionTabs'), app._headerTabGroups());
+      }, { sessionStatus, hook, alert });
       expect(await status.getAttribute('class')).toContain(`home-sessions-dot--${state}`);
+      expect(await groupIndicator()).toEqual(['hidden', 'none']);
+      expect(await group.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
     }
     await member.click();
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
     expect(await groupIndicator()).toEqual(['visible', '""']);
+    expect(await group.evaluate((el) => getComputedStyle(el, '::before').animationName)).toBe('tab-blink-red');
+    await page.evaluate(() => (window as any).__app.tabAlerts.delete('one'));
     await group.click();
     expect(await page.getByRole('separator').count()).toBe(1);
     const remove = page.getByRole('menuitem', { name: 'Remove One from group', exact: true });
