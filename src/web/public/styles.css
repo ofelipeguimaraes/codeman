@@ -4731,6 +4731,24 @@ html[data-tab-logos='off'] .home-sessions-harness {
 }
 
 /* Main - Terminal Area */
+.active-session-heading:not([hidden]) {
+  flex: none;
+  padding: 0.35rem 0.75rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app:has(> .main:is(.tiles-active, .webview-active), > .main > .terminal-split-container) > .active-session-heading {
+  display: none;
+}
+
 .main {
   flex: 1;
   display: flex;

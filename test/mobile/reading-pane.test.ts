@@ -98,6 +98,11 @@ describe('Conversation layout', () => {
       const distanceFromEnd = () => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
       await history.getByText('Desktop conversation message 40', { exact: true }).waitFor();
       await page.locator(`.session-tab.active[data-id="${sessionId}"][aria-busy="false"]`).waitFor();
+      const heading = page.locator('#activeSessionHeading');
+      expect(await heading.isVisible()).toBe(true);
+      expect(await heading.textContent()).toBe('Desktop conversation scroll test');
+      const headingBounds = (await heading.boundingBox())!;
+      expect(headingBounds.y + headingBounds.height).toBeLessThanOrEqual((await history.boundingBox())!.y);
       const actionLayout = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
         const buttons = [...row.querySelectorAll('button')];
         const bounds = row.getBoundingClientRect();
@@ -151,6 +156,8 @@ describe('Conversation layout', () => {
       await jump.click();
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await jump.waitFor({ state: 'hidden' });
+      await page.evaluate('app.goHome()');
+      expect(await heading.isVisible()).toBe(false);
     } finally {
       if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
       await context.close();

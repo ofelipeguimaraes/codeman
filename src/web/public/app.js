@@ -6995,8 +6995,21 @@ class CodemanApp {
   // Session Tabs
   // ═══════════════════════════════════════════════════════════════
 
+  _syncActiveSessionHeading() {
+    const heading = this.$('activeSessionHeading');
+    if (!heading) return;
+    const session = this.activeWebviewId ? null : this.sessions.get(this.activeSessionId);
+    const name = session ? this.getSessionName(session) : '';
+    if (heading.textContent !== name) {
+      heading.textContent = name;
+      heading.title = name;
+    }
+    heading.hidden = !name;
+  }
+
   renderSessionTabs({ immediate = false } = {}) {
     this._syncResponseFilesButton();
+    this._syncActiveSessionHeading();
     // Don't re-render while user is typing in the inline rename input
     if (this._inlineRenameActive) return;
     if (immediate) {
@@ -7014,6 +7027,7 @@ class CodemanApp {
 
   /** Toggle .active class on tabs immediately (no debounce). Used by selectSession(). */
   _updateActiveTabImmediate(sessionId) {
+    this._syncActiveSessionHeading();
     const container = this.$('sessionTabs');
     if (!container) return;
     // Grouped rail: selecting a session hidden in a collapsed group must show it
