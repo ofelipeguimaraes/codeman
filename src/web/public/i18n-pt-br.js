@@ -1328,6 +1328,7 @@ window.CodemanPtBr = Object.freeze({
   'Rename tab': 'Renomear aba',
   'Group sessions': 'Sessões do grupo',
   'Add open tab': 'Adicionar aba aberta',
+  'Remove {tab} from group': 'Remover {tab} do grupo',
   'Choose sessions for tiles': 'Escolher sessões para os painéis',
   'Open selected sessions as tiles': 'Abrir sessões selecionadas em painéis',
   'New name': 'Novo nome',

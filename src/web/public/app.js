@@ -9419,33 +9419,41 @@ class CodemanApp {
     const group = this._headerTabGroups().find((entry) => entry.id === groupId);
     if (!group) return false;
     const anchor = { currentTarget: event.currentTarget };
-    const actions = group.refs.map((ref) => this._headerGroupTabAction(ref, () => {
-      if (ref.kind === 'session') return this.selectSession(ref.id, { forceReload: true, leaveTiles: true });
-      return this.openWebview(ref.id);
+    const members = group.refs.map((ref) => ({
+      ...this._headerGroupTabAction(ref, () => {
+        if (ref.kind === 'session') return this.selectSession(ref.id, { forceReload: true, leaveTiles: true });
+        return this.openWebview(ref.id);
+      }),
+      remove: () => this.moveTabRef(ref, null),
     }));
+    const tiles = [];
     const candidates = this._tileGroupSessionIds?.(group.refs) || [];
     if (candidates.length && this.canOpenTileGrid?.()) {
-      actions.push({ label: 'Open group as tiles', run: () => this.openGroupAsTiles(groupId, candidates) });
+      tiles.push({ label: 'Open group as tiles', run: () => this.openGroupAsTiles(groupId, candidates) });
       const limit = this._tileGridLimit();
       if (candidates.length > limit.capacity) {
-        actions.push({ label: 'Choose sessions for tiles', run: () => this._chooseHeaderGroupTiles(anchor, groupId, candidates, limit) });
+        tiles.push({ label: 'Choose sessions for tiles', run: () => this._chooseHeaderGroupTiles(anchor, groupId, candidates, limit) });
       }
     }
+    const management = [];
     const groupedRefs = this._headerGroupedRefs([group]);
     const available = this.sessionOrder
       .filter((id) => this.sessions.has(id) && !groupedRefs.has(`session:${id}`))
       .map((id) => ({ kind: 'session', id }));
     if (available.length) {
-      actions.push({ label: 'Add open tab', run: () => this._openTabLayoutMenu(
+      management.push({ label: 'Add open tab', run: () => this._openTabLayoutMenu(
         anchor,
         `group-add:${groupId}`,
         'Add open tab',
         available.map((ref) => this._headerGroupTabAction(ref, () => this.moveTabRef(ref, groupId)))
       ) });
     }
-    actions.push(
+    management.push(
       { label: 'Rename group', run: () => this.startTabGroupRename(groupId) },
       { label: 'Delete group', className: 'danger', run: () => this.deleteTabGroup(groupId) }
+    );
+    const actions = [members, tiles, management].filter((section) => section.length).flatMap((section, i) =>
+      i ? [{ separator: true }, ...section] : section
     );
     return this._openTabLayoutMenu(event, `group:${groupId}`, 'Group sessions', actions);
   }
@@ -9517,6 +9525,10 @@ class CodemanApp {
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', ariaLabel);
     for (const action of actions) {
+      if (action.separator) {
+        menu.append(document.createElement('hr'));
+        continue;
+      }
       const button = document.createElement('button');
       button.type = 'button';
       button.setAttribute('role', action.toggle ? 'menuitemcheckbox' : 'menuitem');
@@ -9541,7 +9553,28 @@ class CodemanApp {
         this.closeTabGroupMenu();
         action.run();
       });
-      menu.appendChild(button);
+      if (action.remove) {
+        const row = document.createElement('div');
+        row.className = 'tab-group-member';
+        row.setAttribute('role', 'none');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'tab-group-remove';
+        remove.setAttribute('role', 'menuitem');
+        remove.setAttribute('data-i18n-skip', '');
+        const label = window.CodemanI18n?.t?.('Remove {tab} from group', { tab: action.label }) || `Remove ${action.label} from group`;
+        remove.setAttribute('aria-label', label);
+        remove.title = label;
+        remove.textContent = '×';
+        remove.addEventListener('click', () => {
+          this.closeTabGroupMenu();
+          action.remove();
+        });
+        row.append(button, remove);
+        menu.append(row);
+      } else {
+        menu.append(button);
+      }
     }
     document.body.appendChild(menu);
     const anchor = (trigger?.getBoundingClientRect ? trigger : null) || this.$('sessionTabs');

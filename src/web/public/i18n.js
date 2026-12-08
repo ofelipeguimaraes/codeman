@@ -95,6 +95,7 @@
     'Rename tab': '重命名标签页',
     'Group sessions': '分组中的会话',
     'Add open tab': '添加已打开的标签页',
+    'Remove {tab} from group': '将 {tab} 移出分组',
     'Choose sessions for tiles': '选择要平铺的会话',
     'Open selected sessions as tiles': '平铺打开选中的会话',
     'Rename group': '重命名分组',

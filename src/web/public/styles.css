@@ -3446,6 +3446,32 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
   overflow: auto;
 }
 
+.tab-layout-group-action-menu hr {
+  width: 100%;
+  margin: 0.28rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.tab-group-member {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.tab-group-member > button:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-group-member > .tab-group-remove {
+  min-width: 2rem;
+  padding: 0 0.45rem;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  text-align: center;
+}
+
 .tab-layout-group-action-menu [role='menuitemcheckbox']::before {
   content: '☐';
   margin-inline-end: 0.5rem;

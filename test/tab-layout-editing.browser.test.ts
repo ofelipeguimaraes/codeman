@@ -219,6 +219,13 @@ describe('grouped rail editing in Chromium', () => {
     await group.click();
     await page.getByRole('menuitem', { name: 'One', exact: true }).click();
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
+    await group.click();
+    expect(await page.getByRole('separator').count()).toBe(1);
+    await page.getByRole('menuitem', { name: 'Remove One from group', exact: true }).click();
+    await settled();
+    expect(puts.at(-1).layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three']);
+    expect(puts.at(-1).layout.ungrouped).toEqual([{ kind: 'session', id: 'one' }]);
+    expect(await page.locator('.session-tab[data-id="one"]').count()).toBe(1);
   });
 
   it('drags a row between two rows of another group (upper half = before)', async () => {

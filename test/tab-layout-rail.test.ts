@@ -187,6 +187,7 @@ describe('flat rail is unchanged without groups', () => {
     app.openGroupAsTiles = vi.fn();
     app._fullRenderSessionTabs();
     app.openHeaderTabGroup({ currentTarget: document.querySelector('.session-tab-group') }, 'group-x');
+    expect(document.querySelectorAll('.tab-layout-group-action-menu hr')).toHaveLength(2);
     [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find((item) => item.textContent === 'Choose sessions for tiles')!.click();
     const [first, second] = document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]');
