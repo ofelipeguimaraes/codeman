@@ -141,6 +141,56 @@ describe('conversation view in Brazilian Portuguese', () => {
     dom.window.close();
   });
 
+  it('draws a sent prompt at once and keeps one copy when the transcript takes it', () => {
+    const { dom, window, app } = makeDom('<div id="readingPaneBody"></div>');
+    for (const method of ['_setCopyControlState', 'showToast', '_bindResponseViewerInteractions']) {
+      app[method] = () => undefined;
+    }
+    app._readingPaneLiveElement = () => window.document.createElement('div');
+    app._buildResponseViewerMessage = (text) => {
+      const row = window.document.createElement('div');
+      row.textContent = String(text);
+      return row;
+    };
+    app.activeSessionId = 's1';
+    const body = window.document.getElementById('readingPaneBody')!;
+    const prompts = () =>
+      [...body.querySelectorAll('.reading-pane-user:not(.reading-pane-user--queued) .reading-pane-bubble')].map(
+        (el) => el.textContent
+      );
+    const before = [
+      { role: 'user', text: 'First', turn: 1 },
+      { role: 'assistant', kind: 'response', text: 'Done', turn: 1 },
+    ];
+    app._renderReadingPane('s1', before);
+    const sent = app._addReadingPaneOutgoing('s1', 'Second');
+    // Drawn before any read, like the terminal's echo on Enter.
+    expect(prompts()).toEqual(['First', 'Second']);
+    app._renderReadingPane('s1', before);
+    expect(prompts()).toEqual(['First', 'Second']);
+    // The transcript takes it: one copy, never two.
+    const after = [...before, { role: 'user', text: 'Second', turn: 2 }];
+    app._renderReadingPane('s1', after);
+    expect(prompts()).toEqual(['First', 'Second']);
+    app._renderReadingPane('s1', after);
+    expect(prompts()).toEqual(['First', 'Second']);
+    expect(sent).toBeTruthy();
+
+    // Claude Code queues it: the queued bubble replaces the drawn one.
+    app._addReadingPaneOutgoing('s1', 'Third');
+    expect(prompts()).toEqual(['First', 'Second', 'Third']);
+    app._renderReadingPane('s1', after, ['Third']);
+    expect(prompts()).toEqual(['First', 'Second']);
+    expect(body.querySelectorAll('.reading-pane-user--queued')).toHaveLength(1);
+
+    // A send that failed takes its bubble away.
+    const failed = app._addReadingPaneOutgoing('s1', 'Fourth');
+    expect(prompts()).toEqual(['First', 'Second', 'Fourth']);
+    app._dropReadingPaneOutgoing('s1', failed);
+    expect(prompts()).toEqual(['First', 'Second']);
+    dom.window.close();
+  });
+
   it("words the CLIs' model pickers for display, and only in Portuguese", () => {
     const { dom, api } = makeDom();
     const claude = [

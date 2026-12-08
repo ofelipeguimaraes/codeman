@@ -63,6 +63,8 @@ const READING_PANE_POLL_MS = 4000;
 const READING_PANE_IDLE_POLL_MS = 15000;
 const READING_PANE_DEBOUNCE_MS = 400;
 const READING_PANE_MAX_MESSAGES = 120;
+/** How long a sent prompt is drawn while the transcript has not taken it yet. */
+const READING_PANE_OUTGOING_TTL_MS = 30000;
 /** A row of the CLI's task list under its composer: a status glyph, then the task. */
 const READING_PANE_TASK_ROW = /^[○◯●◉◎⏺◐◑◒◓]\s+\S/;
 const READING_PANE_HIDDEN_KEY = 'codeman:readingPaneHidden';
@@ -354,8 +356,11 @@ Object.assign(CodemanApp.prototype, {
   _renderReadingPane(sessionId, messages, pending = [], { agentView = false } = {}) {
     const body = document.getElementById('readingPaneBody');
     if (!body) return;
+    // Prompts sent from the composer that the transcript does not hold yet, drawn at once.
+    const outgoing = agentView ? [] : this._readingPaneOutgoingFor(sessionId, messages, pending);
+    if (!agentView) this._readingPaneLastRender = { sessionId, messages, pending };
     const emptyText =
-      messages.length || pending.length
+      messages.length || pending.length || outgoing.length
         ? ''
         : agentView
           ? 'Nothing written yet'
@@ -366,7 +371,7 @@ Object.assign(CodemanApp.prototype, {
     const busy = !agentView && this.sessions?.get(sessionId)?.status === 'busy';
     const signature = `${sessionId}\u0000${busy ? 1 : 0}\u0000${messages.length}\u0000${messages
       .map((m) => `${m.role}:${m.kind || ''}:${m.turn ?? ''}:${m.text.length}:${m.text.slice(-64)}`)
-      .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
+      .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${outgoing.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
     if (signature === this._readingPaneSignature) return;
     const sameSession = this._readingPaneSessionId === sessionId;
     const scrollTop = body.scrollTop;
@@ -407,6 +412,7 @@ Object.assign(CodemanApp.prototype, {
         previous = msg;
       }
     }
+    for (const text of outgoing) column.appendChild(this._buildReadingPaneUserMessage(text));
     // Prompts Claude Code holds in its queue until the turn ends, as the terminal
     // shows them above its composer.
     for (const text of pending) column.appendChild(this._buildReadingPaneUserMessage(text, { queued: true }));
@@ -418,6 +424,63 @@ Object.assign(CodemanApp.prototype, {
     this._bindResponseViewerInteractions(column);
     body.scrollTop = !sameSession || nearBottom || this._readingPaneStickToBottom ? body.scrollHeight : scrollTop;
     this._readingPaneStickToBottom = false;
+  },
+
+  /**
+   * The composer's prompts still on their way into the transcript. A prompt is drawn
+   * the moment it is sent, as the terminal echoes it on Enter, and stays until the
+   * transcript holds it: a user message beyond those it held when the prompt was sent,
+   * or the same text in Claude Code's queue. One the transcript never takes (a send
+   * the CLI swallowed) goes after `READING_PANE_OUTGOING_TTL_MS`.
+   */
+  _readingPaneOutgoingFor(sessionId, messages, pending) {
+    const all = this._readingPaneOutgoing;
+    const list = all?.get(sessionId);
+    if (!list?.length) return [];
+    const users = messages.filter((m) => m.role === 'user').length;
+    const queued = new Set(pending.map((q) => q.trim()));
+    const now = Date.now();
+    // The n-th prompt still on its way arrived once the transcript holds n more user messages.
+    let arrived = 0;
+    const kept = [];
+    for (const [index, item] of list.entries()) {
+      if (users > item.users + index) arrived++;
+      else if (!queued.has(item.text.trim()) && now - item.at < READING_PANE_OUTGOING_TTL_MS) kept.push(item);
+    }
+    // The arrived ones are counted in `users` now, so the rest count from there.
+    for (const item of kept) item.users += arrived;
+    if (kept.length) all.set(sessionId, kept);
+    else all.delete(sessionId);
+    return kept.map((item) => item.text);
+  },
+
+  /** Draw a prompt the composer just sent, before the transcript has it. */
+  _addReadingPaneOutgoing(sessionId, text) {
+    const last = this._readingPaneLastRender;
+    const messages = last?.sessionId === sessionId ? last.messages : [];
+    const pending = last?.sessionId === sessionId ? last.pending : [];
+    if (!this._readingPaneOutgoing) this._readingPaneOutgoing = new Map();
+    const list = this._readingPaneOutgoing.get(sessionId) || [];
+    const item = { text, at: Date.now(), users: messages.filter((m) => m.role === 'user').length };
+    list.push(item);
+    this._readingPaneOutgoing.set(sessionId, list);
+    if (sessionId === this.activeSessionId && !this._readingPaneAgentView) {
+      this._renderReadingPane(sessionId, messages, pending);
+    }
+    return item;
+  },
+
+  /** A send that failed: its bubble goes, the text is back in the composer. */
+  _dropReadingPaneOutgoing(sessionId, item) {
+    const list = this._readingPaneOutgoing?.get(sessionId);
+    if (!list) return;
+    const index = list.indexOf(item);
+    if (index < 0) return;
+    list.splice(index, 1);
+    const last = this._readingPaneLastRender;
+    if (sessionId === this.activeSessionId && last?.sessionId === sessionId && !this._readingPaneAgentView) {
+      this._renderReadingPane(sessionId, last.messages, last.pending);
+    }
   },
 
   /** Put one action row after the last response fragment in each transcript turn. */
@@ -1540,6 +1603,9 @@ Object.assign(CodemanApp.prototype, {
     // Sending always brings the view back to the end of the conversation, however
     // far up it was scrolled, and keeps it there for the reads that follow.
     this._readingPaneStickToBottom = true;
+    // A slash command never becomes a prompt in the transcript, so it is not drawn.
+    const outgoing = text.startsWith('/') ? null : this._addReadingPaneOutgoing(sessionId, text);
+    this._readingPaneStickToBottom = true;
     this._scrollReadingPaneToBottom();
     input.dispatchEvent(new Event('input'));
     try {
@@ -1555,6 +1621,7 @@ Object.assign(CodemanApp.prototype, {
       this._scheduleReadingPaneLoad(1200);
       this._scheduleReadingPaneChrome(0);
     } catch (err) {
+      if (outgoing) this._dropReadingPaneOutgoing(sessionId, outgoing);
       input.value = typed;
       this._readingPaneAttachments = attached;
       this._saveReadingPaneDraft(sessionId);
