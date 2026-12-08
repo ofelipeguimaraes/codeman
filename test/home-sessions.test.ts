@@ -22,7 +22,11 @@ function fakeElement(): any {
     title: '',
     textContent: '',
     dataset: {},
-    style: {},
+    style: {
+      setProperty(name: string, value: string) {
+        el.style[name] = value;
+      },
+    },
     children: [] as any[],
     setAttribute() {},
     appendChild(child: any) {
@@ -400,6 +404,31 @@ describe('home sessions column: watching badge', () => {
 
     const row = app._buildHomeSessionRow(app.buildHomeSessionRows()[0]);
     expect(collect(row).filter((el: any) => String(el.className).includes('--watching'))).toHaveLength(0);
+  });
+});
+
+describe('home sessions column: group badge', () => {
+  it("paints a card's group badge in the group's own colour", () => {
+    const app = loadHomeSessionsApp({
+      sessions: sessionMap([{ id: 'one' }]),
+      sessionOrder: ['one'],
+      cases: CASES,
+    });
+    const badgeOf = (row: any) => collect(row).find((el: any) => el.className === 'home-sessions-group-badge');
+
+    const colored = badgeOf(app._buildHomeSessionRow(app.buildHomeSessionRows()[0], { name: 'Delphi', color: '#3b82f6' }));
+    expect(colored.textContent).toBe('Delphi');
+    expect(colored.style['--tab-group-color']).toBe('#3b82f6');
+
+    const plain = badgeOf(app._buildHomeSessionRow(app.buildHomeSessionRows()[0], { name: 'Delphi' }));
+    expect(plain.style['--tab-group-color']).toBeUndefined();
+    expect(badgeOf(app._buildHomeSessionRow(app.buildHomeSessionRows()[0]))).toBeUndefined();
+  });
+
+  it('colours the badge from the group colour token', () => {
+    const css = readFileSync(resolve(PUBLIC, 'styles.css'), 'utf8');
+    const rule = css.slice(css.indexOf(".home-sessions-group-badge[style*='--tab-group-color']"));
+    expect(rule.slice(0, rule.indexOf('}'))).toContain('var(--tab-group-color)');
   });
 });
 

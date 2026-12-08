@@ -318,7 +318,11 @@ Object.assign(CodemanApp.prototype, {
       rows.map((row) => row.id),
       webviews.map((webview) => webview.id)
     );
-    const names = new Map((layout?.sections ?? []).map((group) => [group.id, group.name]));
+    // A card's badge names its group in the group's own colour, as the header strip draws it.
+    const colors = layout ? window.CodemanTabLayout?.groupColors?.(this.tabLayout?.groups ?? []) : null;
+    const names = new Map(
+      (layout?.sections ?? []).map((group) => [group.id, { name: group.name, color: colors?.get(group.id) }])
+    );
     const groupOf = (key) => layout?.sectionByRef[key];
     const cards = new Map();
     for (const row of rows) {
@@ -512,7 +516,7 @@ Object.assign(CodemanApp.prototype, {
    * ringed by the load spinner while working), a yellow row when it wants input,
    * a red row when it asked a question.
    */
-  _buildHomeSessionRow(row, groupName) {
+  _buildHomeSessionRow(row, group) {
     const item = document.createElement('button');
     item.type = 'button';
     const display = row.display || row.state;
@@ -565,7 +569,7 @@ Object.assign(CodemanApp.prototype, {
     // tooltip keeps the full name.
     name.textContent = mobileOverviewRowTitle(row.name);
     line1.appendChild(name);
-    this._appendHomeSessionGroupBadge(line1, groupName);
+    this._appendHomeSessionGroupBadge(line1, group);
     body.appendChild(line1);
 
     const line2 = document.createElement('span');
@@ -601,7 +605,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /** A saved dashboard, listed after the sessions exactly as in the tab strip. */
-  _buildHomeSessionsWebviewRow(webview, groupName) {
+  _buildHomeSessionsWebviewRow(webview, group) {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'home-sessions-row home-sessions-row--web';
@@ -624,7 +628,7 @@ Object.assign(CodemanApp.prototype, {
     name.className = 'case-name';
     name.textContent = webview.name;
     title.appendChild(name);
-    this._appendHomeSessionGroupBadge(title, groupName);
+    this._appendHomeSessionGroupBadge(title, group);
     body.appendChild(title);
 
     const sub = document.createElement('span');
@@ -651,11 +655,13 @@ Object.assign(CodemanApp.prototype, {
     return item;
   },
 
-  _appendHomeSessionGroupBadge(title, groupName) {
+  _appendHomeSessionGroupBadge(title, group) {
+    const groupName = typeof group === 'string' ? group : group?.name;
     if (!groupName) return;
     const badge = document.createElement('span');
     badge.className = 'home-sessions-group-badge';
     badge.setAttribute('data-i18n-skip', '');
+    if (group?.color) badge.style.setProperty('--tab-group-color', group.color);
     badge.textContent = groupName;
     badge.title = groupName;
     title.appendChild(badge);

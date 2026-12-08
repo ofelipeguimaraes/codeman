@@ -18089,6 +18089,15 @@ html[data-tab-orientation='vertical'] .home-sessions {
   white-space: nowrap;
 }
 
+.home-sessions-group-badge[style*='--tab-group-color'] {
+  background: color-mix(in srgb, var(--tab-group-color) 15%, var(--bg-card));
+  border-color: color-mix(in srgb, var(--tab-group-color) 45%, var(--control-border));
+  color: light-dark(
+    color-mix(in srgb, var(--tab-group-color) 55%, var(--text)),
+    color-mix(in srgb, var(--tab-group-color) 70%, var(--text))
+  );
+}
+
 .home-sessions-row-sub {
   font-size: 0.87em;
   color: var(--text-muted);
