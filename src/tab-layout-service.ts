@@ -466,6 +466,12 @@ export class TabLayoutService {
       const invalid = refs.find((ref) => !owned.has(refKey(ref)));
       if (invalid)
         throw new TabLayoutValidationError(`ref is not owned by layout owner: ${invalid.kind}:${invalid.id}`);
+      // Older pages write the entire layout without the color field.
+      const colors = new Map(prepared.authoritative.groups.map((group) => [group.id, group.color]));
+      for (const group of validated.groups) {
+        const saved = colors.get(group.id);
+        if (!group.color && saved) group.color = saved;
+      }
       const normalized = normalizeTabLayout(
         { ...validated, version: prepared.authoritative.version },
         prepared.metadata

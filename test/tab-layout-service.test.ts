@@ -474,6 +474,14 @@ describe('TabLayoutService', () => {
     expect(h.broadcast).toHaveBeenLastCalledWith(SseEvent.TabLayoutChanged, { owner: 'alice', version: 8 });
   });
 
+  it('retains group colors when an older client submits group changes without colors', async () => {
+    const saved = { ...existing([]), groups: [{ id: 'g', name: 'Original', refs: [], color: '#5879a2' }] };
+    const h = createHarness({ layouts: { alice: saved } });
+    const result = await h.service.put('alice', { ...saved, groups: [{ id: 'g', name: 'Updated', refs: [] }] }, 7);
+    expect(result.status).toBe('updated');
+    expect(result.layout.groups[0]).toMatchObject({ name: 'Updated', color: '#5879a2' });
+  });
+
   it('serializes concurrent writes so only one exact base version can win', async () => {
     const h = createHarness({
       layouts: { alice: existing([{ kind: 'session', id: 'mine' }]) },
