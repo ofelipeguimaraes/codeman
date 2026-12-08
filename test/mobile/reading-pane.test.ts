@@ -210,6 +210,7 @@ describe('Conversation layout', () => {
 
       await history.getByText('Mensagem de teste número 30', { exact: true }).waitFor();
       expect(await page.locator('html').getAttribute('data-skin')).toBe(skin);
+      expect(await page.locator('#activeSessionHeading').textContent()).toBe('Conversation scroll test');
       if (skin.startsWith('chatgpt-like')) {
         const dark = skin.endsWith('-dark');
         const bubble = history.locator('.reading-pane-bubble').last();
@@ -268,17 +269,32 @@ describe('Conversation layout', () => {
         }));
 
       const empty = await composerSize();
-      expect(empty.height).toBe(2 * empty.lineHeight);
-      await input.fill('Line one\nLine two\nLine three');
-      expect((await composerSize()).height).toBe(3 * empty.lineHeight);
+      expect(empty.height).toBe(empty.lineHeight);
+      expect(empty.cardHeight).toBeLessThanOrEqual(48);
+      const model = page.locator('#readingPaneModel');
+      await model.waitFor();
+      await model.locator('.rp-model-name').evaluate((el) => (el.textContent = 'Claude Sonnet 4.6'));
+      const inputBounds = (await input.boundingBox())!;
+      const attach = (await page.locator('#readingPaneAttach').boundingBox())!;
+      const send = (await page.locator('#readingPaneSend').boundingBox())!;
+      expect(attach.x + attach.width).toBeLessThan(inputBounds.x);
+      expect(inputBounds.width).toBeGreaterThan(100);
+      expect(inputBounds.x + inputBounds.width).toBeLessThan((await model.boundingBox())!.x);
+      expect(attach.y + attach.height / 2).toBeCloseTo(inputBounds.y + inputBounds.height / 2, 0);
+      expect(inputBounds.y + inputBounds.height / 2).toBeCloseTo(send.y + send.height / 2, 0);
+      await input.fill('Line one');
+      await input.press('End');
+      await input.press('Enter');
+      expect(await input.inputValue()).toBe('Line one\n');
+      expect((await composerSize()).height).toBe(2 * empty.lineHeight);
       await input.fill('Short draft');
       expect((await composerSize()).height).toBe(empty.height);
 
       const draft = 'Texto longo para o campo de mensagem. '.repeat(50);
       await input.fill(draft);
       const composer = await composerSize();
-      expect(composer.height).toBeGreaterThan(3 * composer.lineHeight);
-      expect(composer.height % composer.lineHeight).toBe(0);
+      expect(composer.height).toBe(2 * composer.lineHeight);
+      expect(composer.cardHeight).toBeLessThanOrEqual(60);
       expect(composer.cardHeight).toBeLessThanOrEqual(composer.viewportHeight / 4 + 1);
       expect(composer.fullHeight).toBeGreaterThan(composer.height);
       expect(composer.fullHeight - composer.height - composer.top).toBeLessThanOrEqual(1);
@@ -298,7 +314,7 @@ describe('Conversation layout', () => {
 
       const keyboardComposer = await composerSize();
       expect(keyboardComposer.cardHeight).toBeLessThanOrEqual(keyboardComposer.viewportHeight / 4 + 1);
-      expect(keyboardComposer.height).toBe(3 * keyboardComposer.lineHeight);
+      expect(keyboardComposer.height).toBe(2 * keyboardComposer.lineHeight);
       expect(keyboardComposer.fullHeight - keyboardComposer.height - keyboardComposer.top).toBeLessThanOrEqual(1);
 
       const expand = page.getByRole('button', { name: 'Expandir editor' });

@@ -683,6 +683,45 @@ html.mobile-init .file-browser-panel {
     display: none;
   }
 
+  .reading-pane .reading-pane-composer-box:not(:modal),
+  .reading-pane[data-site='claude'] .reading-pane-composer-box:not(:modal) {
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    padding: 5px 6px;
+    reading-flow: flex-visual;
+  }
+
+  .reading-pane-composer-box:not(:modal) textarea {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+  }
+
+  .reading-pane-composer-box:not(:modal) .rp-editor-toggle {
+    position: static;
+    width: 30px;
+    height: 34px;
+  }
+
+  .reading-pane-composer-box:not(:modal) .rp-composer-actions {
+    display: contents;
+  }
+
+  .reading-pane-composer-box:not(:modal) #readingPaneAttach {
+    order: -1;
+  }
+
+  .reading-pane-composer-box:not(:modal) .rp-composer-spacer {
+    display: none;
+  }
+
+  .reading-pane-composer-box:not(:modal) .rp-model-btn {
+    max-width: min(26%, 7rem);
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+
   .rp-answer-actions button {
     width: 44px;
     height: 44px;

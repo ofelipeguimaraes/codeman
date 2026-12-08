@@ -1025,27 +1025,42 @@ Object.assign(CodemanApp.prototype, {
     if (!input || !editor || !toggle || input.dataset.bound) return;
     input.dataset.bound = '1';
     const viewport = window.visualViewport;
+    const phone = window.matchMedia('(max-width: 599px)');
     const grow = (event) => {
       send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
       if (!input.offsetParent || editor.matches(':modal')) return;
       const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
       const viewportHeight = viewport?.height || window.innerHeight;
-      const controlsHeight = editor.offsetHeight - input.offsetHeight;
-      // Use whole lines within a quarter of the visible screen, with a two-line
-      // minimum when the keyboard leaves too little room for both to fit.
-      const linesFit = Math.floor((viewportHeight / 4 - controlsHeight) / lineHeight);
+      const editorHeight = editor.offsetHeight;
+      const controlsHeight = editorHeight - input.offsetHeight;
+      // Phones share one row between the text and controls. Larger screens
+      // reserve up to a quarter of the viewport for the stacked editor.
+      const minLines = phone.matches ? 1 : input.rows;
+      const maxLines = phone.matches ? 2 : Math.floor((viewportHeight / 4 - controlsHeight) / lineHeight);
       const scrollTop = input.scrollTop;
       const followEnd =
         input.selectionStart === input.value.length &&
         (event?.type === 'input' || scrollTop + input.clientHeight >= input.scrollHeight - 1);
-      input.style.height = 'auto';
-      const textLines = Math.round(input.scrollHeight / lineHeight);
-      input.style.height = `${Math.max(input.rows, Math.min(linesFit, textLines)) * lineHeight}px`;
+      // Measure wrapping without briefly shrinking the composer and clamping
+      // the scroll position of the adjacent transcript.
+      editor.style.minHeight = `${editorHeight}px`;
+      input.style.height = '0px';
+      const textLines = input.value ? Math.round(input.scrollHeight / lineHeight) : 1;
+      input.style.height = `${Math.max(minLines, Math.min(maxLines, textLines)) * lineHeight}px`;
+      editor.style.removeProperty('min-height');
       input.scrollTop = followEnd ? input.scrollHeight : scrollTop;
     };
     const resize = () => window.requestAnimationFrame(() => grow());
     window.addEventListener('resize', resize);
     viewport?.addEventListener('resize', resize);
+    let inputWidth = 0;
+    new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      if (width === inputWidth) return;
+      inputWidth = width;
+      // Inline controls can change the wrapping width when a model or mic appears.
+      if (phone.matches && width > 0) resize();
+    }).observe(input);
     this._growReadingPaneInput = grow;
     input.addEventListener('input', grow);
 
@@ -1085,7 +1100,7 @@ Object.assign(CodemanApp.prototype, {
     // What is typed survives a reload or a tab switch, as the terminal's composer does.
     input.addEventListener('input', () => this._saveReadingPaneDraft(this.activeSessionId));
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !editor.matches(':modal')) {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !phone.matches && !editor.matches(':modal')) {
         event.preventDefault();
         this.sendReadingPanePrompt();
       }
