@@ -233,8 +233,13 @@ function withContainers(layout: TabLayout, refsByContainer: ReadonlyMap<string |
 /**
  * Reconcile a layout against owner-valid metadata and session lineage.
  * First stored occurrence wins; missing valid refs append to ungrouped.
+ * A move can keep its destination temporarily until the new tab is inserted.
  */
-export function normalizeTabLayout(input: TabLayout, metadata: readonly TabRefMetadata[]): TabLayout {
+export function normalizeTabLayout(
+  input: TabLayout,
+  metadata: readonly TabRefMetadata[],
+  pendingDestination: string | null = null
+): TabLayout {
   const layout = parseTabLayout(input, true);
   const valid = validMetadata(metadata);
   const metadataByKey = new Map(valid.map((item) => [keyOf(item), item]));
@@ -337,7 +342,9 @@ export function normalizeTabLayout(input: TabLayout, metadata: readonly TabRefMe
     if (item.ref.kind === 'session' && parentOf.has(item.ref.id)) continue;
     emitSubtree(item.ref, item.container);
   }
-  return withContainers(working, output);
+  const normalized = withContainers(working, output);
+  normalized.groups = normalized.groups.filter((group) => group.refs.length || group.id === pendingDestination);
+  return normalized;
 }
 
 function cloneForEdit(input: TabLayout): TabLayout {
@@ -486,7 +493,7 @@ export function moveRef(
   destination: TabMoveTarget,
   metadata: readonly TabRefMetadata[]
 ): TabLayout {
-  let layout = normalizeTabLayout(input, metadata);
+  let layout = normalizeTabLayout(input, metadata, destination.groupId);
   const targetKey = keyOf(target);
   if (!locations(layout).some((item) => keyOf(item.ref) === targetKey)) {
     throw new TabLayoutValidationError(`unknown ref: ${target.kind}:${target.id}`);
@@ -545,7 +552,9 @@ export function materializeOrphans(
       );
   return {
     ...layout,
-    groups: layout.groups.map((group) => ({ ...group, refs: transform(group.refs) })),
+    groups: layout.groups
+      .map((group) => ({ ...group, refs: transform(group.refs) }))
+      .filter((group) => group.refs.length),
     ungrouped: transform(layout.ungrouped),
   };
 }

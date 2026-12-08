@@ -1026,6 +1026,10 @@ describe('session-routes', () => {
       const body = JSON.parse(res.body);
       expect(body.success).toBe(true);
       expect(harness.ctx.store.demoteOrRemoveSession).toHaveBeenCalledWith('ghost-session');
+      expect(harness.ctx.tabLayouts.runSessionDeletion).toHaveBeenCalledWith(
+        [{ id: 'ghost-session', owner: undefined }],
+        expect.any(Function)
+      );
       expect(harness.ctx.cleanupSession).not.toHaveBeenCalled();
       // Ark0N/Codeman#353 review: the persisted-only branch used to demote/remove
       // with no broadcast, so other open tabs kept showing the retired row until
@@ -1036,11 +1040,12 @@ describe('session-routes', () => {
     });
 
     it('keeps the edit history of a pinned persisted-only session whose record is only demoted', async () => {
-      vi.mocked(harness.ctx.store.getSession).mockReturnValueOnce({ id: 'pinned-ghost', owner: undefined } as never);
+      vi.mocked(harness.ctx.store.getSession).mockReturnValueOnce({ id: 'pinned-ghost', owner: undefined, pinned: true } as never);
       vi.mocked(harness.ctx.store.demoteOrRemoveSession).mockReturnValueOnce('preserved');
       const res = await harness.app.inject({ method: 'DELETE', url: '/api/sessions/pinned-ghost' });
       expect(res.statusCode).toBe(200);
       expect(harness.ctx.forgetEditHistory).not.toHaveBeenCalled();
+      expect(harness.ctx.tabLayouts.runSessionDeletion).not.toHaveBeenCalled();
     });
 
     it('a persisted-only delete drops the agent inbox the detach kept', async () => {

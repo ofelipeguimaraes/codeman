@@ -177,14 +177,15 @@ it('groups dashboard cards without changing the header and restores the view in 
     };
     const grouped = await createSession('Grouped dashboard tab');
     const ungrouped = await createSession('Ungrouped dashboard tab');
+    const other = await createSession('Other group tab');
     const { data: { layout } } = await (await first.request.get(`${url}/api/tab-layout`)).json();
     const updated = await first.request.put(`${url}/api/tab-layout`, {
       data: {
         baseVersion: layout.version,
         layout: {
           ...layout,
-          groups: [{ id: 'core', name: 'Core', refs: [{ kind: 'session', id: grouped }] }, { id: 'other', name: 'Other', refs: [] }],
-          ungrouped: layout.ungrouped.filter((ref: { id: string }) => ref.id !== grouped),
+          groups: [{ id: 'core', name: 'Core', refs: [{ kind: 'session', id: grouped }] }, { id: 'other', name: 'Other', refs: [{ kind: 'session', id: other }] }],
+          ungrouped: layout.ungrouped.filter((ref: { id: string }) => ref.id !== grouped && ref.id !== other),
         },
       },
     });
@@ -229,7 +230,7 @@ it('groups dashboard cards without changing the header and restores the view in 
     expect(await page.locator(`.home-sessions-group [data-hs-session="${ungrouped}"]`).count()).toBe(0);
     const header = page.locator('[data-tab-group-header="core"]');
     const otherHeader = page.locator('[data-tab-group-header="other"]');
-    const card = page.locator('#homeSessions .home-sessions-group');
+    const card = page.locator('#homeSessions .home-sessions-group').filter({ hasText: 'Core' });
     const colorOf = (element: typeof header) => element.evaluate((el) => getComputedStyle(el).getPropertyValue('--tab-group-color').trim());
     expect(await colorOf(header)).toMatch(/^#[a-f0-9]{6}$/);
     expect(await colorOf(header)).toBe(await colorOf(card));
@@ -256,9 +257,9 @@ it('groups dashboard cards without changing the header and restores the view in 
 
     const fresh = await second.newPage();
     await fresh.goto(url, { waitUntil: 'domcontentloaded' });
-    await fresh.locator('.home-sessions-group-title').waitFor();
+    await fresh.locator('.home-sessions-group-title').getByText('Core', { exact: true }).waitFor();
     expect(await fresh.locator('[data-home-tab-view="groups"]').getAttribute('aria-pressed')).toBe('true');
-    expect(await colorOf(fresh.locator('#homeSessions .home-sessions-group'))).toBe('#5879a2');
+    expect(await colorOf(fresh.locator('#homeSessions .home-sessions-group').filter({ hasText: 'Core' }))).toBe('#5879a2');
     const mobile = await phone.newPage();
     await mobile.route('**/sw.js*', (route) => route.abort());
     await mobile.goto(url, { waitUntil: 'domcontentloaded' });
@@ -280,7 +281,7 @@ it('groups dashboard cards without changing the header and restores the view in 
       return bounds;
     });
     expect(groupBounds.row).toBeLessThan(groupBounds.group);
-    expect(await overview.locator('.home-sessions-group-title').textContent()).toBe('Core');
+    expect(await overview.locator('.home-sessions-group-title').first().textContent()).toBe('Core');
     expect(await overview.locator(`.home-sessions-group [data-mo-session="${ungrouped}"]`).count()).toBe(0);
     expect(await overview.locator(`.mobile-overview-section > [data-mo-session="${ungrouped}"]`).count()).toBe(1);
     const mobileView = overview.locator('.mobile-overview-section-header');

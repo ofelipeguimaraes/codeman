@@ -8724,7 +8724,7 @@ class CodemanApp {
       parents: this._tabLayoutParents(),
     });
     const colors = window.CodemanTabLayout.groupColors(this.tabLayout.groups);
-    return (projection?.sections || []).filter((section) => section.id !== null)
+    return (projection?.sections || []).filter((section) => section.id !== null && section.count > 0)
       .map((section) => ({ ...section, color: colors.get(section.id) }));
   }
 
@@ -9178,15 +9178,14 @@ class CodemanApp {
     this.refreshSessionTabGroupOptions();
   }
 
-  /** New group (optionally holding `ref`), then straight into renaming it. */
-  createTabGroup({ ref = null, index } = {}) {
+  /** Move a tab into a new group, then name the group. */
+  createTabGroup({ ref }) {
     if (!this._tabLayoutEditable()) return false;
     const id = this._newTabGroupId();
     const name = window.CodemanI18n?.t?.('New group') || 'New group';
-    if (!this.editTabLayout({ type: 'createGroup', id, name, ...(Number.isInteger(index) ? { index } : {}) }, `group:${id}`)) {
+    if (!this.editTabLayout({ type: 'createGroup', id, name, ref, parents: this._tabLayoutParents() }, `group:${id}`)) {
       return false;
     }
-    if (ref) this.editTabLayout({ type: 'moveRef', ref, groupId: id, index: 0, parents: this._tabLayoutParents() });
     this.startTabGroupRename(id);
     return true;
   }
@@ -9581,7 +9580,6 @@ class CodemanApp {
       ...(this.canOpenTileGrid?.() ? [{ label: 'Open group as tiles', run: () => this.openGroupAsTiles(groupId) }] : []),
       { label: 'Rename group', run: () => this.startTabGroupRename(groupId) },
       { label: 'Change group color', run: () => this.openTabGroupColorDialog(groupId, anchor) },
-      ...(this._canCreateTabGroup() ? [{ label: 'New group', run: () => this.createTabGroup({ index: index + 1 }) }] : []),
       ...(index > 0 ? [{ label: 'Move group up', run: () => this.moveTabGroup(groupId, -1) }] : []),
       ...(index < groups.length - 1 ? [{ label: 'Move group down', run: () => this.moveTabGroup(groupId, 1) }] : []),
       { label: 'Delete group', className: 'danger', run: () => this.deleteTabGroup(groupId) },

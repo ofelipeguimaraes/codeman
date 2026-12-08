@@ -704,12 +704,19 @@
         const name = groupName(op.name);
         if (layout.groups.some((group) => group.id === op.id)) return layout;
         if (layout.groups.length >= MAX_GROUPS) editError('group limit reached');
+        if (!validRef(op.ref)) editError('a group needs a tab');
         const index = clampIndex(op.index, layout.groups.length);
         const group = { id: op.id, name, refs: [] };
         const colors = groupColors([...layout.groups, group]);
         for (const entry of [...layout.groups, group]) entry.color = colors.get(entry.id);
         layout.groups.splice(index, 0, group);
-        return layout;
+        return applyOperation(layout, {
+          type: 'moveRef',
+          ref: op.ref,
+          groupId: group.id,
+          index: 0,
+          parents: op.parents,
+        });
       }
       case 'renameGroup':
         if (groupIndex < 0) editError('unknown group');
@@ -768,10 +775,12 @@
         const head = block.find((item) => refKey(item) === targetKey);
         if (op.ref.kind === 'session' && op.parents?.[op.ref.id]) head.placement = 'manual';
         block.sort((a, b) => (a === head ? -1 : b === head ? 1 : 0));
+        const populated = new Set(layout.groups.filter((group) => group.refs.length).map((group) => group.id));
         for (const group of layout.groups) group.refs = group.refs.filter((ref) => !keys.has(refKey(ref)));
         layout.ungrouped = layout.ungrouped.filter((ref) => !keys.has(refKey(ref)));
         const destination = containerRefs(layout, destinationId);
         destination.splice(clampIndex(op.index, destination.length), 0, ...block);
+        layout.groups = layout.groups.filter((group) => group.refs.length || !populated.has(group.id));
         return layout;
       }
       case 'followParent': {
@@ -798,6 +807,7 @@
           .filter((item) => childKeys.has(refKey(item.ref)))
           .map((item) => copyRef(item.ref));
         block.sort((a, b) => (refKey(a) === targetKey ? -1 : refKey(b) === targetKey ? 1 : 0));
+        const populated = new Set(layout.groups.filter((group) => group.refs.length).map((group) => group.id));
         for (const group of layout.groups) group.refs = group.refs.filter((ref) => !childKeys.has(refKey(ref)));
         layout.ungrouped = layout.ungrouped.filter((ref) => !childKeys.has(refKey(ref)));
         const parentRef = { kind: 'session', id: state.parentId };
@@ -809,6 +819,7 @@
           if (parentBlock.has(refKey(ref))) at = index;
         });
         container.splice(at + 1, 0, ...block);
+        layout.groups = layout.groups.filter((group) => group.refs.length || !populated.has(group.id));
         return layout;
       }
       default:

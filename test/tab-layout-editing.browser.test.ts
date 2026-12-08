@@ -341,6 +341,13 @@ describe('grouped rail editing in Chromium', () => {
     expect(puts.at(-1).layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three']);
     expect(puts.at(-1).layout.ungrouped).toEqual([{ kind: 'session', id: 'one' }]);
     expect(await page.locator('.session-tab[data-id="one"]').count()).toBe(1);
+    await group.click();
+    await page.getByRole('menuitem', { name: 'Remove Three from group' }).click();
+    await settled();
+    expect(await group.count()).toBe(0);
+    expect(puts.at(-1).layout.groups.map((item: { id: string }) => item.id)).toEqual(['gx']);
+    expect(puts.at(-1).layout.ungrouped.map((ref: { id: string }) => ref.id)).toEqual(['one', 'three']);
+    expect(await page.locator('.session-tab[data-id="three"]').isVisible()).toBe(true);
   });
 
   it('drags a row between two rows of another group (upper half = before)', async () => {
@@ -348,7 +355,7 @@ describe('grouped rail editing in Chromium', () => {
     await settled();
     expect(puts).toHaveLength(1);
     expect(puts[0].layout.groups[0].refs.map((r: any) => r.id)).toEqual(['two', 'three', 'web']);
-    expect(puts[0].layout.groups[1].refs).toEqual([]);
+    expect(puts[0].layout.groups.map((group: { id: string }) => group.id)).toEqual(['gx']);
   });
 
   it('drags a group header above another group: a reorder', async () => {

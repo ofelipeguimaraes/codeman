@@ -56,7 +56,7 @@ describe('operations', () => {
 
   it('creates, renames, reorders and deletes groups without mutating the input', () => {
     const input = base();
-    let next = h.applyOperation(input, { type: 'createGroup', id: 'g3', name: '  New  ', index: 1 });
+    let next = h.applyOperation(input, { type: 'createGroup', id: 'g3', name: '  New  ', index: 1, ref: s('d') });
     expect(next.groups.map((g: any) => [g.id, g.name])).toEqual([
       ['g1', 'Core'],
       ['g3', 'New'],
@@ -71,11 +71,12 @@ describe('operations', () => {
     next = h.applyOperation(next, { type: 'deleteGroup', groupId: 'g1' });
     expect(next.groups.map((g: any) => g.id)).toEqual(['g3', 'g2']);
     // Its rows return to Ungrouped, in order, after what was already there.
-    expect(keys(next.ungrouped)).toEqual(['session:c', 'session:d', 'session:a', 'session:b']);
+    expect(keys(next.ungrouped)).toEqual(['session:c', 'session:a', 'session:b']);
     expect(plain(input)).toEqual(plain(base()));
   });
 
   it('rejects an operation the server would refuse, before any PUT', () => {
+    expect(() => h.applyOperation(base(), { type: 'createGroup', id: 'x', name: 'Empty' })).toThrow(/needs a tab/);
     expect(() => h.applyOperation(base(), { type: 'createGroup', id: 'x', name: '   ' })).toThrow();
     expect(() => h.applyOperation(base(), { type: 'createGroup', id: 'x', name: 'n'.repeat(61) })).toThrow();
     expect(() => h.applyOperation(base(), { type: 'renameGroup', groupId: 'nope', name: 'x' })).toThrow();
@@ -89,7 +90,7 @@ describe('operations', () => {
     const input = base();
     const initial = h.groupColors(input.groups);
     expect(new Set(initial.values()).size).toBe(2);
-    const created = h.applyOperation(input, { type: 'createGroup', id: 'g3', name: 'New', index: 0 });
+    const created = h.applyOperation(input, { type: 'createGroup', id: 'g3', name: 'New', index: 0, ref: s('d') });
     expect(new Set(created.groups.map((group: { color: string }) => group.color)).size).toBe(3);
     const moved = h.applyOperation(created, { type: 'reorderGroup', groupId: 'g1', index: 0 });
     const deleted = h.applyOperation(moved, { type: 'deleteGroup', groupId: 'g3' });
@@ -146,7 +147,7 @@ describe('child sessions: follow and hand placement', () => {
       'session:x',
     ]);
     expect(next.groups[0].refs.find((ref: Ref) => ref.id === 'moved').placement).toBeUndefined();
-    expect(next.groups[1].refs).toEqual([]);
+    expect(next.groups).toHaveLength(1);
   });
 
   it('Follow parent again keeps a Focus pin: the whole layout is PUT, so a dropped field is erased', () => {
@@ -332,8 +333,8 @@ describe('edit coordinator', () => {
   it('batches edits made in one turn into a single PUT', async () => {
     const { put, calls } = controlledPut();
     const { editor } = makeEditor(put);
-    editor.enqueue({ type: 'createGroup', id: 'g3', name: 'Three' });
-    editor.enqueue({ type: 'moveRef', ref: s('c'), groupId: 'g3', index: 0 });
+    editor.enqueue({ type: 'createGroup', id: 'g3', name: 'Three', ref: s('c') });
+    editor.enqueue({ type: 'renameGroup', groupId: 'g1', name: 'First' });
     await settle();
     expect(calls).toHaveLength(1);
     expect(keys(calls[0].request.layout.groups[2].refs)).toEqual(['session:c']);
@@ -821,7 +822,7 @@ describe('group menu', () => {
     win.confirm = vi.fn(() => true);
     header('gx').focus();
     key(header('gx'), 'F10', { shiftKey: true });
-    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Change group color', 'New group', 'Move group down', 'Delete group']);
+    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Change group color', 'Move group down', 'Delete group']);
     expect(document.activeElement?.textContent).toBe('New session');
     clickMenu('Move group down');
     await flush();
@@ -829,7 +830,7 @@ describe('group menu', () => {
     expect(document.activeElement).toBe(header('gx'));
 
     key(header('gx'), 'ContextMenu');
-    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Change group color', 'New group', 'Move group up', 'Delete group']);
+    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Change group color', 'Move group up', 'Delete group']);
     clickMenu('Delete group');
     expect(win.confirm).toHaveBeenCalledWith('Delete group "<Core & Ops>"? Its tabs move to Ungrouped.');
     await flush();
@@ -1067,7 +1068,7 @@ describe('child session placement in the row menu', () => {
     await flush();
     expect(puts).toHaveLength(1);
     expect(puts[0].layout.groups[0].refs).toEqual([s('s1'), s('s2'), s('s3')]);
-    expect(puts[0].layout.groups[1].refs).toEqual([]);
+    expect(puts[0].layout.groups).toHaveLength(1);
   });
 
   it('a child whose parent is gone says so and cannot follow', () => {
@@ -1114,7 +1115,8 @@ describe('child session placement in the row menu', () => {
     clickMenu('Move to Ungrouped');
     await flush();
     expect(puts[1].layout.ungrouped).toEqual([s('s1')]);
-    expect(keys(puts[1].layout.groups[1].refs)).toEqual(['session:s3', 'session:s2']);
+    expect(keys(puts[1].layout.groups[0].refs)).toEqual(['session:s3', 'session:s2']);
+    expect(puts[1].layout.groups.map((group: { id: string }) => group.id)).toEqual(['gy']);
   });
 
   it('adds nothing to the menu for a session without a parent, or outside a grouped rail', () => {

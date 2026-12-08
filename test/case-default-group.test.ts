@@ -119,7 +119,7 @@ const grouped = (version = 7): TabLayout => ({
   version,
   groups: [
     { id: 'g1', name: 'Core', refs: [{ kind: 'session', id: 'a' }] },
-    { id: 'g2', name: 'Ops', refs: [] },
+    { id: 'g2', name: 'Ops', refs: [{ kind: 'session', id: 'ops-seed' }] },
   ],
   ungrouped: [{ kind: 'session', id: 'b' }],
   updatedAt: '2026-10-21T00:00:00.000Z',
@@ -127,6 +127,7 @@ const grouped = (version = 7): TabLayout => ({
 const facts = (owner = 'alice'): SessionFact[] => [
   { id: 'a', owner, createdAt: 1 },
   { id: 'b', owner, createdAt: 2 },
+  { id: 'ops-seed', owner, createdAt: 3 },
 ];
 const idsIn = (layout: TabLayout, groupId: string | null): string[] =>
   (groupId === null ? layout.ungrouped : (layout.groups.find((g) => g.id === groupId)?.refs ?? [])).map((r) => r.id);
@@ -141,7 +142,7 @@ describe('TabLayoutService case default placement', () => {
       { caseName: 'app' },
       h.register({ id: 'new', owner: 'alice', createdAt: 3 })
     );
-    expect(idsIn(layout, 'g2')).toEqual(['new']);
+    expect(idsIn(layout, 'g2')).toEqual(['ops-seed', 'new']);
     expect(idsIn(layout, null)).toEqual(['b']);
     expect(layout.version).toBe(8);
     // One versioned write: no transient Ungrouped layout was ever committed.
@@ -158,7 +159,7 @@ describe('TabLayoutService case default placement', () => {
       h.register({ id: 'new', owner: 'alice', createdAt: 3 })
     );
     expect(idsIn(layout, 'g1')).toEqual(['a', 'new']);
-    expect(idsIn(layout, 'g2')).toEqual([]);
+    expect(idsIn(layout, 'g2')).toEqual(['ops-seed']);
   });
 
   it('an unknown explicit group falls through to the case default', async () => {
@@ -170,7 +171,7 @@ describe('TabLayoutService case default placement', () => {
       { caseName: 'app', tabGroupId: 'gone' },
       h.register({ id: 'new', owner: 'alice', createdAt: 3 })
     );
-    expect(idsIn(layout, 'g2')).toEqual(['new']);
+    expect(idsIn(layout, 'g2')).toEqual(['ops-seed', 'new']);
   });
 
   it.each([true, false])('the parent placement wins over the case default (follow=%s)', async (follow) => {
@@ -183,7 +184,7 @@ describe('TabLayoutService case default placement', () => {
       h.register({ id: 'child', owner: 'alice', createdAt: 3, parentSessionId: 'a' })
     );
     expect(idsIn(layout, 'g1')).toEqual(['a', 'child']);
-    expect(idsIn(layout, 'g2')).toEqual([]);
+    expect(idsIn(layout, 'g2')).toEqual(['ops-seed']);
   });
 
   it('a parent that is not in the layout does not block the case default', async () => {
@@ -195,7 +196,7 @@ describe('TabLayoutService case default placement', () => {
       { caseName: 'app' },
       h.register({ id: 'orphan', owner: 'alice', createdAt: 3, parentSessionId: 'nobody' })
     );
-    expect(idsIn(layout, 'g2')).toEqual(['orphan']);
+    expect(idsIn(layout, 'g2')).toEqual(['ops-seed', 'orphan']);
   });
 
   it('an intentional Ungrouped default (null) or no default leaves the session ungrouped', async () => {
@@ -260,7 +261,7 @@ describe('TabLayoutService case default placement', () => {
       h.register({ id: 'new', owner: 'alice', createdAt: 3 })
     );
     expect(layout.groups[1]).toMatchObject({ id: 'g2', name: 'Operations' });
-    expect(idsIn(layout, 'g2')).toEqual(['new']);
+    expect(idsIn(layout, 'g2')).toEqual(['ops-seed', 'new']);
   });
 
   it('changing the default never moves an existing session', async () => {
@@ -279,7 +280,7 @@ describe('TabLayoutService case default placement', () => {
       { caseName: 'app' },
       h.register({ id: 's2', owner: 'alice', createdAt: 4 })
     );
-    expect(idsIn(layout, 'g2')).toEqual(['s1']);
+    expect(idsIn(layout, 'g2')).toEqual(['ops-seed', 's1']);
     expect(idsIn(layout, 'g1')).toEqual(['a', 's2']);
   });
 

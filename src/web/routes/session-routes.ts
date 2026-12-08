@@ -2011,14 +2011,14 @@ export function registerSessionRoutes(
     // stale duplicate row is exactly what's left behind otherwise. Pinned
     // sessions keep their existing demote-not-delete protection.
     if (!ctx.sessions.has(id)) {
-      // Called for its existence/ownership 404 side effect only — demoteOrRemoveSession
-      // below re-looks-up the record by id, so the returned SessionState is unused here.
-      findPersistedSessionOrFail(ctx.store, id, req);
-      // The edit history goes with the record (same rule as `cleanupSession`).
-      if (ctx.store.demoteOrRemoveSession(id) === 'removed') ctx.forgetEditHistory(id);
-      // A detached session kept its agent inbox (server.ts _doCleanupSession drops it
-      // only on killMux); retiring the row is the delete, so the mail goes now.
-      agentInbox.drop(id);
+      const stored = findPersistedSessionOrFail(ctx.store, id, req);
+      const retire = async () => {
+        // A detached session kept its inbox and edit history until retirement.
+        if (ctx.store.demoteOrRemoveSession(id) === 'removed') ctx.forgetEditHistory(id);
+        agentInbox.drop(id);
+      };
+      if (stored.pinned) await retire();
+      else await ctx.tabLayouts.runSessionDeletion([{ id, owner: stored.owner }], retire);
       // Mirrors the broadcast at the tail of the live-session cleanup path
       // (_doCleanupSession in server.ts) — without it, other open tabs keep
       // showing the retired row until their next unrelated fetch.

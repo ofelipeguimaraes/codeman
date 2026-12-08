@@ -119,7 +119,8 @@ describe('model: the flag survives every pure edit', () => {
     };
     const facts = [meta('a', 0), meta('kid', 1, { parentSessionId: 'a' }), meta('b', 2)];
     const moved = moveRef(withChild, session('a'), { groupId: 'g2', index: 1 }, facts);
-    expect(moved.groups[1].refs).toEqual([
+    expect(moved.groups.map((group) => group.id)).toEqual(['g2']);
+    expect(moved.groups[0].refs).toEqual([
       session('b'),
       session('a', { focus: true }),
       session('kid', { focus: true }),

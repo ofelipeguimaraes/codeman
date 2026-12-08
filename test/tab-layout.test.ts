@@ -86,7 +86,7 @@ describe('tab layout validation and normalization', () => {
   });
 
   it('preserves unique colors through layout updates and accepts older groups without colors', () => {
-    const input = layout([{ id: 'old', name: 'Old group', refs: [] }, { id: 'new', name: 'New group', color: '#AA6644', refs: [] }]);
+    const input = layout([{ id: 'old', name: 'Old group', refs: [ref('old-tab')] }, { id: 'new', name: 'New group', color: '#AA6644', refs: [ref('new-tab')] }]);
     const normalized = normalizeTabLayout(input, []);
     expect(normalized.groups.map((group) => group.color)).toEqual([undefined, '#aa6644']);
     expect(renameGroup(normalized, 'new', 'Renamed').groups[1].color).toBe('#aa6644');
@@ -309,7 +309,7 @@ describe('session lineage', () => {
     );
 
     const first = normalizeTabLayout(input, metadata);
-    expect(first.groups.map((group) => group.refs)).toEqual([[], []]);
+    expect(first.groups).toEqual([]);
     expect(first.ungrouped).toEqual([{ ...ref('c'), placement: 'manual' }, ref('b'), ref('a'), ref('tail')]);
     expect(normalizeTabLayout(first, metadata)).toEqual(first);
   });

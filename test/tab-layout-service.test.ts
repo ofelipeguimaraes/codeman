@@ -465,7 +465,7 @@ describe('TabLayoutService', () => {
     });
     const result = await h.service.put(
       'alice',
-      { ...existing([{ kind: 'session', id: 'mine' }]), groups: [{ id: 'g', name: ' Group ', refs: [] }] },
+      { ...existing([]), groups: [{ id: 'g', name: ' Group ', refs: [{ kind: 'session', id: 'mine' }] }] },
       7
     );
     expect(result.status).toBe('updated');
@@ -475,9 +475,9 @@ describe('TabLayoutService', () => {
   });
 
   it('retains group colors when an older client submits group changes without colors', async () => {
-    const saved = { ...existing([]), groups: [{ id: 'g', name: 'Original', refs: [], color: '#5879a2' }] };
-    const h = createHarness({ layouts: { alice: saved } });
-    const result = await h.service.put('alice', { ...saved, groups: [{ id: 'g', name: 'Updated', refs: [] }] }, 7);
+    const saved = { ...existing([]), groups: [{ id: 'g', name: 'Original', refs: [{ kind: 'session', id: 'mine' }], color: '#5879a2' }] };
+    const h = createHarness({ layouts: { alice: saved }, live: [{ id: 'mine', owner: 'alice', createdAt: 1 }] });
+    const result = await h.service.put('alice', { ...saved, groups: [{ id: 'g', name: 'Updated', refs: saved.groups[0].refs }] }, 7);
     expect(result.status).toBe('updated');
     expect(result.layout.groups[0]).toMatchObject({ name: 'Updated', color: '#5879a2' });
   });
@@ -661,6 +661,30 @@ describe('TabLayoutService', () => {
       globalOrder: ['keep'],
       globalChanged: true,
     });
+  });
+
+  it('deletes an emptied group in the same write as its last session closes', async () => {
+    const h = createHarness({
+      layouts: {
+        alice: {
+          ...existing([]),
+          groups: [
+            { id: 'closing', name: 'Closing', refs: [{ kind: 'session', id: 'gone' }] },
+            { id: 'staying', name: 'Staying', refs: [{ kind: 'session', id: 'keep' }] },
+          ],
+        },
+      },
+      live: [
+        { id: 'gone', owner: 'alice', createdAt: 1 },
+        { id: 'keep', owner: 'alice', createdAt: 2 },
+      ],
+    });
+    h.service.markRestorationComplete();
+    await h.service.runSessionDeletion([{ id: 'gone', owner: 'alice' }], async () => { h.live.delete('gone'); });
+    expect(h.layouts.alice.groups).toEqual([
+      { id: 'staying', name: 'Staying', refs: [{ kind: 'session', id: 'keep' }] },
+    ]);
+    expect(h.broadcast).toHaveBeenCalledExactlyOnceWith(SseEvent.TabLayoutChanged, { owner: 'alice', version: 8 });
   });
 
   it('removes legacy-only IDs from post-removal repair with no migrated layout or layout delta', async () => {
@@ -1290,7 +1314,7 @@ describe('TabLayoutService grouped session creation', () => {
     version,
     groups: [
       { id: 'g1', name: 'Core', refs: [{ kind: 'session', id: 'a' }] },
-      { id: 'g2', name: 'Ops', refs: [] },
+      { id: 'g2', name: 'Ops', refs: [{ kind: 'session', id: 'ops-seed' }] },
     ],
     ungrouped: [{ kind: 'session', id: 'b' }],
     updatedAt: '2026-08-15T00:00:00.000Z',
@@ -1298,6 +1322,7 @@ describe('TabLayoutService grouped session creation', () => {
   const facts = (owner = 'alice') => [
     { id: 'a', owner, createdAt: 1 },
     { id: 'b', owner, createdAt: 2 },
+    { id: 'ops-seed', owner, createdAt: 3 },
   ];
   /** Registers `id` the way server.ts does: inside the owner lock, with a rollback. */
   const register = (h: ReturnType<typeof createHarness>, fact: SessionFact) =>
@@ -1327,7 +1352,7 @@ describe('TabLayoutService grouped session creation', () => {
   });
 
   it('registers the session INSIDE the owner lock, so a queued edit cannot commit it first', async () => {
-    const h = createHarness({ layouts: { alice: grouped() }, live: facts(), order: ['a', 'b'] });
+    const h = createHarness({ layouts: { alice: grouped() }, live: facts(), order: ['a', 'ops-seed', 'b'] });
     let release!: () => void;
     const blocked = new Promise<void>((resolve) => (release = resolve));
     h.readWebviews.mockImplementationOnce(async () => {
@@ -1345,7 +1370,7 @@ describe('TabLayoutService grouped session creation', () => {
     await occupied;
     const layout = await created;
 
-    expect(layout.groups[1].refs).toEqual([{ kind: 'session', id: 'new' }]);
+    expect(layout.groups[1].refs.map((ref) => ref.id)).toEqual(['ops-seed', 'new']);
     // The queued read committed nothing; the creation is the only write.
     expect(h.store.commitTabLayoutProjection).toHaveBeenCalledTimes(1);
     expect(layout.version).toBe(8);
@@ -1360,7 +1385,7 @@ describe('TabLayoutService grouped session creation', () => {
       register(h, { id: 'new', owner: 'alice', createdAt: 3 })
     );
     expect(layout.ungrouped.map((ref) => ref.id)).toEqual(['b', 'new']);
-    expect(layout.groups.flatMap((group) => group.refs.map((ref) => ref.id))).toEqual(['a']);
+    expect(layout.groups.flatMap((group) => group.refs.map((ref) => ref.id))).toEqual(['a', 'ops-seed']);
   });
 
   it("never places a session into another owner's group", async () => {
@@ -1398,7 +1423,7 @@ describe('TabLayoutService grouped session creation', () => {
       { tabGroupId: 'g2' },
       register(h, { id: 'child-2', owner: 'alice', createdAt: 4, parentSessionId: 'a' })
     );
-    expect(pinned.groups[1].refs).toEqual([{ kind: 'session', id: 'child-2', placement: 'manual' }]);
+    expect(pinned.groups[1].refs).toEqual([{ kind: 'session', id: 'ops-seed' }, { kind: 'session', id: 'child-2', placement: 'manual' }]);
     // Move ONLY the parent: the following child goes with it, the hand-placed one stays.
     const moved = await h.service.put(
       'alice',
@@ -1409,8 +1434,7 @@ describe('TabLayoutService grouped session creation', () => {
       },
       pinned.version
     );
-    expect(moved.layout.groups[0].refs).toEqual([]);
-    expect(moved.layout.groups[1].refs).toEqual([{ kind: 'session', id: 'child-2', placement: 'manual' }]);
+    expect(moved.layout.groups).toEqual([pinned.groups[1]]);
     expect(moved.layout.ungrouped).toEqual([
       { kind: 'session', id: 'b' },
       { kind: 'session', id: 'a' },
