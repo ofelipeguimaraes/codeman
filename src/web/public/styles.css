@@ -25506,13 +25506,20 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 /* Composer: the sites' rounded prompt box, send button inside. */
 .reading-pane-composer {
   --rp-jump-size: 36px;
+  --rp-composer-padding: 24px;
+  --rp-composer-end: var(--rp-composer-padding);
   position: relative;
   flex: 0 0 auto;
-  padding: 8px 24px 12px;
+  padding: 8px var(--rp-composer-padding) 12px;
+}
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .reading-pane-composer {
+    --rp-composer-end: max(var(--rp-composer-padding), calc((100% - var(--rp-column)) / 2));
+  }
 }
 .reading-pane-jump:not([hidden]) {
   position: absolute;
-  inset-inline-end: 24px;
+  inset-inline-end: var(--rp-composer-end);
   bottom: calc(100% + 8px);
   z-index: 6;
   width: var(--rp-jump-size);
@@ -25698,11 +25705,11 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   top: 8px;
 }
 .reading-pane-switch--terminal {
-  inset-inline-end: 24px;
+  inset-inline-end: var(--rp-composer-end);
   bottom: calc(100% + 8px);
 }
 .reading-pane-jump:not([hidden]) + .reading-pane-switch--terminal {
-  inset-inline-end: calc(32px + var(--rp-jump-size));
+  inset-inline-end: calc(var(--rp-composer-end) + 8px + var(--rp-jump-size));
 }
 /* Leave room to reach the last response actions alongside the floating switch. */
 .reading-pane-body > #readingPaneEnd {

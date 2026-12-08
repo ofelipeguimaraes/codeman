@@ -48,16 +48,22 @@ describe('Conversation layout', () => {
 
       const history = page.locator('#readingPaneBody');
       const jump = page.locator('#readingPaneJump');
+      const terminalSwitch = page.locator('#readingPaneTerminal');
       const distanceFromEnd = () => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
       await history.getByText('Desktop conversation message 40', { exact: true }).waitFor();
       await page.locator(`.session-tab.active[data-id="${sessionId}"][aria-busy="false"]`).waitFor();
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await jump.waitFor({ state: 'hidden' });
+      const composer = (await page.locator('#readingPaneEditor').boundingBox())!;
+      const terminalAlone = (await terminalSwitch.boundingBox())!;
+      expect(terminalAlone.x + terminalAlone.width).toBeCloseTo(composer.x + composer.width, 0);
+      expect(terminalAlone.y + terminalAlone.height).toBeLessThan(composer.y);
       await history.evaluate((el) => (el.scrollTop = 0));
       await jump.waitFor();
       const arrow = (await jump.boundingBox())!;
-      const terminal = (await page.locator('#readingPaneTerminal').boundingBox())!;
+      const terminal = (await terminalSwitch.boundingBox())!;
       expect(arrow.x).toBeGreaterThan(terminal.x + terminal.width);
+      expect(arrow.x + arrow.width).toBeCloseTo(composer.x + composer.width, 0);
       expect(arrow.y + arrow.height).toBeCloseTo(terminal.y + terminal.height, 0);
       await jump.click();
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
