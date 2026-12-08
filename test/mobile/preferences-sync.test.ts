@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { WebServer } from '../../src/web/server.js';
 import { REPRESENTATIVE_DEVICES } from './devices.js';
 import { closeAllBrowsers, createDeviceContext, getBrowser } from './helpers/browser.js';
@@ -6,8 +9,10 @@ import { createTestServer, stopTestServer } from './helpers/server.js';
 
 let server: WebServer;
 let url: string;
+let workDir: string;
 
 beforeAll(async () => {
+  workDir = await mkdtemp(join(tmpdir(), 'codeman-preferences-'));
   server = await createTestServer();
   url = `http://localhost:${server.boundPort}`;
 });
@@ -15,6 +20,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeAllBrowsers();
   await stopTestServer(server);
+  await rm(workDir, { recursive: true, force: true });
 });
 
 it('restores a saved session, appearance and Git settings on another device', async () => {
@@ -22,7 +28,7 @@ it('restores a saved session, appearance and Git settings on another device', as
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
   try {
     const response = await desktop.request.post(`${url}/api/sessions`, {
-      data: { mode: 'claude', name: 'Shared preferences test' },
+      data: { mode: 'claude', name: 'Shared preferences test', workingDir: workDir },
     });
     const { data } = await response.json();
     const id = data.session.id as string;
@@ -129,7 +135,7 @@ it('groups dashboard cards without changing the header and restores the view in 
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
   try {
     const createSession = async (name: string) => {
-      const response = await first.request.post(`${url}/api/sessions`, { data: { mode: 'shell', name } });
+      const response = await first.request.post(`${url}/api/sessions`, { data: { mode: 'shell', name, workingDir: workDir } });
       expect(response.ok()).toBe(true);
       return (await response.json()).data.session.id as string;
     };

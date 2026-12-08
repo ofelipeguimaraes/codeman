@@ -66,10 +66,11 @@ describe('Conversation layout', () => {
 
   it('shows the jump arrow next to Terminal on desktop when reading earlier messages', async () => {
     const context = await (await getBrowser()).newContext({ viewport: { width: 1365, height: 820 } });
+    const workDir = await mkdtemp(join(tmpdir(), 'codeman-desktop-conversation-'));
     let sessionId: string | undefined;
     try {
       const session = await context.request.post(`${baseUrl}/api/sessions`, {
-        data: { mode: 'claude', name: 'Desktop conversation scroll test' },
+        data: { mode: 'claude', name: 'Desktop conversation scroll test', workingDir: workDir },
       });
       expect(session.ok()).toBe(true);
       sessionId = (await session.json()).data.session.id;
@@ -153,6 +154,7 @@ describe('Conversation layout', () => {
     } finally {
       if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
       await context.close();
+      await rm(workDir, { recursive: true, force: true });
     }
   });
 
@@ -163,10 +165,11 @@ describe('Conversation layout', () => {
     ['chatgpt-like-dark', 'webkit'],
   ] as const)('keeps the transcript and composer usable in %s on %s', async (skin, engine) => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], engine);
+    const workDir = await mkdtemp(join(tmpdir(), 'codeman-mobile-conversation-'));
     let sessionId: string | undefined;
     try {
       const response = await context.request.post(`${baseUrl}/api/sessions`, {
-        data: { mode: 'claude', name: 'Conversation scroll test' },
+        data: { mode: 'claude', name: 'Conversation scroll test', workingDir: workDir },
       });
       const result = await response.json();
       expect(result.success).toBe(true);
@@ -332,6 +335,7 @@ describe('Conversation layout', () => {
     } finally {
       if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
       await context.close();
+      await rm(workDir, { recursive: true, force: true });
     }
   });
 });
