@@ -229,6 +229,21 @@ it('groups dashboard cards without changing the header and restores the view in 
     const overview = mobile.locator('#mobileOverview');
     const groupedRow = overview.locator(`.home-sessions-group [data-mo-session="${grouped}"]`);
     await groupedRow.waitFor();
+    const groupBounds = await groupedRow.evaluate((row) => {
+      const group = row.closest('.home-sessions-group')!;
+      const watching = document.createElement('span');
+      watching.className = 'mobile-overview-pill mobile-overview-pill--watching';
+      watching.textContent = 'acompanhando';
+      row.lastElementChild!.before(watching);
+      const pill = row.querySelector('.mobile-overview-pill')!;
+      const status = pill.textContent;
+      pill.textContent = 'trabalhando · 27m';
+      const bounds = { group: group.getBoundingClientRect().right, row: row.getBoundingClientRect().right };
+      pill.textContent = status;
+      watching.remove();
+      return bounds;
+    });
+    expect(groupBounds.row).toBeLessThan(groupBounds.group);
     expect(await overview.locator('.home-sessions-group-title').textContent()).toBe('Core');
     expect(await overview.locator(`.home-sessions-group [data-mo-session="${ungrouped}"]`).count()).toBe(0);
     expect(await overview.locator(`.mobile-overview-section > [data-mo-session="${ungrouped}"]`).count()).toBe(1);

@@ -17801,6 +17801,7 @@ html[data-tab-orientation='vertical'] .home-sessions {
 
 .home-sessions-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex-shrink: 0;
   gap: 0.35em;
   min-width: 0;
