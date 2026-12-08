@@ -1006,6 +1006,11 @@
 
     // Desktop home screen tab column (home-sessions.js)
     'Open tabs': '打开的标签',
+    'Starting one {cli} session in {target}…': '正在 {target} 中启动一个 {cli} 会话…',
+    'Starting {count} {cli} sessions in {target}…': '正在 {target} 中启动 {count} 个 {cli} 会话…',
+    'worktree {worktree} of {caseName}': '{caseName} 的工作树 {worktree}',
+    'Starting the session…': '正在启动会话…',
+    'Starting {count} sessions in parallel…': '正在并行启动 {count} 个会话…',
     'Dashboard tab view': '仪表板标签页视图',
     'View sessions': '查看会话',
     'View groups': '查看分组',

@@ -2902,6 +2902,15 @@ Object.assign(CodemanApp.prototype, {
     return ownsTerminal;
   },
 
+  _sessionStartingMessage(count, cli, caseName, worktree) {
+    const t = globalThis.CodemanI18n?.t;
+    const target = worktree
+      ? t?.('worktree {worktree} of {caseName}', { worktree: worktree.name, caseName }) ?? `worktree ${worktree.name} of ${caseName}`
+      : caseName;
+    const message = count === 1 ? 'Starting one {cli} session in {target}…' : 'Starting {count} {cli} sessions in {target}…';
+    return t?.(message, { count, cli, target }) ?? `Starting ${count} ${cli} session${count === 1 ? '' : 's'} in ${target}…`;
+  },
+
   _appendSessionLaunchStatus(ownsTerminal, message, ansiColor = '90') {
     if (!ownsTerminal || this.activeSessionId) return;
     this.terminal.writeln(`\x1b[${ansiColor}m ${message}\x1b[0m`);
@@ -2935,9 +2944,7 @@ Object.assign(CodemanApp.prototype, {
     const tabCount = this._readTabCount(options.count);
     const group = options.tabGroupId ? { tabGroupId: options.tabGroupId } : {};
 
-    const ownsLaunchTerminal = this._beginSessionLaunchStatus(
-      `Starting ${tabCount} Claude session(s) in ${wt ? `worktree ${wt.name} of ` : ''}${caseName}...`
-    );
+    const ownsLaunchTerminal = this._beginSessionLaunchStatus(this._sessionStartingMessage(tabCount, 'Claude', caseName, wt));
     // Focus terminal NOW, in the synchronous user-gesture context (button click).
     // iOS Safari ignores programmatic focus() after any await, so this must happen
     // before the first async call. The keyboard opens here and stays open through
@@ -3104,7 +3111,11 @@ Object.assign(CodemanApp.prototype, {
       ));
 
       // Step 3: Start all sessions in parallel (biggest speedup)
-      this._appendSessionLaunchStatus(ownsLaunchTerminal, `Starting ${tabCount} session(s) in parallel...`);
+      const t = globalThis.CodemanI18n?.t;
+      const starting = tabCount === 1
+        ? t?.('Starting the session…') ?? 'Starting the session…'
+        : t?.('Starting {count} sessions in parallel…', { count: tabCount }) ?? `Starting ${tabCount} sessions in parallel…`;
+      this._appendSessionLaunchStatus(ownsLaunchTerminal, starting);
       await Promise.all(sessionIds.map(id =>
         fetch(`/api/sessions/${id}/interactive`, { method: 'POST' })
       ));
@@ -3169,7 +3180,7 @@ Object.assign(CodemanApp.prototype, {
     const group = options.tabGroupId ? { tabGroupId: options.tabGroupId } : {};
 
     const ownsLaunchTerminal = this._beginSessionLaunchStatus(
-      `Starting ${shellCount} Shell session(s) in ${wt ? `worktree ${wt.name} of ` : ''}${caseName}...`,
+      this._sessionStartingMessage(shellCount, 'Shell', caseName, wt),
       '1;33'
     );
 
@@ -3372,9 +3383,7 @@ Object.assign(CodemanApp.prototype, {
     const isRemote = _runLoc === 'remote' || _runLoc === 'docker';
 
     const tabCount = this._readTabCount(options.count);
-    const ownsLaunchTerminal = this._beginSessionLaunchStatus(
-      `Starting ${tabCount} ${entry.label} session(s) in ${wt ? `worktree ${wt.name} of ` : ''}${caseName}...`
-    );
+    const ownsLaunchTerminal = this._beginSessionLaunchStatus(this._sessionStartingMessage(tabCount, entry.label, caseName, wt));
     // Focus in sync gesture context (see runClaude comment)
     this.terminal.focus();
 

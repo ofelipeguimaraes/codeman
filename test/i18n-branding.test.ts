@@ -48,6 +48,22 @@ describe('custom display name and browser localization', () => {
     expect(SettingsUpdateSchema.safeParse({ displayName: 'unsafe\nname' }).success).toBe(false);
   });
 
+  it('localizes the session startup text for one or several sessions', () => {
+    const dom = makeDom();
+    const context = dom.getInternalVMContext();
+    const sessionUi = readFileSync(new URL('../src/web/public/session-ui.js', import.meta.url), 'utf8');
+    vm.runInContext(`class CodemanApp {}\n${sessionUi}`, context);
+    const app = vm.runInContext('new CodemanApp()', context);
+    const api = dom.window.CodemanI18n;
+    api.configure({ language: 'pt-BR' });
+    expect(app._sessionStartingMessage(1, 'Codex', 'Test app')).toBe('Iniciando uma sessão do Codex em Test app…');
+    expect(app._sessionStartingMessage(2, 'Shell', 'Test app', { name: 'branch' })).toBe('Iniciando 2 sessões do Shell em worktree branch de Test app…');
+    api.configure({ language: 'zh-CN' });
+    expect(app._sessionStartingMessage(1, 'Codex', 'Test app')).toBe('正在 Test app 中启动一个 Codex 会话…');
+    expect(api.t('Starting {count} sessions in parallel…', { count: 2 })).toBe('正在并行启动 2 个会话…');
+    dom.window.close();
+  });
+
   it('translates static and dynamic UI, restores English, and leaves terminal/user content untouched', async () => {
     const dom = makeDom(`
       <span class="logo">Codeman</span>
