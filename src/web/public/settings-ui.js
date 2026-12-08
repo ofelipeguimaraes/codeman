@@ -5163,6 +5163,7 @@ Object.assign(CodemanApp.prototype, {
     if (systemStatsEl) {
       systemStatsEl.style.display = showSystemStats ? '' : 'none';
     }
+    this._syncPlanUsageSystemStats?.();
     if (tokenCountEl) {
       tokenCountEl.style.display = showTokenCount ? '' : 'none';
     }

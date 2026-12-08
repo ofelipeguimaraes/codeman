@@ -6944,6 +6944,12 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
+  _syncPlanUsageSystemStats() {
+    const header = document.getElementById('headerSystemStats');
+    const headerShown = !!header?.getClientRects().length && getComputedStyle(header).visibility === 'visible';
+    document.getElementById('mobileSystemStats')?.toggleAttribute('hidden', headerShown);
+  },
+
   /**
    * Refresh the phone's system readings as soon as its usage panel opens.
    */
@@ -6960,6 +6966,7 @@ Object.assign(CodemanApp.prototype, {
     panel.addEventListener('toggle', (event) => {
       this._updatePlanUsageResets();
       if (event.newState !== 'open') return;
+      this._syncPlanUsageSystemStats();
       this._updateConnectionIndicator();
       this.fetchSystemStats();
     });

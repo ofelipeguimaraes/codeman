@@ -209,3 +209,36 @@ it('saves desktop layouts and provider selection while keeping the phone popover
     await phone.close();
   }
 }, 90_000);
+
+it('shows system metrics in the plan popover only when the header metrics are hidden', async () => {
+  const context = await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const profile = await context.request.put(`${url}/api/settings/preferences`, {
+      data: { settings: { skin: 'chatgpt-like', desktopPlanUsageLayout: 'popover', showSystemStats: true } },
+    });
+    expect(profile.ok()).toBe(true);
+    const page = await context.newPage();
+    await open(page);
+    const header = page.locator('#headerSystemStats');
+    const panel = page.locator('#mobilePlanUsage');
+    const system = panel.locator('#mobileSystemStats');
+    await page.locator('#desktopPlanUsageBtn').click();
+    expect(await header.isVisible()).toBe(true);
+    expect(await system.isVisible()).toBe(false);
+    await page.evaluate(`(() => {
+      app.saveAppSettingsToStorage({ ...app.loadAppSettingsFromStorage(), showSystemStats: false });
+      app.applyHeaderVisibilitySettings();
+    })()`);
+    expect(await header.isVisible()).toBe(false);
+    expect(await system.isVisible()).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.btn-mobile-plan-usage').click();
+    expect(await header.isVisible()).toBe(false);
+    expect(await system.isVisible()).toBe(true);
+    expect(await system.locator('#mobileNetworkStatus').isVisible()).toBe(true);
+    expect(await system.locator('#mobileStatCpu').isVisible()).toBe(true);
+    expect(await system.locator('#mobileStatMem').isVisible()).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
