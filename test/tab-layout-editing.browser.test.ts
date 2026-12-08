@@ -141,6 +141,7 @@ describe('grouped rail editing in Chromium', () => {
       const w = window as any;
       document.documentElement.setAttribute('data-tab-orientation', 'vertical');
       document.getElementById('sessionTabs')?.remove();
+      document.getElementById('sessionTabsHost')?.remove();
       document
         .getElementById('tabRail')!
         .insertAdjacentHTML(
@@ -197,6 +198,8 @@ describe('grouped rail editing in Chromium', () => {
   it('drops a header tab into a group and selects it from the group menu', async () => {
     await page.evaluate(() => {
       document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+      document.querySelector('main')!.insertAdjacentHTML('afterbegin', '<div class="session-tabs-host" id="sessionTabsHost"></div>');
+      document.getElementById('sessionTabsHost')!.append(document.getElementById('sessionTabs')!);
       (window as any).__app._fullRenderSessionTabs();
     });
     const group = page.locator('.session-tab-group[data-tab-group-header="gy"]');
@@ -329,7 +332,7 @@ describe('grouped rail editing in Chromium', () => {
     await page.evaluate(() => (window as any).__app.startTabGroupRename('gy'));
     const input = page.locator('.tab-layout-group-rename-input');
     await expect.poll(() => input.evaluate((el) => el === document.activeElement)).toBe(true);
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('Elsewhere');
     await page.locator('#term').click();
     await settled();
@@ -344,7 +347,7 @@ describe('grouped rail editing in Chromium', () => {
     await page.evaluate(() => (window as any).__app.startTabGroupRename('gx'));
     const input = page.locator('.tab-layout-group-rename-input');
     await expect.poll(() => input.evaluate((el) => el === document.activeElement)).toBe(true);
-    await page.keyboard.press('Control+A');
+    await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.type('Front end');
     const paint = await input.evaluate((el: HTMLInputElement) => ({
       value: el.value,
