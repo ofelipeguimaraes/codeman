@@ -302,6 +302,13 @@ describe('Conversation layout', () => {
       await jump.waitFor();
 
       const input = page.locator('#readingPaneInput');
+      expect(await input.getAttribute('inputmode')).toBe('none');
+      await input.tap();
+      expect(await input.getAttribute('inputmode')).toBe('none');
+      expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
+      await input.tap();
+      expect(await input.getAttribute('inputmode')).toBe('text');
+      expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
       const composerSize = () =>
         input.evaluate((textarea: HTMLTextAreaElement) => ({
           lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
@@ -404,6 +411,7 @@ describe('Conversation layout', () => {
         return el.scrollTop;
       });
       expect(await hideKeyboardViaMock(page)).toBe(true);
+      expect(await input.getAttribute('inputmode')).toBe('none');
       await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(readPosition);
     } finally {
       if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
