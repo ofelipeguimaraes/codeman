@@ -240,6 +240,13 @@ describe('grouped rail editing in Chromium', () => {
     expect(await member.evaluate((el) => el === document.activeElement)).toBe(true);
     await otherMember.hover();
     expect(await member.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('""');
+    expect(await member.evaluate((el) => getComputedStyle(el, '::after').borderRightColor)).toBe('rgb(22, 163, 74)');
+    const rowBackground = (button: typeof member) =>
+      button.evaluate((el) => getComputedStyle(el.parentElement!).backgroundColor);
+    const selectedBackground = await rowBackground(member);
+    expect(selectedBackground).not.toBe(await rowBackground(otherMember));
+    await member.hover();
+    expect(await rowBackground(member)).toBe(selectedBackground);
     const menuLogo = member.locator('.run-mode-dot.antigravity');
     expect(await menuLogo.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(8);
     expect(await menuLogo.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\(/);
