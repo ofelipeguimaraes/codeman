@@ -18251,6 +18251,47 @@ html[data-tab-orientation='vertical'] .home-sessions {
   border-color: color-mix(in srgb, var(--green) 35%, transparent);
 }
 
+/* Highlight on top of the border accent: every row that is not quiet gets a
+   tinted card and a solid stripe on its leading edge, so blocked and running
+   sessions stand out from the idle ones at a glance, in the sessions view and
+   in the groups view alike (both draw these same cards). Idle, done, exited and
+   web rows keep the plain card. The tint survives hover, one step stronger. */
+.home-sessions-row--needs,
+.home-sessions-row--error {
+  background: color-mix(in srgb, var(--red) 9%, var(--bg-card));
+  box-shadow: inset 4px 0 0 var(--red), 0 0 14px color-mix(in srgb, var(--red) 18%, transparent);
+}
+
+.home-sessions-row--waiting {
+  background: color-mix(in srgb, var(--yellow) 9%, var(--bg-card));
+  box-shadow: inset 4px 0 0 var(--yellow), 0 0 14px color-mix(in srgb, var(--yellow) 16%, transparent);
+}
+
+.home-sessions-row--working {
+  background: color-mix(in srgb, var(--green) 6%, var(--bg-card));
+  box-shadow: inset 4px 0 0 var(--green);
+}
+
+.home-sessions-row--needs:hover,
+.home-sessions-row--error:hover {
+  background: color-mix(in srgb, var(--red) 14%, var(--bg-hover));
+}
+
+.home-sessions-row--waiting:hover {
+  background: color-mix(in srgb, var(--yellow) 14%, var(--bg-hover));
+}
+
+.home-sessions-row--working:hover {
+  background: color-mix(in srgb, var(--green) 10%, var(--bg-hover));
+}
+
+.home-sessions-row--needs .session-name,
+.home-sessions-row--error .session-name,
+.home-sessions-row--waiting .session-name,
+.home-sessions-row--working .session-name {
+  color: var(--text);
+}
+
 @keyframes home-sessions-blink-red {
   0%, 100% { border-color: color-mix(in srgb, var(--red) 50%, transparent); }
   50% { border-color: color-mix(in srgb, var(--red) 95%, transparent); }
