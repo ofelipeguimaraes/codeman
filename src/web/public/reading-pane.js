@@ -162,6 +162,9 @@ Object.assign(CodemanApp.prototype, {
     const input = document.getElementById('readingPaneInput');
     // The page translator reads this attribute (a placeholder is not the user's text).
     if (input) input.placeholder = site === 'claude' ? 'Reply…' : 'Ask anything';
+    const heading = document.getElementById('activeSessionHeading');
+    const headingHost = show ? document.getElementById('readingPaneHistory') : pane.parentElement;
+    if (heading && headingHost && heading.parentElement !== headingHost) headingHost.prepend(heading);
     this._hookReadingPaneTerminal();
     if (pane.hidden === !show) {
       if (show) {

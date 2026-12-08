@@ -101,10 +101,13 @@ describe('Conversation layout', () => {
       const heading = page.locator('#activeSessionHeading');
       expect(await heading.isVisible()).toBe(true);
       expect(await heading.textContent()).toBe('Desktop conversation scroll test');
+      expect(await heading.locator('.run-mode-dot.claude').isVisible()).toBe(true);
       const headingBounds = (await heading.boundingBox())!;
       const historyBounds = (await history.boundingBox())!;
       expect(headingBounds.y).toBeGreaterThanOrEqual(historyBounds.y);
       expect(headingBounds.width).toBeLessThan(historyBounds.width / 2);
+      expect(headingBounds.x + headingBounds.width / 2).toBeCloseTo(historyBounds.x + historyBounds.width / 2, 0);
+      expect(headingBounds.height).toBeCloseTo((await terminalSwitch.boundingBox())!.height, 0);
       const actionLayout = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
         const buttons = [...row.querySelectorAll('button')];
         const bounds = row.getBoundingClientRect();
@@ -213,6 +216,25 @@ describe('Conversation layout', () => {
       await history.getByText('Mensagem de teste número 30', { exact: true }).waitFor();
       expect(await page.locator('html').getAttribute('data-skin')).toBe(skin);
       expect(await page.locator('#activeSessionHeading').textContent()).toBe('Conversation scroll test');
+      const headingLayout = await page.evaluate(`(() => {
+        const agents = app._readingPaneAgentsHost();
+        const card = document.createElement('div');
+        card.className = 'rp-agent-card';
+        card.textContent = 'Example agent';
+        agents.querySelector('.rp-agents-rail--left').append(card);
+        agents.hidden = false;
+        const cardBounds = card.getBoundingClientRect();
+        const name = document.getElementById('activeSessionHeading').getBoundingClientRect();
+        const terminal = document.getElementById('readingPaneTerminal').getBoundingClientRect();
+        const center = document.getElementById('readingPane').getBoundingClientRect().width / 2;
+        card.remove();
+        agents.hidden = true;
+        return { clearance: name.top - cardBounds.bottom, centerOffset: name.left + name.width / 2 - center,
+          sizeDifference: name.height - terminal.height };
+      })()`);
+      expect(headingLayout.clearance).toBeGreaterThanOrEqual(0);
+      expect(headingLayout.centerOffset).toBeCloseTo(0, 0);
+      expect(headingLayout.sizeDifference).toBe(0);
       const actions = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
         const [copy, play] = [...row.querySelectorAll('button')];
         const bounds = row.getBoundingClientRect();

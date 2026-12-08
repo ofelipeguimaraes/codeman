@@ -7000,9 +7000,16 @@ class CodemanApp {
     if (!heading) return;
     const session = this.activeWebviewId ? null : this.sessions.get(this.activeSessionId);
     const label = session ? mobileOverviewRowTitle(this.getSessionName(session)) : '';
-    if (heading.textContent !== label) {
-      heading.textContent = label;
+    const text = heading.querySelector('.active-session-label');
+    if (text.textContent !== label) {
+      text.textContent = label;
       heading.title = label;
+    }
+    const mode = session?.mode || '';
+    if (heading.dataset.mode !== mode) {
+      heading.dataset.mode = mode;
+      heading.querySelector('.run-mode-dot')?.remove();
+      if (mode) heading.prepend(buildMobileOverviewHarnessLogo(mode));
     }
     heading.hidden = !label;
   }

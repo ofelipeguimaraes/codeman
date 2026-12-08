@@ -547,7 +547,7 @@
       </aside>
 
       <div class="terminal-wrap">
-        <h2 id="activeSessionHeading" class="active-session-heading" data-i18n-skip hidden></h2>
+        <h2 id="activeSessionHeading" class="active-session-heading" data-i18n-skip hidden><span class="active-session-label"></span></h2>
         <!-- Partial-history notice (#258). Lives OUTSIDE the terminal on purpose:
              the old notice was a grey line written into the scrollback, so it
              scrolled away with the output it described and could not be acted
@@ -577,7 +577,9 @@
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
             </button>
           </div>
-          <div class="reading-pane-body" id="readingPaneBody"><span id="readingPaneEnd" aria-hidden="true"></span></div>
+          <div class="reading-pane-history" id="readingPaneHistory">
+            <div class="reading-pane-body" id="readingPaneBody"><span id="readingPaneEnd" aria-hidden="true"></span></div>
+          </div>
           <div class="reading-pane-composer">
             <button type="button" class="reading-pane-jump" id="readingPaneJump" aria-label="Jump to the end of the conversation" aria-controls="readingPaneBody" hidden>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
