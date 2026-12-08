@@ -6999,12 +6999,12 @@ class CodemanApp {
     const heading = this.$('activeSessionHeading');
     if (!heading) return;
     const session = this.activeWebviewId ? null : this.sessions.get(this.activeSessionId);
-    const name = session ? this.getSessionName(session) : '';
-    if (heading.textContent !== name) {
-      heading.textContent = name;
-      heading.title = name;
+    const label = session ? mobileOverviewRowTitle(this.getSessionName(session)) : '';
+    if (heading.textContent !== label) {
+      heading.textContent = label;
+      heading.title = label;
     }
-    heading.hidden = !name;
+    heading.hidden = !label;
   }
 
   renderSessionTabs({ immediate = false } = {}) {

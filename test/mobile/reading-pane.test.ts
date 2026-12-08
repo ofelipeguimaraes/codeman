@@ -70,7 +70,7 @@ describe('Conversation layout', () => {
     let sessionId: string | undefined;
     try {
       const session = await context.request.post(`${baseUrl}/api/sessions`, {
-        data: { mode: 'claude', name: 'Desktop conversation scroll test', workingDir: workDir },
+        data: { mode: 'claude', name: 'w1-desktop: Desktop conversation scroll test', workingDir: workDir },
       });
       expect(session.ok()).toBe(true);
       sessionId = (await session.json()).data.session.id;
@@ -102,7 +102,9 @@ describe('Conversation layout', () => {
       expect(await heading.isVisible()).toBe(true);
       expect(await heading.textContent()).toBe('Desktop conversation scroll test');
       const headingBounds = (await heading.boundingBox())!;
-      expect(headingBounds.y + headingBounds.height).toBeLessThanOrEqual((await history.boundingBox())!.y);
+      const historyBounds = (await history.boundingBox())!;
+      expect(headingBounds.y).toBeGreaterThanOrEqual(historyBounds.y);
+      expect(headingBounds.width).toBeLessThan(historyBounds.width / 2);
       const actionLayout = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
         const buttons = [...row.querySelectorAll('button')];
         const bounds = row.getBoundingClientRect();
