@@ -334,14 +334,25 @@ Object.assign(CodemanApp.prototype, {
 
   _buildHomeGroupSections(layout, cards, headingTag = 'h2') {
     const groups = layout.sections.filter((section) => section.id !== null && section.count);
+    const colors = window.CodemanTabLayout.groupColors(this.tabLayout.groups);
     const sections = groups.map((group) => {
       const section = document.createElement('section');
       section.className = 'home-sessions-group';
+      section.style.setProperty('--tab-group-color', colors.get(group.id));
+      const header = document.createElement('div');
+      header.className = 'home-sessions-group-heading';
       const heading = document.createElement(headingTag);
       heading.className = 'home-sessions-group-title';
       heading.setAttribute('data-i18n-skip', '');
       heading.textContent = group.name;
-      section.append(heading, ...group.refs.map((ref) => cards.get(`${ref.kind}:${ref.id}`)));
+      const colorButton = document.createElement('button');
+      colorButton.type = 'button';
+      colorButton.className = 'home-sessions-group-color';
+      colorButton.setAttribute('aria-label', 'Change group color');
+      colorButton.title = 'Change group color';
+      colorButton.addEventListener('click', () => this.openTabGroupColorDialog(group.id, colorButton));
+      header.append(heading, colorButton);
+      section.append(header, ...group.refs.map((ref) => cards.get(`${ref.kind}:${ref.id}`)));
       return section;
     });
     for (const [key, card] of cards) if (!layout.sectionByRef[key]) sections.push(card);

@@ -1286,6 +1286,20 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
   font-variant-numeric: tabular-nums;
 }
 
+.session-tabs .session-tab.session-tab-group[data-tab-group-header] {
+  background: color-mix(in srgb, var(--tab-group-color, var(--accent)) 15%, var(--bg-card));
+  border-color: color-mix(in srgb, var(--tab-group-color, var(--accent)) 40%, var(--control-border));
+}
+
+.session-tabs .session-tab.session-tab-group[data-tab-group-header]:hover {
+  background: color-mix(in srgb, var(--tab-group-color, var(--accent)) 22%, var(--bg-card));
+}
+
+.session-tabs .session-tab.session-tab-group.active[data-tab-group-header] {
+  background: color-mix(in srgb, var(--tab-group-color, var(--accent)) 25%, var(--bg-card)) !important;
+  border-color: var(--tab-group-color, var(--accent)) !important;
+}
+
 .session-tab-group.tab-group-drop-target {
   outline: 2px solid var(--accent) !important;
   outline-offset: -2px;
@@ -3457,6 +3471,43 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
   max-height: min(60vh, 28rem);
   max-width: calc(100vw - 16px);
   overflow: auto;
+}
+
+.tab-group-color-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(21rem, calc(100% - 2rem));
+  margin: auto;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--btn-radius);
+  background: var(--floating-bg);
+  color: var(--text);
+  box-shadow: var(--elevated-shadow);
+}
+
+.tab-group-color-dialog::backdrop {
+  background: var(--modal-backdrop);
+}
+
+.tab-group-color-dialog h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1rem;
+}
+
+.tab-group-color-dialog input[type='color'] {
+  width: 100%;
+  height: 2.75rem;
+  padding: 0.2rem;
+  border: 1px solid var(--control-border);
+  border-radius: var(--btn-radius);
+  background: var(--control-bg);
+  cursor: pointer;
+}
+
+.tab-group-color-dialog .modal-footer {
+  padding: 0.75rem 0 0;
+  border: 0;
 }
 
 .tab-layout-group-action-menu hr {
@@ -17720,8 +17771,40 @@ html[data-tab-orientation='vertical'] .home-sessions {
   gap: 0.35em;
   min-width: 0;
   padding: 0.35em;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--tab-group-color, transparent) 45%, var(--border));
   border-radius: 0.85em;
+  background: color-mix(in srgb, var(--tab-group-color, transparent) 17%, var(--bg-card));
+}
+
+.home-sessions-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.home-sessions-group-color {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 0;
+  border-radius: var(--btn-radius);
+  background: transparent;
+  cursor: pointer;
+}
+
+.home-sessions-group-color:is(:hover, :focus-visible) {
+  background: var(--control-bg-hover);
+}
+
+.home-sessions-group-color::before {
+  content: '';
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--tab-group-color, var(--text-muted));
 }
 
 .home-sessions-group-title {

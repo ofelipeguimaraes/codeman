@@ -57,6 +57,66 @@
   /** Server limits (src/tab-layout.ts), mirrored so a bad edit fails before the PUT. */
   const MAX_GROUPS = 32;
   const MAX_NAME_LENGTH = 60;
+  // More choices than the group limit, so an automatic color is always available.
+  const GROUP_COLORS = [
+    '#2563eb',
+    '#9333ea',
+    '#16a34a',
+    '#ea580c',
+    '#0891b2',
+    '#db2777',
+    '#ca8a04',
+    '#dc2626',
+    '#0d9488',
+    '#4f46e5',
+    '#65a30d',
+    '#a16207',
+    '#0284c7',
+    '#c026d3',
+    '#047857',
+    '#e11d48',
+    '#854d0e',
+    '#7c3aed',
+    '#15803d',
+    '#b45309',
+    '#0e7490',
+    '#a21caf',
+    '#be123c',
+    '#6d28d9',
+    '#0369a1',
+    '#4d7c0f',
+    '#b91c1c',
+    '#9d174d',
+    '#0f766e',
+    '#4338ca',
+    '#aa6d18',
+    '#64748b',
+    '#1d4ed8',
+    '#7e22ce',
+    '#c2410c',
+    '#3f6212',
+  ];
+  const normalizeGroupColor = (color) =>
+    typeof color === 'string' && /^#[a-f0-9]{6}$/i.test(color) ? color.toLowerCase() : null;
+
+  function groupColors(groups) {
+    const colors = new Map();
+    const used = new Set();
+    for (const group of groups) {
+      const color = normalizeGroupColor(group.color);
+      if (color && !used.has(color)) {
+        colors.set(group.id, color);
+        used.add(color);
+      }
+    }
+    for (const group of groups) {
+      if (colors.has(group.id)) continue;
+      const color = GROUP_COLORS.find((entry) => !used.has(entry));
+      colors.set(group.id, color);
+      used.add(color);
+    }
+    return colors;
+  }
 
   /**
    * Defensive copy of a server layout. Unknown fields are dropped, so a newer
@@ -70,11 +130,15 @@
       updatedAt: typeof value.updatedAt === 'string' ? value.updatedAt : '',
       groups: groups
         .filter((group) => group && typeof group.id === 'string' && group.id.length > 0)
-        .map((group) => ({
-          id: group.id,
-          name: typeof group.name === 'string' ? group.name : '',
-          refs: copyRefs(group.refs),
-        })),
+        .map((group) => {
+          const color = normalizeGroupColor(group.color);
+          return {
+            id: group.id,
+            name: typeof group.name === 'string' ? group.name : '',
+            refs: copyRefs(group.refs),
+            ...(color ? { color } : {}),
+          };
+        }),
       ungrouped: copyRefs(value.ungrouped),
     };
   }
@@ -640,7 +704,11 @@
         const name = groupName(op.name);
         if (layout.groups.some((group) => group.id === op.id)) return layout;
         if (layout.groups.length >= MAX_GROUPS) editError('group limit reached');
-        layout.groups.splice(clampIndex(op.index, layout.groups.length), 0, { id: op.id, name, refs: [] });
+        const index = clampIndex(op.index, layout.groups.length);
+        const group = { id: op.id, name, refs: [] };
+        const colors = groupColors([...layout.groups, group]);
+        for (const entry of [...layout.groups, group]) entry.color = colors.get(entry.id);
+        layout.groups.splice(index, 0, group);
         return layout;
       }
       case 'renameGroup':
@@ -650,14 +718,29 @@
       case 'deleteGroup': {
         // Already gone (deleted elsewhere): nothing left to do.
         if (groupIndex < 0) return layout;
+        const colors = groupColors(layout.groups);
         const [removed] = layout.groups.splice(groupIndex, 1);
+        for (const group of layout.groups) group.color = colors.get(group.id);
         layout.ungrouped.push(...removed.refs);
         return layout;
       }
       case 'reorderGroup': {
         if (groupIndex < 0) editError('unknown group');
+        const colors = groupColors(layout.groups);
         const [moved] = layout.groups.splice(groupIndex, 1);
         layout.groups.splice(clampIndex(op.index, layout.groups.length), 0, moved);
+        for (const group of layout.groups) group.color = colors.get(group.id);
+        return layout;
+      }
+      case 'setGroupColor': {
+        if (groupIndex < 0) editError('unknown group');
+        const color = normalizeGroupColor(op.color);
+        if (!color) editError('invalid group color');
+        const colors = groupColors(layout.groups);
+        if ([...colors].some(([id, used]) => id !== op.groupId && used === color))
+          editError('group color already in use');
+        colors.set(op.groupId, color);
+        for (const group of layout.groups) group.color = colors.get(group.id);
         return layout;
       }
       case 'setFocus': {
@@ -913,6 +996,7 @@
 
   global.CodemanTabLayout = {
     normalizeLayout,
+    groupColors,
     hasGroups,
     project,
     hiddenGroupAlerts,

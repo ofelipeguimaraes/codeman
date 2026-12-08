@@ -85,6 +85,22 @@ describe('operations', () => {
     expect(() => h.applyOperation(full, { type: 'createGroup', id: 'one-more', name: 'x' })).toThrow(/limit/);
   });
 
+  it('assigns distinct group colors and preserves them through creation, reorder and deletion', () => {
+    const input = base();
+    const initial = h.groupColors(input.groups);
+    expect(new Set(initial.values()).size).toBe(2);
+    const created = h.applyOperation(input, { type: 'createGroup', id: 'g3', name: 'New', index: 0 });
+    expect(new Set(created.groups.map((group: { color: string }) => group.color)).size).toBe(3);
+    const moved = h.applyOperation(created, { type: 'reorderGroup', groupId: 'g1', index: 0 });
+    const deleted = h.applyOperation(moved, { type: 'deleteGroup', groupId: 'g3' });
+    expect(h.groupColors(deleted.groups)).toEqual(initial);
+    expect(() => h.applyOperation(deleted, { type: 'setGroupColor', groupId: 'g2', color: initial.get('g1') })).toThrow(/in use/);
+    const recolored = h.applyOperation(deleted, { type: 'setGroupColor', groupId: 'g2', color: '#AABBCC' });
+    expect(h.normalizeLayout(recolored).groups[1].color).toBe('#aabbcc');
+    const max = Array.from({ length: 32 }, (_, id) => ({ id: String(id), name: 'Group', refs: [] }));
+    expect(new Set(h.groupColors(max).values()).size).toBe(32);
+  });
+
   it('moves a row with the sessions that follow it, and marks a hand-moved child manual', () => {
     const layout = { ...base(), ungrouped: [s('c'), s('child'), s('d')] };
     const parents = { child: 'c' };
@@ -793,7 +809,7 @@ describe('group cap', () => {
     header('g0').focus();
     key(header('g0'), 'F10', { shiftKey: true });
     // "New session" adds a tab, not a group, so it stays offered at the cap.
-    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Move group down', 'Delete group']);
+    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Change group color', 'Move group down', 'Delete group']);
     app.closeTabGroupMenu();
   });
 });
@@ -805,7 +821,7 @@ describe('group menu', () => {
     win.confirm = vi.fn(() => true);
     header('gx').focus();
     key(header('gx'), 'F10', { shiftKey: true });
-    expect(menuLabels()).toEqual(['New session', 'Rename group', 'New group', 'Move group down', 'Delete group']);
+    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Change group color', 'New group', 'Move group down', 'Delete group']);
     expect(document.activeElement?.textContent).toBe('New session');
     clickMenu('Move group down');
     await flush();
@@ -813,7 +829,7 @@ describe('group menu', () => {
     expect(document.activeElement).toBe(header('gx'));
 
     key(header('gx'), 'ContextMenu');
-    expect(menuLabels()).toEqual(['New session', 'Rename group', 'New group', 'Move group up', 'Delete group']);
+    expect(menuLabels()).toEqual(['New session', 'Rename group', 'Change group color', 'New group', 'Move group up', 'Delete group']);
     clickMenu('Delete group');
     expect(win.confirm).toHaveBeenCalledWith('Delete group "<Core & Ops>"? Its tabs move to Ungrouped.');
     await flush();

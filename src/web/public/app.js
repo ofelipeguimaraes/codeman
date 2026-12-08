@@ -8702,7 +8702,9 @@ class CodemanApp {
       openWebviewIds: (this.webviewOrder || []).filter((id) => this.webviews?.has(id)),
       parents: this._tabLayoutParents(),
     });
-    return (projection?.sections || []).filter((section) => section.id !== null);
+    const colors = window.CodemanTabLayout.groupColors(this.tabLayout.groups);
+    return (projection?.sections || []).filter((section) => section.id !== null)
+      .map((section) => ({ ...section, color: colors.get(section.id) }));
   }
 
   _headerGroupedRefs(groups) {
@@ -8711,11 +8713,12 @@ class CodemanApp {
 
   _renderHeaderTabGroup(group) {
     const id = escapeHtml(JSON.stringify(group.id));
+    const color = group.color ? ` style="--tab-group-color:${escapeHtml(group.color)}"` : '';
     const modes = new Set(group.refs.flatMap((ref) => ref.kind === 'session' ? [this.sessions.get(ref.id)?.mode || 'claude'] : []));
     const logos = [...modes].map((mode) => mode === 'shell'
       ? '<span class="tab-mode shell">sh</span>'
       : `<span class="tab-harness run-mode-dot ${escapeHtml(mode)}"></span>`).join('');
-    return `<div class="session-tab session-tab-group" data-tab-group-header="${escapeHtml(group.id)}"
+    return `<div class="session-tab session-tab-group" data-tab-group-header="${escapeHtml(group.id)}"${color}
       role="tab" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-selected="false"
       onclick="app.openHeaderTabGroup(event, ${id})" oncontextmenu="app.openTabGroupMenu(event, ${id})">
       <span class="tab-status" aria-hidden="true"></span>
@@ -9180,6 +9183,38 @@ class CodemanApp {
     return this.editTabLayout({ type: 'deleteGroup', groupId }, neighbour ? `group:${neighbour.id}` : null);
   }
 
+  openTabGroupColorDialog(groupId, trigger) {
+    if (!this._tabLayoutEditable()) return;
+    const dialog = this.$('tabGroupColorDialog');
+    const color = window.CodemanTabLayout.groupColors(this.tabLayout.groups).get(groupId);
+    if (!dialog || dialog.open || !color) return;
+    dialog.dataset.groupId = groupId;
+    const input = this.$('tabGroupColorInput');
+    input.value = color;
+    input.setCustomValidity('');
+    dialog.addEventListener('close', () => {
+      const tab = this.$('sessionTabs')?.querySelector(`[data-tab-group-header="${CSS.escape(groupId)}"]`);
+      (trigger?.isConnected ? trigger : tab)?.focus({ preventScroll: true });
+    }, { once: true });
+    dialog.showModal();
+  }
+
+  saveTabGroupColor(event) {
+    event.preventDefault();
+    if (!this._tabLayoutEditable()) return;
+    const dialog = this.$('tabGroupColorDialog');
+    const input = this.$('tabGroupColorInput');
+    const { groupId } = dialog.dataset;
+    const colors = window.CodemanTabLayout.groupColors(this.tabLayout.groups);
+    if ([...colors].some(([id, color]) => id !== groupId && color === input.value)) {
+      const label = 'This color is already used by another group.';
+      input.setCustomValidity(window.CodemanI18n?.t?.(label) ?? label);
+      input.reportValidity();
+      return;
+    }
+    if (this.editTabLayout({ type: 'setGroupColor', groupId, color: input.value }, `group:${groupId}`)) dialog.close();
+  }
+
   moveTabGroup(groupId, delta) {
     const groups = this.tabLayout?.groups || [];
     const from = groups.findIndex((group) => group.id === groupId);
@@ -9485,6 +9520,7 @@ class CodemanApp {
     }
     management.push(
       { label: 'Rename group', run: () => this.startTabGroupRename(groupId) },
+      { label: 'Change group color', run: () => this.openTabGroupColorDialog(groupId, anchor.currentTarget) },
       { label: 'Delete group', className: 'danger', run: () => this.deleteTabGroup(groupId) }
     );
     const actions = [members, tiles, management].filter((section) => section.length).flatMap((section, i) =>
@@ -9517,11 +9553,13 @@ class CodemanApp {
     const index = groups.findIndex((group) => group.id === groupId);
     if (index < 0) return false;
     const header = event?.currentTarget?.classList?.contains('session-tab-group');
+    const anchor = event?.currentTarget;
     const identity = header ? `group-actions:${groupId}` : `group:${groupId}`;
     return this._openTabLayoutMenu(event, identity, 'Group actions', [
       { label: 'New session', run: () => this.createSessionInTabGroup(groupId) },
       ...(this.canOpenTileGrid?.() ? [{ label: 'Open group as tiles', run: () => this.openGroupAsTiles(groupId) }] : []),
       { label: 'Rename group', run: () => this.startTabGroupRename(groupId) },
+      { label: 'Change group color', run: () => this.openTabGroupColorDialog(groupId, anchor) },
       ...(this._canCreateTabGroup() ? [{ label: 'New group', run: () => this.createTabGroup({ index: index + 1 }) }] : []),
       ...(index > 0 ? [{ label: 'Move group up', run: () => this.moveTabGroup(groupId, -1) }] : []),
       ...(index < groups.length - 1 ? [{ label: 'Move group down', run: () => this.moveTabGroup(groupId, 1) }] : []),

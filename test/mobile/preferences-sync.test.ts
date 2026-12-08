@@ -147,7 +147,7 @@ it('groups dashboard cards without changing the header and restores the view in 
         baseVersion: layout.version,
         layout: {
           ...layout,
-          groups: [{ id: 'core', name: 'Core', refs: [{ kind: 'session', id: grouped }] }],
+          groups: [{ id: 'core', name: 'Core', refs: [{ kind: 'session', id: grouped }] }, { id: 'other', name: 'Other', refs: [] }],
           ungrouped: layout.ungrouped.filter((ref: { id: string }) => ref.id !== grouped),
         },
       },
@@ -191,12 +191,38 @@ it('groups dashboard cards without changing the header and restores the view in 
     expect((await saved).ok()).toBe(true);
     expect(await page.locator(`.home-sessions-group [data-hs-session="${grouped}"]`).count()).toBe(1);
     expect(await page.locator(`.home-sessions-group [data-hs-session="${ungrouped}"]`).count()).toBe(0);
-    expect(await page.locator('[data-tab-group-header="core"]').count()).toBe(1);
+    const header = page.locator('[data-tab-group-header="core"]');
+    const otherHeader = page.locator('[data-tab-group-header="other"]');
+    const card = page.locator('#homeSessions .home-sessions-group');
+    const colorOf = (element: typeof header) => element.evaluate((el) => getComputedStyle(el).getPropertyValue('--tab-group-color').trim());
+    expect(await colorOf(header)).toMatch(/^#[a-f0-9]{6}$/);
+    expect(await colorOf(header)).toBe(await colorOf(card));
+    expect(await colorOf(header)).not.toBe(await colorOf(otherHeader));
+    expect(await header.evaluate((el) => getComputedStyle(el).backgroundColor))
+      .not.toBe(await otherHeader.evaluate((el) => getComputedStyle(el).backgroundColor));
+
+    const dialog = page.locator('#tabGroupColorDialog');
+    const selectColor = async (color: string) => {
+      await dialog.locator('input[type="color"]').fill(color);
+      const savedColor = page.waitForResponse((response) =>
+        response.url().endsWith('/api/tab-layout') && response.request().method() === 'PUT'
+      );
+      await dialog.locator('button[type="submit"]').click();
+      expect((await savedColor).ok()).toBe(true);
+      await expect.poll(() => colorOf(card)).toBe(color);
+      expect(await colorOf(header)).toBe(color);
+    };
+    await card.locator('.home-sessions-group-color').click();
+    await selectColor('#d14396');
+    await header.click();
+    await page.locator('.tab-header-group-menu').getByRole('menuitem', { name: /Change group color|Alterar cor do grupo/ }).click();
+    await selectColor('#5879a2');
 
     const fresh = await second.newPage();
     await fresh.goto(url, { waitUntil: 'domcontentloaded' });
     await fresh.locator('.home-sessions-group-title').waitFor();
     expect(await fresh.locator('[data-home-tab-view="groups"]').getAttribute('aria-pressed')).toBe('true');
+    expect(await colorOf(fresh.locator('#homeSessions .home-sessions-group'))).toBe('#5879a2');
     const mobile = await phone.newPage();
     await mobile.route('**/sw.js*', (route) => route.abort());
     await mobile.goto(url, { waitUntil: 'domcontentloaded' });

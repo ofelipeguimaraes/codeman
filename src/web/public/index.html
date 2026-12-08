@@ -4901,6 +4901,17 @@
     </div>
   </dialog>
 
+  <dialog id="tabGroupColorDialog" class="tab-group-color-dialog" aria-labelledby="tabGroupColorTitle">
+    <form onsubmit="app.saveTabGroupColor(event)">
+      <h2 id="tabGroupColorTitle">Change group color</h2>
+      <input type="color" id="tabGroupColorInput" aria-label="Group color" oninput="this.setCustomValidity('')">
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <script defer src="constants.js"></script>
   <script defer src="i18n-pt-br.js"></script>
   <script defer src="i18n.js"></script>
