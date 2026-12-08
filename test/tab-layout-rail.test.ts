@@ -178,6 +178,28 @@ describe('flat rail is unchanged without groups', () => {
     expect(group.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('closes a member session with a middle click in the header group menu', () => {
+    const app = makeApp();
+    document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+    app.selectSession = vi.fn();
+    app.requestCloseSession = vi.fn();
+    app.moveTabRef = vi.fn();
+    app._fullRenderSessionTabs();
+    const group = document.querySelector<HTMLElement>('.session-tab-group')!;
+    app.openHeaderTabGroup({ currentTarget: group }, 'group-x');
+    const two = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === 'Two'
+    )!;
+    const press = new window.MouseEvent('mousedown', { button: 1, bubbles: true, cancelable: true });
+    two.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    two.dispatchEvent(new window.MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }));
+    expect(app.requestCloseSession).toHaveBeenCalledWith('s2');
+    expect(app.selectSession).not.toHaveBeenCalled();
+    expect(app.moveTabRef).not.toHaveBeenCalled();
+    expect(document.querySelector('.tab-layout-group-action-menu')).toBeNull();
+  });
+
   it('lets an oversized header group choose which members open in tiles', () => {
     const app = makeApp();
     document.documentElement.setAttribute('data-tab-orientation', 'horizontal');

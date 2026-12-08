@@ -9515,6 +9515,11 @@ class CodemanApp {
       }),
       memberRef: ref,
       remove: () => this.moveTabRef(ref, null),
+      // Middle click closes the tab, like on the strip (_setupTabMiddleClickClose).
+      close: () => {
+        if (ref.kind === 'session') return this.requestCloseSession(ref.id);
+        return this.closeWebviewTab?.(ref.id);
+      },
     }));
     const tiles = [];
     const candidates = this._tileGroupSessionIds?.(group.refs) || [];
@@ -9655,6 +9660,19 @@ class CodemanApp {
         this.closeTabGroupMenu();
         action.run();
       });
+      if (action.close) {
+        // A middle press would start the browser's autoscroll; auxclick is the close.
+        button.addEventListener('mousedown', (e) => {
+          if (e.button === 1) e.preventDefault();
+        });
+        button.addEventListener('auxclick', (e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          e.stopPropagation();
+          this.closeTabGroupMenu();
+          action.close();
+        });
+      }
       if (action.remove) {
         const row = document.createElement('div');
         row.className = 'tab-group-member';
