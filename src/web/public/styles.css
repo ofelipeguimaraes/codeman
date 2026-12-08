@@ -1296,15 +1296,23 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
 }
 
 .session-tabs .session-tab.session-tab-group.active[data-tab-group-header] {
-  --active-group-border: color-mix(in srgb, var(--tab-group-color, var(--accent)) 78%, var(--text));
+  --active-group-border: light-dark(
+    color-mix(in srgb, var(--tab-group-color, var(--accent)) 78%, var(--text)),
+    color-mix(in srgb, var(--tab-group-color, var(--accent)) 62%, var(--bg-card))
+  );
   background: color-mix(in srgb, var(--tab-group-color, var(--accent)) 25%, var(--bg-card)) !important;
   border-color: var(--active-group-border) !important;
 }
 
 .session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active {
   --active-tab-underline: 3px;
-  box-shadow: inset 0 calc(-1 * var(--active-tab-underline)) 0 var(--text),
+  --active-tab-edge: color-mix(in srgb, var(--tab-group-color, var(--text)) 50%, var(--bg-card));
+  box-shadow: inset 0 calc(-1 * var(--active-tab-underline)) 0 light-dark(var(--text), var(--active-tab-edge)),
     inset 0 0 0 1px var(--active-group-border, transparent) !important;
+}
+
+.session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active:not(.session-tab-group, [data-color]) {
+  border-color: light-dark(var(--accent), var(--active-tab-edge)) !important;
 }
 
 .session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active > * {

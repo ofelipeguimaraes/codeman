@@ -228,6 +228,21 @@ describe('grouped rail editing in Chromium', () => {
     expect(await group.getAttribute('aria-selected')).toBe('true');
     expect(await group.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('-3px');
     expect(await labelAlignment(group)).toEqual({ gapDifference: 3, weight: '700' });
+    const darkAndLightEdges = await group.evaluate((el) => {
+      const html = document.documentElement;
+      const tab = el as HTMLElement;
+      const edge = () => getComputedStyle(el).boxShadow;
+      tab.style.transition = 'none';
+      html.dataset.skin = 'chatgpt-like-dark';
+      const dark = edge();
+      html.dataset.skin = 'chatgpt-like-light';
+      const light = edge();
+      delete html.dataset.skin;
+      tab.style.removeProperty('transition');
+      return { dark, light };
+    });
+    expect(darkAndLightEdges.dark).toMatch(/^color\(srgb .*\) 0px -3px/);
+    expect(darkAndLightEdges.light).toMatch(/^rgb\(13, 13, 13\) 0px -3px/);
     const inactiveGroup = page.locator('[data-tab-group-header="gx"]');
     expect(await inactiveGroup.getAttribute('aria-selected')).toBe('false');
     expect(await inactiveGroup.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('inset');
