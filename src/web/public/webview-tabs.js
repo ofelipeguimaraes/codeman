@@ -354,7 +354,7 @@ Object.assign(CodemanApp.prototype, {
    * the only way in. Everywhere else the browser keeps its own menu.
    */
   handleWebviewTabContextMenu(event, id) {
-    if (!this._tabLayoutEditable?.()) return false;
+    if (this._tabOrientation?.() !== 'vertical' || !this._tabLayoutEditable?.()) return false;
     return this.openTabWebviewMenu?.(event, id);
   },
 

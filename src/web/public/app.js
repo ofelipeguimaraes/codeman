@@ -8999,8 +8999,8 @@ class CodemanApp {
   // Every edit is a named operation (tab-layout-browser.js) applied to the rail
   // at once and saved by ONE serialized PUT /api/tab-layout at a time, with the
   // version the server last returned. A 409 is rebased onto the server's layout
-  // and retried; a failure re-reads. Editing is a vertical-rail feature: the
-  // header strip, the sidebar and phones never offer it.
+  // and retried; a failure re-reads. The vertical rail and the header strip
+  // both use the same editor.
 
   _tabLayoutEditable() {
     return !!(this.tabLayout && window.CodemanTabLayout && (this._tabOrientation() === 'vertical' || this._headerTabGroupsEnabled()));
@@ -9182,10 +9182,10 @@ class CodemanApp {
   /**
    * Group placement actions for a row's action menu: reorder within its
    * container, move to another group, out to Ungrouped, or into a new group.
-   * Empty outside the vertical rail, so the header strip's menu is unchanged.
+   * Used in the rail's row menu and in the header's session context menu.
    */
-  _tabRefMoveActions(ref) {
-    if (!this._tabLayoutEditable()) return [];
+  _tabRefMoveActions(ref, { header = false } = {}) {
+    if (!this._tabLayoutEditable() || (!header && this._tabOrientation() !== 'vertical')) return [];
     const location = this._tabRefLocation(ref) || { groupId: null, refs: [], index: -1 };
     if (location.index === -1 && !this._headerTabGroupsEnabled()) return [];
     const grouped = this.tabLayout.groups.length > 0;
@@ -9404,7 +9404,7 @@ class CodemanApp {
     const ref = { kind: 'session', id: sessionId };
     return this._openTabLayoutMenu(event, `session:${sessionId}`, 'Session actions', [
       { label: 'Rename tab', run: () => this.startInlineRename(sessionId) },
-      ...this._tabRefMoveActions(ref),
+      ...this._tabRefMoveActions(ref, { header: true }),
     ]);
   }
 

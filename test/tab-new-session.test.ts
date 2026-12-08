@@ -560,7 +560,7 @@ describe('a pick from the "+"', () => {
   }
 
   it("starts ONE session in the tab's case and named group, then leaves the Run mode and case alone", async () => {
-    const app = makeApp();
+    const app = makeApp({ orientation: 'vertical' });
     const runs = recordRuns(app);
     app.collapsedTabGroupIds.add('gx');
     openFrom(app, 'b');
