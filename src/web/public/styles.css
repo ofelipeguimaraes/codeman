@@ -25406,6 +25406,31 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .reading-pane .rv-msg-assistant:has(+ .rp-answer-actions) {
+    margin-bottom: 4px;
+  }
+
+  .reading-pane .rv-msg-assistant:has(+ .rp-answer-actions) .rv-text > :last-child {
+    margin-bottom: 0;
+  }
+
+  .reading-pane-column > .rp-answer-actions {
+    gap: 2px;
+    margin: 0 0 16px;
+  }
+
+  .rp-answer-actions button {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+  }
+
+  .rp-answer-actions svg {
+    width: 14px;
+    height: 14px;
+  }
+}
 .rp-answer-actions .rv-copied {
   color: var(--green);
 }

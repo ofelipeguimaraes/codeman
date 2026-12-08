@@ -52,6 +52,20 @@ describe('Conversation layout', () => {
       const distanceFromEnd = () => history.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
       await history.getByText('Desktop conversation message 40', { exact: true }).waitFor();
       await page.locator(`.session-tab.active[data-id="${sessionId}"][aria-busy="false"]`).waitFor();
+      const actionLayout = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
+        const buttons = [...row.querySelectorAll('button')];
+        const bounds = row.getBoundingClientRect();
+        return {
+          buttonHeights: buttons.map((button) => button.getBoundingClientRect().height),
+          iconHeights: buttons.map((button) => button.querySelector('svg')?.getBoundingClientRect().height),
+          distanceFromText: bounds.top - row.previousElementSibling!.getBoundingClientRect().bottom,
+          distanceToNextMessage: row.nextElementSibling!.getBoundingClientRect().top - bounds.bottom,
+        };
+      });
+      expect(actionLayout.buttonHeights).toEqual([28, 28]);
+      expect(actionLayout.iconHeights).toEqual([14, 14]);
+      expect(actionLayout.distanceFromText).toBeCloseTo(4, 0);
+      expect(actionLayout.distanceToNextMessage).toBeCloseTo(16, 0);
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
       await jump.waitFor({ state: 'hidden' });
       const composer = (await page.locator('#readingPaneEditor').boundingBox())!;
