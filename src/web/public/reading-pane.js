@@ -1100,7 +1100,13 @@ Object.assign(CodemanApp.prototype, {
     // What is typed survives a reload or a tab switch, as the terminal's composer does.
     input.addEventListener('input', () => this._saveReadingPaneDraft(this.activeSessionId));
     input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !phone.matches && !editor.matches(':modal')) {
+      if (
+        event.key === 'Enter' &&
+        !event.shiftKey &&
+        !event.isComposing &&
+        !phone.matches &&
+        !editor.matches(':modal')
+      ) {
         event.preventDefault();
         this.sendReadingPanePrompt();
       }
