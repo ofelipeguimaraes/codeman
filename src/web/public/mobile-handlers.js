@@ -583,10 +583,7 @@ const KeyboardHandler = {
     this._scheduleViewportSettle({ restoreScroll: true });
 
     // Reposition subagent windows to stack from top (below header)
-    if (typeof app !== 'undefined') {
-      app._resetReadingPaneTouchKeyboard?.();
-      app.relayoutMobileSubagentWindows();
-    }
+    if (typeof app !== 'undefined') app.relayoutMobileSubagentWindows();
   },
 
   /**

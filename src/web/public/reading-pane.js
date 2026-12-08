@@ -1022,37 +1022,6 @@ Object.assign(CodemanApp.prototype, {
 
   // ── Composer ────────────────────────────────────────────────────────────
 
-  _initReadingPaneTouchKeyboard(input, editor) {
-    if (!MobileDetection.isHandheldDevice()) return;
-    let lastTap = null;
-    const reset = () => {
-      lastTap = null;
-      if (!editor.matches(':modal')) input.inputMode = 'none';
-    };
-    this._resetReadingPaneTouchKeyboard = reset;
-    input.addEventListener('blur', reset);
-    reset();
-
-    input.addEventListener('click', (event) => {
-      if (input.inputMode !== 'none' || event.detail === 0) return;
-      const tap = { time: event.timeStamp, x: event.clientX, y: event.clientY };
-      const previous = lastTap;
-      lastTap = tap;
-      if (!previous || tap.time - previous.time > 500 || Math.hypot(tap.x - previous.x, tap.y - previous.y) > 36)
-        return;
-
-      // iOS decides whether to open the keyboard on focus. Refocus within this
-      // tap after restoring text input, keeping the selection made by the first tap.
-      const { selectionStart, selectionEnd, selectionDirection, scrollTop } = input;
-      event.preventDefault();
-      input.blur();
-      input.inputMode = 'text';
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
-      input.scrollTop = scrollTop;
-    });
-  },
-
   _initReadingPaneComposer() {
     const input = document.getElementById('readingPaneInput');
     const send = document.getElementById('readingPaneSend');
@@ -1060,7 +1029,6 @@ Object.assign(CodemanApp.prototype, {
     const toggle = document.getElementById('readingPaneEditorToggle');
     if (!input || !editor || !toggle || input.dataset.bound) return;
     input.dataset.bound = '1';
-    this._initReadingPaneTouchKeyboard(input, editor);
     const viewport = window.visualViewport;
     const phone = window.matchMedia('(max-width: 599px)');
     const model = document.getElementById('readingPaneModel');
@@ -1123,7 +1091,6 @@ Object.assign(CodemanApp.prototype, {
         viewport?.addEventListener('resize', positionEditor);
         viewport?.addEventListener('scroll', positionEditor);
         editor.open = false;
-        if (focus && this._resetReadingPaneTouchKeyboard) input.inputMode = 'text';
         editor.showModal();
       } else {
         viewport?.removeEventListener('resize', positionEditor);
@@ -1136,10 +1103,7 @@ Object.assign(CodemanApp.prototype, {
       toggle.setAttribute('aria-expanded', String(expanded));
       toggle.setAttribute('aria-label', label);
       toggle.title = label;
-      if (focus) {
-        if (this._resetReadingPaneTouchKeyboard) input.inputMode = 'text';
-        input.focus({ preventScroll: true });
-      }
+      if (focus) input.focus({ preventScroll: true });
       input.scrollTop = caretAtEnd ? input.scrollHeight : scrollTop;
     };
     toggle.addEventListener('mousedown', (event) => {

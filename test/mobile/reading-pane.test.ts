@@ -302,13 +302,6 @@ describe('Conversation layout', () => {
       await jump.waitFor();
 
       const input = page.locator('#readingPaneInput');
-      expect(await input.getAttribute('inputmode')).toBe('none');
-      await input.tap();
-      expect(await input.getAttribute('inputmode')).toBe('none');
-      expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
-      await input.tap();
-      expect(await input.getAttribute('inputmode')).toBe('text');
-      expect(await input.evaluate((el) => document.activeElement === el)).toBe(true);
       const composerSize = () =>
         input.evaluate((textarea: HTMLTextAreaElement) => ({
           lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
@@ -337,7 +330,12 @@ describe('Conversation layout', () => {
       expect(modelBounds.height).toBeCloseTo(terminalBounds.height, 0);
       expect(attach.y + attach.height / 2).toBeCloseTo(inputBounds.y + inputBounds.height / 2, 0);
       expect(inputBounds.y + inputBounds.height / 2).toBeCloseTo(send.y + send.height / 2, 0);
-      await input.fill('Line one');
+      await input.tap();
+      expect(await input.evaluate((textarea: HTMLTextAreaElement) => ({
+        focused: document.activeElement === textarea,
+        inputMode: textarea.inputMode,
+      }))).toEqual({ focused: true, inputMode: '' });
+      await page.keyboard.type('Line one');
       await input.press('End');
       await input.press('Enter');
       expect(await input.inputValue()).toBe('Line one\n');
@@ -411,7 +409,6 @@ describe('Conversation layout', () => {
         return el.scrollTop;
       });
       expect(await hideKeyboardViaMock(page)).toBe(true);
-      expect(await input.getAttribute('inputmode')).toBe('none');
       await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(readPosition);
     } finally {
       if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
