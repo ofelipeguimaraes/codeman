@@ -85,6 +85,16 @@ describe('tab layout validation and normalization', () => {
     );
   });
 
+  it('preserves unique colors through layout updates and accepts older groups without colors', () => {
+    const input = layout([{ id: 'old', name: 'Old group', refs: [] }, { id: 'new', name: 'New group', color: '#AA6644', refs: [] }]);
+    const normalized = normalizeTabLayout(input, []);
+    expect(normalized.groups.map((group) => group.color)).toEqual([undefined, '#aa6644']);
+    expect(renameGroup(normalized, 'new', 'Renamed').groups[1].color).toBe('#aa6644');
+    expect(() => validateTabLayout(layout([{ id: 'bad', name: 'Bad', color: 'var(--accent)', refs: [] }]))).toThrow(/hex color/);
+    input.groups[0].color = '#aa6644';
+    expect(() => validateTabLayout(input)).toThrow(/duplicate group color/);
+  });
+
   it('deduplicates first occurrence, namespaces kinds, and repairs missing valid refs in stable order', () => {
     const input = layout(
       [{ id: 'g', name: 'G', refs: [ref('same'), ref('same'), ref('same', 'webview')] }],

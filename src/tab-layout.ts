@@ -27,6 +27,7 @@ export interface TabRef {
 export interface TabGroup {
   id: string;
   name: string;
+  color?: string;
   refs: TabRef[];
 }
 
@@ -132,6 +133,7 @@ function parseTabLayout(input: unknown, repairDuplicates: boolean): TabLayout {
   if (!Array.isArray(input.ungrouped)) throw new TabLayoutValidationError('layout.ungrouped must be an array');
   const updatedAt = parseNonEmptyString(input.updatedAt, 'layout.updatedAt');
   const groupIds = new Set<string>();
+  const groupColors = new Set<string>();
   const refKeys = new Set<string>();
   let refCount = input.ungrouped.length;
   const parseStoredRef = (entry: unknown, label: string): TabRef => {
@@ -151,11 +153,21 @@ function parseTabLayout(input: unknown, repairDuplicates: boolean): TabLayout {
     groupIds.add(id);
     if (!Array.isArray(rawGroup.refs)) throw new TabLayoutValidationError(`${label}.refs must be an array`);
     refCount += rawGroup.refs.length;
-    return {
+    const group: TabGroup = {
       id,
       name: parseName(rawGroup.name, `${label}.name`),
       refs: rawGroup.refs.map((entry, refIndex) => parseStoredRef(entry, `${label}.refs[${refIndex}]`)),
     };
+    if (rawGroup.color !== undefined) {
+      if (typeof rawGroup.color !== 'string' || !/^#[a-f0-9]{6}$/i.test(rawGroup.color)) {
+        throw new TabLayoutValidationError(`${label}.color must be a six-digit hex color`);
+      }
+      const color = rawGroup.color.toLowerCase();
+      if (groupColors.has(color)) throw new TabLayoutValidationError(`duplicate group color: ${color}`);
+      group.color = color;
+      groupColors.add(color);
+    }
+    return group;
   });
   if (refCount > MAX_TAB_REFS) {
     throw new TabLayoutValidationError(`layout cannot contain more than ${MAX_TAB_REFS} refs`);
