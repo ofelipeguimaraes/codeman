@@ -25573,7 +25573,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+@media (max-width: 599px), (min-width: 768px) and (hover: hover) and (pointer: fine) {
   .reading-pane .rv-msg-assistant:has(+ .rp-answer-actions) {
     margin-bottom: 4px;
   }

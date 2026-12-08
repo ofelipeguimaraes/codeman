@@ -211,6 +211,18 @@ describe('Conversation layout', () => {
       await history.getByText('Mensagem de teste número 30', { exact: true }).waitFor();
       expect(await page.locator('html').getAttribute('data-skin')).toBe(skin);
       expect(await page.locator('#activeSessionHeading').textContent()).toBe('Conversation scroll test');
+      const actions = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
+        const [copy, play] = [...row.querySelectorAll('button')];
+        const bounds = row.getBoundingClientRect();
+        return {
+          copy: copy.offsetHeight,
+          play: play.offsetHeight,
+          icon: copy.querySelector('svg')!.getBoundingClientRect().width,
+          indent: copy.getBoundingClientRect().left - bounds.left,
+          gap: bounds.top - row.previousElementSibling!.getBoundingClientRect().bottom,
+        };
+      });
+      expect(actions).toEqual({ copy: 34, play: 34, icon: 14, indent: 8, gap: 4 });
       if (skin.startsWith('chatgpt-like')) {
         const dark = skin.endsWith('-dark');
         const bubble = history.locator('.reading-pane-bubble').last();
