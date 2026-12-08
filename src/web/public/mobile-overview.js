@@ -524,6 +524,7 @@ Object.assign(CodemanApp.prototype, {
   renderMobileOverview() {
     const el = document.getElementById('mobileOverview');
     if (!el) return;
+    const focusedView = el.contains(document.activeElement) ? document.activeElement.dataset.homeTabView : null;
 
     const model = this.buildMobileOverviewModel({
       sessions: this.sessions,
@@ -534,11 +535,18 @@ Object.assign(CodemanApp.prototype, {
     });
     // Resume needs the workingDir/claudeSessionId off the row the user tapped.
     this._mobileOverviewPastRows = model.past;
+    const groupView = this.loadAppSettingsFromStorage().homeSessionView === 'groups';
+    const liveRows = [...model.needsYou, ...model.current];
+    const layout = groupView ? this._projectHomeGroups?.(liveRows.map((row) => row.id)) : null;
+    const showGroups = layout?.sections.some((group) => group.id !== null && group.count);
+    const current = showGroups ? liveRows : model.current;
+    const cards = new Map(current.map((row) => [`session:${row.id}`, this._buildMobileOverviewRow(row)]));
+    const viewControls = this._buildMobileOverviewViewControls(groupView);
 
     el.replaceChildren();
     el.appendChild(this._buildMobileOverviewTop());
 
-    if (model.needsYou.length) {
+    if (!showGroups && model.needsYou.length) {
       el.appendChild(
         this._buildMobileOverviewSection(
           'Needs you',
@@ -551,9 +559,10 @@ Object.assign(CodemanApp.prototype, {
     el.appendChild(
       this._buildMobileOverviewSection(
         'Current sessions',
-        model.current.length,
-        model.current.map((r) => this._buildMobileOverviewRow(r)),
-        'Nothing running. Hit Run to start something.'
+        current.length,
+        showGroups ? this._buildHomeGroupSections(layout, cards, 'h3') : [...cards.values()],
+        'Nothing running. Hit Run to start something.',
+        viewControls
       )
     );
 
@@ -584,6 +593,7 @@ Object.assign(CodemanApp.prototype, {
     }
 
     this._startMobileOverviewClock();
+    if (focusedView) viewControls?.querySelector(`[data-home-tab-view="${focusedView}"]`)?.focus({ preventScroll: true });
   },
 
   /**
@@ -789,7 +799,24 @@ Object.assign(CodemanApp.prototype, {
     return menu;
   },
 
-  _buildMobileOverviewSection(title, count, children, emptyText) {
+  _buildMobileOverviewViewControls(grouped) {
+    const controls = document.getElementById('welcomeTabView')?.cloneNode(true);
+    if (!controls) return null;
+    controls.removeAttribute('id');
+    controls.className = 'mobile-overview-tab-view';
+    controls.hidden = false;
+    controls.setAttribute('aria-label', 'Dashboard tab view');
+    for (const button of controls.querySelectorAll('[data-home-tab-view]')) {
+      const groups = button.dataset.homeTabView === 'groups';
+      const label = groups ? 'View groups' : 'View sessions';
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      button.setAttribute('aria-pressed', String(grouped === groups));
+    }
+    return controls;
+  },
+
+  _buildMobileOverviewSection(title, count, children, emptyText, controls) {
     const section = document.createElement('section');
     section.className = 'mobile-overview-section';
 
@@ -803,7 +830,14 @@ Object.assign(CodemanApp.prototype, {
     badge.textContent = String(count);
     badge.setAttribute('data-i18n-skip', '');
     heading.appendChild(badge);
-    section.appendChild(heading);
+    if (controls) {
+      const header = document.createElement('div');
+      header.className = 'mobile-overview-section-header';
+      header.append(heading, controls);
+      section.appendChild(header);
+    } else {
+      section.appendChild(heading);
+    }
 
     if (!children.length && emptyText) {
       const empty = document.createElement('p');

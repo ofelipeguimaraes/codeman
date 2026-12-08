@@ -8629,6 +8629,7 @@ class CodemanApp {
     this.tabLayout = next;
     this.refreshSessionTabGroupOptions();
     this._refreshHomeSessionsIfVisible?.();
+    this._refreshMobileOverviewIfVisible?.();
     // An open Case settings popover lists the groups as its Default session group options.
     this._refreshCaseDefaultGroupOptions?.(next);
     const storage = this._getTabCollapseStorage();
@@ -9084,6 +9085,7 @@ class CodemanApp {
     this.tabLayout = layout;
     this.refreshSessionTabGroupOptions();
     this._refreshHomeSessionsIfVisible?.();
+    this._refreshMobileOverviewIfVisible?.();
     const storage = this._getTabCollapseStorage();
     if (storage) {
       // Forget collapse state for groups that no longer exist.

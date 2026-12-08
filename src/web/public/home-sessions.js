@@ -123,7 +123,8 @@ Object.assign(CodemanApp.prototype, {
     const settings = this.loadAppSettingsFromStorage();
     this.saveAppSettingsToStorage({ ...settings, homeSessionView: view });
     void this._persistUserPreferences({ settings: { homeSessionView: view } });
-    this.renderHomeSessions();
+    if (this.isMobileOverviewVisible?.()) this.renderMobileOverview();
+    else this.renderHomeSessions();
   },
 
   /**
@@ -304,14 +305,17 @@ Object.assign(CodemanApp.prototype, {
     this._startHomeSessionsClock();
   },
 
-  _buildHomeSessionCards(rows, webviews, grouped) {
-    const layout = window.CodemanTabLayout?.project(this.tabLayout, {
-      liveSessionIds: rows.map((row) => row.id),
-      openWebviewIds: webviews.map((webview) => webview.id),
+  _projectHomeGroups(liveSessionIds, openWebviewIds = []) {
+    return window.CodemanTabLayout?.project(this.tabLayout, {
+      liveSessionIds,
+      openWebviewIds,
       parents: this._tabLayoutParents?.(),
     });
-    const groups = (layout?.sections ?? []).filter((section) => section.id !== null && section.count);
-    const names = new Map(groups.map((group) => [group.id, group.name]));
+  },
+
+  _buildHomeSessionCards(rows, webviews, grouped) {
+    const layout = this._projectHomeGroups(rows.map((row) => row.id), webviews.map((webview) => webview.id));
+    const names = new Map((layout?.sections ?? []).map((group) => [group.id, group.name]));
     const groupOf = (key) => layout?.sectionByRef[key];
     const cards = new Map();
     for (const row of rows) {
@@ -322,19 +326,22 @@ Object.assign(CodemanApp.prototype, {
       const key = `webview:${webview.id}`;
       cards.set(key, this._buildHomeSessionsWebviewRow(webview, names.get(groupOf(key))));
     }
-    if (!grouped || !groups.length) return [...cards.values()];
+    return grouped && layout ? this._buildHomeGroupSections(layout, cards) : [...cards.values()];
+  },
 
+  _buildHomeGroupSections(layout, cards, headingTag = 'h2') {
+    const groups = layout.sections.filter((section) => section.id !== null && section.count);
     const sections = groups.map((group) => {
       const section = document.createElement('section');
       section.className = 'home-sessions-group';
-      const heading = document.createElement('h2');
+      const heading = document.createElement(headingTag);
       heading.className = 'home-sessions-group-title';
       heading.setAttribute('data-i18n-skip', '');
       heading.textContent = group.name;
       section.append(heading, ...group.refs.map((ref) => cards.get(`${ref.kind}:${ref.id}`)));
       return section;
     });
-    for (const [key, card] of cards) if (!groupOf(key)) sections.push(card);
+    for (const [key, card] of cards) if (!layout.sectionByRef[key]) sections.push(card);
     return sections;
   },
 

@@ -2956,6 +2956,27 @@ html.mobile-init .file-browser-panel {
     font-weight: 600;
   }
 
+  .mobile-overview-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .mobile-overview-section-header .mobile-overview-heading {
+    margin: 0;
+  }
+
+  .mobile-overview-tab-view {
+    display: flex;
+    gap: 0.15rem;
+  }
+
+  .mobile-overview-tab-view button {
+    width: 2.25rem;
+    height: 2rem;
+  }
+
   .mobile-overview-empty {
     margin: 0;
     padding: 0.5rem 0;

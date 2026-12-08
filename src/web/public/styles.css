@@ -4987,7 +4987,7 @@ body.touch-device .terminal-container .xterm .xterm-helper-textarea {
   margin-block: 1.5rem;
 }
 
-.welcome-tab-view button {
+:is(.welcome-tab-view, .mobile-overview-tab-view) button {
   display: grid;
   place-items: center;
   width: 1.5rem;
@@ -5000,7 +5000,7 @@ body.touch-device .terminal-container .xterm .xterm-helper-textarea {
   cursor: pointer;
 }
 
-.welcome-tab-view button:is(:hover, :focus-visible, [aria-pressed='true']) {
+:is(.welcome-tab-view, .mobile-overview-tab-view) button:is(:hover, :focus-visible, [aria-pressed='true']) {
   background: var(--bg-hover);
   color: var(--text-dim);
 }

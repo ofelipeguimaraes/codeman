@@ -126,6 +126,7 @@ it('groups dashboard cards without changing the header and restores the view in 
   const browser = await getBrowser();
   const first = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
   const second = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
   try {
     const createSession = async (name: string) => {
       const response = await first.request.post(`${url}/api/sessions`, { data: { mode: 'shell', name } });
@@ -190,16 +191,32 @@ it('groups dashboard cards without changing the header and restores the view in 
     await fresh.goto(url, { waitUntil: 'domcontentloaded' });
     await fresh.locator('.home-sessions-group-title').waitFor();
     expect(await fresh.locator('[data-home-tab-view="groups"]').getAttribute('aria-pressed')).toBe('true');
-    const restored = fresh.waitForResponse((response) =>
+    const mobile = await phone.newPage();
+    await mobile.route('**/sw.js*', (route) => route.abort());
+    await mobile.goto(url, { waitUntil: 'domcontentloaded' });
+    const overview = mobile.locator('#mobileOverview');
+    const groupedRow = overview.locator(`.home-sessions-group [data-mo-session="${grouped}"]`);
+    await groupedRow.waitFor();
+    expect(await overview.locator('.home-sessions-group-title').textContent()).toBe('Core');
+    expect(await overview.locator(`.home-sessions-group [data-mo-session="${ungrouped}"]`).count()).toBe(0);
+    expect(await overview.locator(`.mobile-overview-section > [data-mo-session="${ungrouped}"]`).count()).toBe(1);
+    const mobileView = overview.locator('.mobile-overview-section-header');
+    expect(await mobileView.locator('[data-home-tab-view="groups"]').getAttribute('aria-pressed')).toBe('true');
+    const restored = mobile.waitForResponse((response) =>
       response.url().endsWith('/api/settings/preferences') &&
       response.request().postDataJSON()?.settings?.homeSessionView === 'sessions'
     );
-    await fresh.locator('[data-home-tab-view="sessions"]').click();
+    await mobileView.locator('[data-home-tab-view="sessions"]').click();
     expect((await restored).ok()).toBe(true);
+    expect(await groupedRow.count()).toBe(0);
+    expect(await overview.locator(`.mobile-overview-section > [data-mo-session="${grouped}"]`).count()).toBe(1);
+    await fresh.reload({ waitUntil: 'domcontentloaded' });
+    await fresh.locator('[data-home-tab-view="sessions"][aria-pressed="true"]').waitFor();
     expect(await fresh.locator('.home-sessions-group').count()).toBe(0);
     expect(await fresh.locator('[data-tab-group-header="core"]').count()).toBe(1);
   } finally {
     await first.close();
     await second.close();
+    await phone.close();
   }
 }, 60_000);
