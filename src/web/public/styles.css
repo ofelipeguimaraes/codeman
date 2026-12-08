@@ -25645,6 +25645,24 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   border-bottom-color: transparent;
   text-decoration: underline;
 }
+.rp-final-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 28px 0 22px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.rp-final-divider::before,
+.rp-final-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-light, var(--border));
+}
 .rp-answer-actions {
   display: flex;
   gap: 4px;

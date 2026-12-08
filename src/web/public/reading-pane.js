@@ -362,7 +362,9 @@ Object.assign(CodemanApp.prototype, {
           : this._readingPaneSkin() === 'claude'
             ? 'How can I help you today?'
             : 'What can I help with?';
-    const signature = `${sessionId}\u0000${messages.length}\u0000${messages
+    // A turn still running has no final answer yet: its divider appears once it ends.
+    const busy = !agentView && this.sessions?.get(sessionId)?.status === 'busy';
+    const signature = `${sessionId}\u0000${busy ? 1 : 0}\u0000${messages.length}\u0000${messages
       .map((m) => `${m.role}:${m.kind || ''}:${m.turn ?? ''}:${m.text.length}:${m.text.slice(-64)}`)
       .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
     if (signature === this._readingPaneSignature) return;
@@ -384,8 +386,10 @@ Object.assign(CodemanApp.prototype, {
       column.setAttribute('data-i18n-skip', '');
       const agentLabel = this._getResponseViewerAgentLabel?.() || this._rpT('Assistant');
       const answers = this._readingPaneAnswers(messages);
+      const finals = agentView ? new Set() : this._readingPaneFinalAnswers(messages, answers, busy);
       let previous = null;
       for (const msg of messages.slice(-READING_PANE_MAX_MESSAGES)) {
+        if (finals.has(msg)) column.appendChild(this._buildReadingPaneFinalDivider());
         const continuation =
           !!previous && previous.role === msg.role && typeof msg.turn === 'number' && previous.turn === msg.turn;
         if (msg.role === 'step') {
@@ -434,6 +438,36 @@ Object.assign(CodemanApp.prototype, {
     }
     for (const answer of turns.values()) answers.set(answer.last, answer);
     return answers;
+  },
+
+  /**
+   * Pure: the response fragments that open a turn's final answer. A turn whose agent
+   * wrote several fragments between its tool calls (its running commentary) gets a
+   * divider before the last one, so the answer stands apart from the work that led
+   * to it. A turn with one fragment needs none, and the newest turn gets none while
+   * the session is busy and no prompt follows it, since its last fragment may not be
+   * the last.
+   */
+  _readingPaneFinalAnswers(messages, answers, busy) {
+    const finals = new Set();
+    for (const [last, answer] of answers) {
+      if (answer.parts.length < 2) continue;
+      if (busy && !messages.slice(messages.indexOf(last) + 1).some((m) => m.role === 'user')) continue;
+      finals.add(last);
+    }
+    return finals;
+  },
+
+  /** The line that sets a turn's final answer apart from the commentary above it. */
+  _buildReadingPaneFinalDivider() {
+    const divider = document.createElement('div');
+    divider.className = 'rp-final-divider';
+    divider.setAttribute('role', 'separator');
+    const label = document.createElement('span');
+    label.textContent = this._rpT('Final answer');
+    divider.setAttribute('aria-label', label.textContent);
+    divider.appendChild(label);
+    return divider;
   },
 
   _readingPaneActionButton(label, path) {

@@ -99,6 +99,48 @@ describe('conversation view in Brazilian Portuguese', () => {
     dom.window.close();
   });
 
+  it('sets a finished turn\'s final answer apart from the commentary before it', () => {
+    const { dom, window, app, api } = makeDom('<div id="readingPaneBody"></div>');
+    api.configure({ language: 'pt-BR' });
+    for (const method of ['_setCopyControlState', 'showToast', '_bindResponseViewerInteractions']) {
+      app[method] = () => undefined;
+    }
+    app._readingPaneLiveElement = () => window.document.createElement('div');
+    app._buildResponseViewerMessage = (text) => {
+      const row = window.document.createElement('div');
+      row.className = 'msg';
+      row.textContent = String(text);
+      return row;
+    };
+    const messages = [
+      { role: 'user', text: 'Investigate', turn: 1 },
+      { role: 'assistant', kind: 'response', text: 'Reading the code', turn: 1 },
+      { role: 'assistant', kind: 'tool', text: 'Tool details', turn: 1 },
+      { role: 'assistant', kind: 'response', text: 'Checking production', turn: 1 },
+      { role: 'assistant', kind: 'response', text: 'Found the cause', turn: 1 },
+      { role: 'user', text: 'Thanks', turn: 2 },
+      { role: 'assistant', kind: 'response', text: 'You are welcome', turn: 2 },
+    ];
+    const body = window.document.getElementById('readingPaneBody')!;
+    const dividers = () => [...body.querySelectorAll('.rp-final-divider')];
+    app._renderReadingPane('session', messages);
+    // Only the turn with commentary gets one, right before its last fragment.
+    expect(dividers()).toHaveLength(1);
+    expect(dividers()[0].textContent).toBe('Resposta final');
+    expect(dividers()[0].getAttribute('role')).toBe('separator');
+    expect((dividers()[0].nextElementSibling as HTMLElement).textContent).toBe('Found the cause');
+
+    // While the newest turn runs, its latest fragment is not final yet.
+    const running = messages.slice(0, 5);
+    app.sessions = new Map([['session', { status: 'busy' }]]);
+    app._renderReadingPane('session', running);
+    expect(dividers()).toHaveLength(0);
+    app.sessions = new Map([['session', { status: 'idle' }]]);
+    app._renderReadingPane('session', running);
+    expect(dividers()).toHaveLength(1);
+    dom.window.close();
+  });
+
   it("words the CLIs' model pickers for display, and only in Portuguese", () => {
     const { dom, api } = makeDom();
     const claude = [

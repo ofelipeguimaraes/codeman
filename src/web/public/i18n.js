@@ -320,6 +320,7 @@
     'Message copied': '已复制消息',
     'Could not copy the message': '无法复制消息',
     'Copy response': '复制回复',
+    'Final answer': '最终回答',
     'Response copied': '已复制回复',
     'Could not copy the response': '无法复制回复',
     'Copy response as Markdown': '将回复复制为 Markdown',
