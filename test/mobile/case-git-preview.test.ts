@@ -17,13 +17,19 @@ describe('Case Git previews', () => {
     await stopTestServer(server);
   });
 
-  it.each(['desktop', 'phone'])('previews and pins activity and repository summaries on %s', async (device) => {
+  it.each([
+    ['desktop', 'chatgpt-like', 'light'],
+    ['phone', 'chatgpt-like', 'light'],
+    ['desktop', 'gemini-like', 'light'],
+    ['phone', 'gemini-like', 'dark'],
+  ] as const)('previews and pins repository summaries on %s with %s (%s)', async (device, skin, colorScheme) => {
     const phone = device === 'phone';
     const context = phone
       ? await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium')
       : await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
     try {
       const page = await context.newPage();
+      await page.emulateMedia({ colorScheme });
       const summary = {
         repo: true,
         branch: 'main',
@@ -58,7 +64,7 @@ describe('Case Git previews', () => {
       await page.goto(`http://localhost:${server.boundPort}`, { waitUntil: 'domcontentloaded' });
       await page.locator('body.app-loaded').waitFor();
       await page.evaluate(`(async () => {
-        app.saveAppSettingsToStorage({ ...app.loadAppSettingsFromStorage(), skin: 'chatgpt-like', language: 'en', showCaseGit: true });
+        app.saveAppSettingsToStorage({ ...app.loadAppSettingsFromStorage(), skin: ${JSON.stringify(skin)}, language: 'en', showCaseGit: true });
         app.applySkin();
         app.applyLocalization();
         app.cases = [{ name: 'preview-fixture' }];
@@ -66,7 +72,22 @@ describe('Case Git previews', () => {
         picker.append(new Option('preview-fixture', 'preview-fixture', true, true));
         await app.refreshCaseGitChip();
       })()`);
-      await page.locator(phone ? '#caseGitChipMobile' : '#caseGitChip').click();
+      expect(await page.locator('html').getAttribute('data-skin')).toBe(`${skin}-${colorScheme}`);
+      const chip = page.locator(phone ? '#caseGitChipMobile' : '#caseGitChip');
+      expect(await chip.isVisible()).toBe(true);
+      expect(await chip.getAttribute('aria-label')).toContain('Git: main, 6 not committed');
+      if (phone) {
+        const count = chip.locator('.case-git-count');
+        expect(await count.textContent()).toBe('1');
+        expect(await count.isVisible()).toBe(true);
+        if (skin === 'gemini-like') {
+          expect(await count.evaluate((badge) => getComputedStyle(badge).color)).toBe('rgb(24, 33, 58)');
+        }
+      } else {
+        expect(await chip.locator('.case-git-branch').isVisible()).toBe(true);
+        expect(await chip.locator('.case-git-branch').textContent()).toBe('main');
+      }
+      await chip.click();
       const tip = page.locator('#caseGitPreview');
       const title = page.locator('#caseGitModalTitle');
       const activity = page.locator('.cg-heat-cell.is-today');

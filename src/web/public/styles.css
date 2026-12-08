@@ -27315,8 +27315,6 @@ html[data-skin*='-like-'] .case-git-chip:not([hidden]) {
   html[data-skin*='-like-'] .case-git-chip--phone .case-git-count {
     right: -6px;
     background: var(--accent);
-  }
-  html[data-skin^='chatgpt-like'] .case-git-chip--phone .case-git-count {
     color: var(--accent-ink);
   }
 }

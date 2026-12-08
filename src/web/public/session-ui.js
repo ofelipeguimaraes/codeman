@@ -927,13 +927,13 @@ Object.assign(CodemanApp.prototype, {
     this._caseGitWindow = null;
   },
 
-  /** True under the Claude and ChatGPT skins, the only ones with the wide case box and the git chip. */
+  /** Product-inspired skins use the wide case box and git chip. */
   _productSkin() {
-    return /^(chatgpt|claude)-like/.test(document.documentElement?.getAttribute?.('data-skin') || '');
+    return Boolean(autoSkinFamily(document.documentElement.dataset.skin));
   },
 
   /**
-   * Under the Claude and ChatGPT skins the case box grows with the name it shows: the text is
+   * Under product-inspired skins the case box grows with the name it shows: the text is
    * measured in the box's own font and handed to the CSS as --case-label-w (clamped there).
    */
   fitCasePickerWidth() {
@@ -954,9 +954,9 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * The case's git chip (Claude and ChatGPT skins): branch, files not committed and worktrees,
+   * The case's git chip: branch, files not committed and worktrees,
    * from GET /api/cases/:name/git-summary. Hidden for a folder that is no repository, for remote
-   * and Docker cases, on any failure, and under every other skin. Re-read every 30 s while the
+   * and Docker cases, on any failure, and outside the product-inspired skins. Re-read every 30 s while the
    * page is visible.
    */
   async refreshCaseGitChip() {
