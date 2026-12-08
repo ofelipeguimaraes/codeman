@@ -3166,12 +3166,13 @@ export function registerSessionRoutes(
       const panePid = session.muxName ? ctx.mux.getSession?.(session.id)?.pid : session.pid;
       const messages = await antigravityTranscripts.readConversation(panePid, session.antigravityResumeId);
       if (messages.length) {
-        const last = messages.findLast((message) => message.kind === 'response');
+        const turn = selectLastAnsweredTurn(messages);
+        const last = turn.at(-1);
         return {
           text: last?.text ?? '',
           timestamp: last?.timestamp ?? '',
           hasContext: true,
-          messages: context === 'full' ? messages : context === 'turn' ? selectLastAnsweredTurn(messages) : undefined,
+          messages: context === 'full' ? messages : context === 'turn' ? turn : undefined,
         };
       }
     }
