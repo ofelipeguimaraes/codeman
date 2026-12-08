@@ -59,6 +59,23 @@ describe('response viewer transcript parser', () => {
     expect(parseExternalCliTranscript(trust.join('\n'), 'antigravity')).toEqual([]);
   });
 
+  it('separates modern Antigravity activity and retains Markdown indentation in the pane fallback', () => {
+    const transcript = [
+      '○ Thought for 5s',
+      '● Ran 3 commands',
+      '  └ ✓ git status',
+      '  … 2 more actions …',
+      '⠿ 2/4 steps',
+      '  # Result',
+      '  ```js',
+      '    answer();',
+      '  ```',
+    ].join('\n');
+    const blocks = parseExternalCliTranscript(transcript, 'antigravity');
+    expect(blocks.map((block) => block.kind)).toEqual(['status', 'tool', 'tool', 'tool', 'status', 'response']);
+    expect(getLastTranscriptResponse(blocks)).toBe('# Result\n```js\n  answer();\n```');
+  });
+
   it('extracts structured COD transcript blocks and keeps labeled status/tool entries', () => {
     const transcript = `
 ╭──────────────────────────────────────────────────────╮

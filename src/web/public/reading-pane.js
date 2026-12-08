@@ -320,9 +320,14 @@ Object.assign(CodemanApp.prototype, {
       const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/last-response?context=full`);
       const data = (await res.json())?.data ?? {};
       if (sessionId !== this.activeSessionId) return;
+      const isAgy = this.sessions?.get(sessionId)?.mode === 'antigravity';
       let messages = (Array.isArray(data.messages) ? data.messages : []).filter(
         (msg) =>
-          msg && (msg.role === 'user' || msg.role === 'assistant') && typeof msg.text === 'string' && msg.text.trim()
+          msg &&
+          (!isAgy || (msg.kind !== 'status' && msg.kind !== 'tool')) &&
+          (msg.role === 'user' || msg.role === 'assistant') &&
+          typeof msg.text === 'string' &&
+          msg.text.trim()
       );
       if (!messages.length && typeof data.text === 'string' && data.text.trim()) {
         messages = [{ role: 'assistant', text: data.text }];

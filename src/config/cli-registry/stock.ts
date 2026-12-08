@@ -1120,6 +1120,7 @@ const ANTIGRAVITY: CliEntry = {
     ...AGENTS_DIR_SKILL,
     altScreen: 'strip-mux-only',
     echo: { policy: 'buffer', anchor: { kind: 'cursor' } },
+    transcript: 'antigravity-jsonl',
     // Measured on a live `agy` 1.3.3 pane (capture-pane every second through a prose turn
     // and a shell-call turn, plus the raw PTY stream, 2026-10-11). A running turn animates
     // `⣯  Generating...` (the label also reads `Working...` and `Loading...`) one row above

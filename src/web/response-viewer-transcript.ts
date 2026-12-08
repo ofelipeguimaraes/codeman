@@ -220,9 +220,10 @@ function shouldJoinWrappedLine(previous: string, next: string): boolean {
   return false;
 }
 
-function normalizeWrappedText(lines: string[]): string {
+function normalizeWrappedText(lines: string[], preserveMarkdown = false): string {
   const out: string[] = [];
   let paragraph = '';
+  let fence = '';
 
   const flushParagraph = () => {
     if (!paragraph) return;
@@ -233,6 +234,14 @@ function normalizeWrappedText(lines: string[]): string {
   for (const rawLine of lines) {
     const line = rawLine.trimEnd();
     const trimmed = line.trim();
+    const marker = preserveMarkdown ? /^(`{3,}|~{3,})/.exec(trimmed)?.[1] : undefined;
+    if (fence || marker) {
+      flushParagraph();
+      out.push(line);
+      if (!fence) fence = marker!;
+      else if (marker?.[0] === fence[0] && marker.length >= fence.length && trimmed === marker) fence = '';
+      continue;
+    }
     if (!trimmed) {
       flushParagraph();
       if (out[out.length - 1] !== '') out.push('');
@@ -240,7 +249,7 @@ function normalizeWrappedText(lines: string[]): string {
     }
     if (isStandaloneMarkdownLine(line)) {
       flushParagraph();
-      out.push(trimmed);
+      out.push(preserveMarkdown ? line : trimmed);
       continue;
     }
     if (!paragraph) {
@@ -309,7 +318,8 @@ function trimLeadingStartup(lines: string[]): string[] {
 function pushBlock(
   blocks: ResponseViewerTranscriptBlock[],
   kind: ResponseViewerTranscriptKind | null,
-  lines: string[]
+  lines: string[],
+  preserveMarkdown = false
 ): void {
   if (!kind || lines.length === 0) return;
   const normalizedLines =
@@ -322,7 +332,7 @@ function pushBlock(
           .join('\n')
           .replace(/\n{3,}/g, '\n\n')
           .trim()
-      : normalizeWrappedText(normalizedLines);
+      : normalizeWrappedText(normalizedLines, preserveMarkdown);
   if (!text) return;
   const label = (kind.charAt(0).toUpperCase() + kind.slice(1)) as ResponseViewerTranscriptBlock['label'];
   // The frontend's loadFullContext() renders via msg.role — a block without it
@@ -372,7 +382,7 @@ function parseAntigravityTranscript(screen: string): ResponseViewerTranscriptBlo
   let kind: ResponseViewerTranscriptKind | null = null;
   let lines: string[] = [];
   const flush = () => {
-    pushBlock(blocks, kind, lines);
+    pushBlock(blocks, kind, lines, kind === 'response');
     kind = null;
     lines = [];
   };
@@ -385,13 +395,24 @@ function parseAntigravityTranscript(screen: string): ResponseViewerTranscriptBlo
       lines.push(text.replace(/^ {2}/, ''));
     } else if (isDividerOnlyLine(text)) {
       flush();
-    } else if (/^(?:[⠀-⣿] {2}[A-Z][A-Za-z ]{2,30}(?:\.\.\.|…)|▸ Thought for |\s*⎿\s+)/.test(text)) {
+    } else if (
+      /^\s*(?:[⠀-⣿]\s+(?:[A-Z][A-Za-z ]{2,30}(?:\.\.\.|…)|\d+\/\d+\s+steps?)|[▸○◯]\s+Thought for |(?:\? for shortcuts|esc to cancel)\b)/.test(
+        text
+      )
+    ) {
       flush();
       pushBlock(blocks, 'status', [text]);
+    } else if (
+      /^\s*(?:●\s+(?:Ran|Explored|Read|Edited|Wrote|Used|Searched|Updated)\b|[⎿└├│]\s|(?:…|\.\.\.)\s*\d+\s+more actions?\b)/.test(
+        text
+      )
+    ) {
+      flush();
+      pushBlock(blocks, 'tool', [text]);
     } else if (text.trim() || kind === 'response') {
       if (kind !== 'response') flush();
       kind = 'response';
-      lines.push(text);
+      lines.push(text.replace(/^ {2}/, ''));
     } else {
       flush();
     }

@@ -1503,6 +1503,10 @@ export class Session extends EventEmitter {
     return this._muxSession?.muxName ?? null;
   }
 
+  get antigravityResumeId(): string | undefined {
+    return this._antigravityConfig?.resumeConversationId || this._resumeSessionId;
+  }
+
   /**
    * True when a tmux pane's death would mean THIS session's agent has exited.
    *

@@ -228,6 +228,7 @@ import {
   selectLastAnsweredTurn,
 } from '../response-viewer-transcript.js';
 import { readDeepSeekLastResponse } from '../../deepseek-transcript.js';
+import { AntigravityTranscriptReader } from '../../antigravity-transcript.js';
 import { appendClaudeCustomTitle } from '../../claude-session-title.js';
 import { UPLOADS_DIR } from '../paste-image-gc.js';
 import { subagentWatcher } from '../../subagent-watcher.js';
@@ -2968,6 +2969,7 @@ export function registerSessionRoutes(
   // Each transcript's parse so far, so a read parses only what was appended since the last one
   // (claude-response-transcript.ts). The chat view reads on every `transcript:update`.
   const claudeTranscripts = new ClaudeTranscriptReader();
+  const antigravityTranscripts = new AntigravityTranscriptReader();
 
   /**
    * Where THIS session's claude keeps its conversations: `<config dir>/projects` and
@@ -3160,11 +3162,21 @@ export function registerSessionRoutes(
       }
     }
 
-    // OpenCode / Gemini / Antigravity / Pi render their own TUIs and write no
-    // Claude transcript, so the scan below finds nothing and the response viewer
-    // renders permanently empty for them. Segment the terminal buffer instead —
-    // the pane IS the transcript for these CLIs. Codex is already handled above,
-    // where a real rollout file is the better source.
+    if (getCli(session.mode)?.capabilities.transcript === 'antigravity-jsonl' && !session.docker && !session.remote) {
+      const panePid = session.muxName ? ctx.mux.getSession?.(session.id)?.pid : session.pid;
+      const messages = await antigravityTranscripts.readConversation(panePid, session.antigravityResumeId);
+      if (messages.length) {
+        const last = messages.findLast((message) => message.kind === 'response');
+        return {
+          text: last?.text ?? '',
+          timestamp: last?.timestamp ?? '',
+          hasContext: true,
+          messages: context === 'full' ? messages : context === 'turn' ? selectLastAnsweredTurn(messages) : undefined,
+        };
+      }
+    }
+
+    // TUIs without a readable local transcript use the rendered pane.
     if (isExternalCliTranscriptMode(session.mode)) {
       // Repainting TUIs stream absolute cursor moves, not lines, so the
       // buffer cannot be segmented; read the pane's visible screen instead, and fall back to the
