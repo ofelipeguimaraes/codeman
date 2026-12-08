@@ -4855,8 +4855,10 @@ Object.assign(CodemanApp.prototype, {
     let href = existingHref;
     if (hasChoice) href = ids.isDefault ? link.dataset.stockHref : this._faviconDataUrl(ids.icon, ids.palette);
     if (existingHref !== href) link.setAttribute('href', href);
-    const headerIcon = document.getElementById('headerFavicon');
-    if (headerIcon && headerIcon.getAttribute('src') !== href) headerIcon.setAttribute('src', href);
+    for (const id of ['headerFavicon', 'welcomeFavicon']) {
+      const icon = document.getElementById(id);
+      if (icon && icon.getAttribute('src') !== href) icon.setAttribute('src', href);
+    }
     const touch = document.querySelector('link[rel="apple-touch-icon"]');
     if (!hasChoice || !touch) return;
     if (!touch.dataset.stockHref) touch.dataset.stockHref = touch.getAttribute('href') || '';
