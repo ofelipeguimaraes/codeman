@@ -1360,19 +1360,18 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
   border-color: var(--active-group-border) !important;
 }
 
+/* Selected header tab: a soft tint of the skin's accent (or its group's colour),
+   a quiet matching border and a hairline lift. No heavy underline: the label's
+   bold weight plus the tint carry the selection in every skin. */
 .session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active {
-  --active-tab-underline: 3px;
-  --active-tab-edge: color-mix(in srgb, var(--tab-group-color, var(--text)) 50%, var(--bg-card));
-  box-shadow: inset 0 calc(-1 * var(--active-tab-underline)) 0 light-dark(var(--text), var(--active-tab-edge)),
+  --active-tab-tint: var(--tab-group-color, var(--accent));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent),
     inset 0 0 0 1px var(--active-group-border, transparent) !important;
 }
 
-.session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active:not(.session-tab-group, [data-color]) {
-  border-color: light-dark(var(--accent), var(--active-tab-edge)) !important;
-}
-
-.session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active > * {
-  translate: 0 calc(var(--active-tab-underline) / -2);
+.session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active:not(.session-tab-group, [data-color]:not([data-color="default"])) {
+  background: color-mix(in srgb, var(--active-tab-tint) 11%, var(--bg-card)) !important;
+  border-color: color-mix(in srgb, var(--active-tab-tint) 32%, var(--control-border)) !important;
 }
 
 .session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active :is(.tab-name, .tab-layout-group-name) {

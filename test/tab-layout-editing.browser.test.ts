@@ -218,16 +218,17 @@ describe('grouped rail editing in Chromium', () => {
       });
     expect(await individualTab.getAttribute('aria-selected')).toBe('true');
     expect((await individualTab.boundingBox())!.height).toBeCloseTo((await group.boundingBox())!.height, 1);
-    expect(await individualTab.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('-3px');
-    expect(await labelAlignment(individualTab)).toEqual({ gapDifference: 3, weight: '700' });
+    expect(await individualTab.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('0px 1px 2px');
+    expect(await individualTab.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('-3px');
+    expect(await labelAlignment(individualTab)).toEqual({ gapDifference: 0, weight: '700' });
     await individualTab.dragTo(group);
     await settled();
     expect(puts).toHaveLength(1);
     expect(puts[0].layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three', 'one']);
     expect(await page.locator('.session-tab[data-id="one"]').count()).toBe(0);
     expect(await group.getAttribute('aria-selected')).toBe('true');
-    expect(await group.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('-3px');
-    expect(await labelAlignment(group)).toEqual({ gapDifference: 3, weight: '700' });
+    expect(await group.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('-3px');
+    expect(await labelAlignment(group)).toEqual({ gapDifference: 0, weight: '700' });
     const darkAndLightEdges = await group.evaluate((el) => {
       const html = document.documentElement;
       const tab = el as HTMLElement;
@@ -241,8 +242,11 @@ describe('grouped rail editing in Chromium', () => {
       tab.style.removeProperty('transition');
       return { dark, light };
     });
-    expect(darkAndLightEdges.dark).toMatch(/^color\(srgb .*\) 0px -3px/);
-    expect(darkAndLightEdges.light).toMatch(/^rgb\(13, 13, 13\) 0px -3px/);
+    // A soft lift and the group's 1px ring, never a heavy underline, in both skins.
+    for (const edge of [darkAndLightEdges.dark, darkAndLightEdges.light]) {
+      expect(edge).toMatch(/0px 1px 2px 0px, .* 0px 0px 0px 1px inset$/);
+      expect(edge).not.toContain('-3px');
+    }
     const inactiveGroup = page.locator('[data-tab-group-header="gx"]');
     expect(await inactiveGroup.getAttribute('aria-selected')).toBe('false');
     expect(await inactiveGroup.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('inset');
