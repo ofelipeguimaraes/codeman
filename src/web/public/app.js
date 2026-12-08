@@ -4127,6 +4127,7 @@ class CodemanApp {
       pct(usage?.sevenDay) !== null ||
       pct(usage?.fableWeekly) !== null ||
       pct(usage?.monthly) !== null;
+    const weeklySpent = (usage) => (pct(usage?.sevenDay) ?? 0) >= 100;
     const providers = [
       ['claude', 'Claude', data, true, 'CL'],
       ['codex', 'Codex', data.codex, false, 'CX'],
@@ -4141,8 +4142,9 @@ class CodemanApp {
     const chipProviders = usesDesktopLayout ? desktopProviders : providers;
     const row = ([, provider, usage, idle, short, desktopLabel], panel) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
+      // A spent weekly quota caps the 5-hour window too, so its figure is noise: hide it.
       const windows = [
-        seg('5h', usage?.fiveHour, idle),
+        weeklySpent(usage) ? '' : seg('5h', usage?.fiveHour, idle),
         seg('7d', usage?.sevenDay, idle),
         seg('Fable', usage?.fableWeekly, false),
         seg('mo', usage?.monthly, false),
@@ -4171,7 +4173,9 @@ class CodemanApp {
       const lines = [];
       const five = pct(usage?.fiveHour);
       const seven = pct(usage?.sevenDay);
-      if (five !== null) lines.push(`5-hour limit: ${shown(five)}% ${word} (${resetStr(usage.fiveHour)})`);
+      if (weeklySpent(usage)) {
+        // The 5-hour window is hidden while the weekly quota is spent.
+      } else if (five !== null) lines.push(`5-hour limit: ${shown(five)}% ${word} (${resetStr(usage.fiveHour)})`);
       else if (idle && seven !== null) lines.push('5-hour limit: no active session window');
       if (seven !== null) lines.push(`Weekly limit: ${shown(seven)}% ${word} (${resetStr(usage.sevenDay)})`);
       const fable = pct(usage?.fableWeekly);

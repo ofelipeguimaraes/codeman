@@ -155,15 +155,28 @@ describe('applyHeaderStatsStyle', () => {
 describe('the parts the new styles draw', () => {
   it('gives every plan window a ring and a meter with a clamped fill, the label the real number', () => {
     const app = makeApp();
-    app.updatePlanUsageChip({ fiveHour: { usedPercentage: 28 }, sevenDay: { usedPercentage: 104 } });
+    app.updatePlanUsageChip({ fiveHour: { usedPercentage: 28 }, sevenDay: { usedPercentage: 40 }, fableWeekly: { usedPercentage: 104 } });
     const wins = [...document.querySelectorAll<HTMLElement>('#planUsageChip .pu-win')];
-    expect(wins).toHaveLength(2);
+    expect(wins).toHaveLength(3);
     expect(wins[0].querySelector<HTMLElement>('.pu-ring')!.style.getPropertyValue('--pu')).toBe('28');
     expect(wins[0].querySelector<HTMLElement>('.pu-meter > i')!.style.width).toBe('28%');
     expect(wins[0].querySelector('.pu-ring')!.classList.contains('pu-green')).toBe(true);
-    expect(wins[1].querySelector('.pu-val')!.textContent).toBe('104%');
-    expect(wins[1].querySelector<HTMLElement>('.pu-meter > i')!.style.width).toBe('100%');
-    expect(wins[1].querySelector('.pu-meter')!.classList.contains('pu-red')).toBe(true);
+    expect(wins[2].querySelector('.pu-val')!.textContent).toBe('104%');
+    expect(wins[2].querySelector<HTMLElement>('.pu-meter > i')!.style.width).toBe('100%');
+    expect(wins[2].querySelector('.pu-meter')!.classList.contains('pu-red')).toBe(true);
+  });
+
+  it('hides the 5-hour window once the weekly quota is spent, and keeps it otherwise', () => {
+    const app = makeApp();
+    app.updatePlanUsageChip({ fiveHour: { usedPercentage: 0 }, sevenDay: { usedPercentage: 100 } });
+    let labels = [...document.querySelectorAll('#planUsageChip .pu-label')].map((el) => el.textContent);
+    expect(labels).toEqual(['7d']);
+    app.updatePlanUsageChip({ sevenDay: { usedPercentage: 100 } });
+    labels = [...document.querySelectorAll('#planUsageChip .pu-label')].map((el) => el.textContent);
+    expect(labels).toEqual(['7d']);
+    app.updatePlanUsageChip({ fiveHour: { usedPercentage: 100 }, sevenDay: { usedPercentage: 99 } });
+    labels = [...document.querySelectorAll('#planUsageChip .pu-label')].map((el) => el.textContent);
+    expect(labels).toEqual(['5h', '7d']);
   });
 
   it('keeps an idle Claude window as a dimmed slot with an empty ring and meter', () => {
