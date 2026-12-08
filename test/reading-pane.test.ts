@@ -77,6 +77,7 @@ describe('reading pane', () => {
     });
     expect(mixin._readingPaneEligible.call(self('claude'))).toBe(true);
     expect(mixin._readingPaneEligible.call(self('shell'))).toBe(false);
+    expect(mixin._readingPaneEligible.call({ ...self('claude'), _tilesOwnTerminal: () => true })).toBe(false);
   });
 
   it('reads the working line and the status lines off the terminal screen', () => {

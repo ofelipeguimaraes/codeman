@@ -155,12 +155,47 @@ describe('flat rail is unchanged without groups', () => {
     expect(document.getElementById('sessionTabs')!.classList.contains('session-tabs--grouped')).toBe(false);
   });
 
-  it('keeps the horizontal strip flat even when the owner has groups', () => {
+  it('collapses named groups in the header and opens member sessions from their menu', () => {
     const app = makeApp();
     document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+    app.sessions.get('s1').mode = 'antigravity';
+    app.sessions.get('s2').mode = 'codex';
+    app.selectSession = vi.fn();
     app._fullRenderSessionTabs();
     expect(document.querySelectorAll('.tab-layout-group')).toHaveLength(0);
-    expect(rowIds()).toEqual(['s1', 's2', 's3', 'w1']);
+    expect(rowIds()).toEqual([undefined, 's3']);
+    expect(app._stripSessionOrder()).toEqual(['s2', 's1', 's3']);
+    const group = document.querySelector<HTMLElement>('.session-tab-group')!;
+    expect(group.classList.contains('active')).toBe(true);
+    expect(group.querySelector('.tab-layout-group-name')?.textContent).toBe('<Core & Ops>');
+    expect(group.querySelector('.tab-group-size')?.textContent).toBe('3');
+    expect(group.querySelectorAll('.tab-group-logos .run-mode-dot')).toHaveLength(2);
+    app.openHeaderTabGroup({ currentTarget: group }, 'group-x');
+    expect(group.getAttribute('aria-expanded')).toBe('true');
+    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find((item) => item.textContent === 'Two')!.click();
+    expect(app.selectSession).toHaveBeenCalledWith('s2', { forceReload: true, leaveTiles: true });
+    expect(group.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('lets an oversized header group choose which members open in tiles', () => {
+    const app = makeApp();
+    document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+    app._tileGroupSessionIds = () => ['s2', 's1'];
+    app._tileGridLimit = () => ({ capacity: 1, full: 'One tile fits' });
+    app.canOpenTileGrid = () => true;
+    app.openGroupAsTiles = vi.fn();
+    app._fullRenderSessionTabs();
+    app.openHeaderTabGroup({ currentTarget: document.querySelector('.session-tab-group') }, 'group-x');
+    [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find((item) => item.textContent === 'Choose sessions for tiles')!.click();
+    const [first, second] = document.querySelectorAll<HTMLButtonElement>('[role="menuitemcheckbox"]');
+    expect(first.getAttribute('aria-checked')).toBe('true');
+    first.click();
+    second.click();
+    expect(second.getAttribute('aria-checked')).toBe('true');
+    document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+    expect(app.openGroupAsTiles).toHaveBeenCalledWith('group-x', ['s1']);
   });
 });
 

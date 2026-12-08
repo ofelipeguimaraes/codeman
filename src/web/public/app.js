@@ -7029,6 +7029,7 @@ class CodemanApp {
       tab.setAttribute('aria-selected', String(isActive));
     }
     this._syncTabTreeSelection(container);
+    this._syncHeaderTabGroups(container, this._headerTabGroups());
     // The Focus shortcut of the selected tab is marked aria-current.
     this._renderTabFocus();
     // #257: selection used to stop at the class toggle. On phones/tablets the
@@ -7265,9 +7266,12 @@ class CodemanApp {
     // Grouped rail: a collapsed group keeps its rows out of the DOM, so compare
     // against the rows the projection SHOWS, not every live session.
     const groupProjection = this._projectTabGroups();
+    const headerGroups = this._headerTabGroups();
+    const namedGroups = groupProjection || (headerGroups.length ? headerGroups : null);
+    const groupedRefs = this._headerGroupedRefs(headerGroups);
     const currentIds = groupProjection
       ? new Set(groupProjection.visibleRefs.filter((ref) => ref.kind === 'session').map((ref) => ref.id))
-      : new Set(this.sessions.keys());
+      : new Set([...this.sessions.keys()].filter((id) => !groupedRefs.has(`session:${id}`)));
 
     // Web tabs live in the same strip but are not in this.sessions, so they need
     // their own change check. Without it, the session-only comparison below is
@@ -7278,7 +7282,7 @@ class CodemanApp {
     );
     const wantedWebIds = groupProjection
       ? groupProjection.visibleRefs.filter((ref) => ref.kind === 'webview').map((ref) => ref.id)
-      : (this.webviewOrder || []).filter(id => this.webviews?.has(id));
+      : (this.webviewOrder || []).filter(id => this.webviews?.has(id) && !groupedRefs.has(`webview:${id}`));
     const webTabsUnchanged =
       existingWebIds.length === wantedWebIds.length && existingWebIds.every((id, i) => id === wantedWebIds[i]);
 
@@ -7289,12 +7293,12 @@ class CodemanApp {
     // Case clusters are boxes too: the same rule, keyed on their structure.
     const clusterLayout = this._tabClusterLayout(
       this.sessionOrder.filter((sid) => this.sessions.has(sid)),
-      groupProjection
+      namedGroups
     );
     const canIncremental = existingIds.size === currentIds.size &&
       [...existingIds].every(id => currentIds.has(id)) &&
       webTabsUnchanged &&
-      !this._isTabGroupStructureStale(groupProjection) &&
+      !this._isTabGroupStructureStale(groupProjection, headerGroups) &&
       (clusterLayout ? clusterLayout.key : null) === (this._lastTabClusterKey ?? null);
 
     let activeBandMoved = false;
@@ -7311,7 +7315,7 @@ class CodemanApp {
       // Grouped by state: same reasoning, a state change moves a tab between
       // rows. Its order values replace the rail sort's (which it already folded
       // in as the rank inside each section).
-      const triage = this._tabTriageLayout(liveIds, groupProjection, railSortOrder);
+      const triage = this._tabTriageLayout(liveIds, namedGroups, railSortOrder);
       const listOrder = triage ? triage.order : railSortOrder;
       // Incremental update - only modify changed properties
       for (const [id, session] of this.sessions) {
@@ -7507,7 +7511,8 @@ class CodemanApp {
         this._syncTabGroupHeaderAlerts(container, groupProjection);
       }
       this._syncTabTriageChrome(container, triage);
-      this._syncTabArrangementClasses(container, { clusters: !!clusterLayout, groupProjection });
+      this._syncTabArrangementClasses(container, { clusters: !!clusterLayout, groupProjection: namedGroups });
+      this._syncHeaderTabGroups(container, headerGroups);
       // A state change is this path's job, and so is the active tab changing
       // state band: revealed below, once the wrap mode is current.
       activeBandMoved = this._noteActiveTabBand(container);
@@ -7827,11 +7832,13 @@ class CodemanApp {
     // one band of values per state. Null in the grouped rail and with grouping
     // off, and the rows then carry exactly the inline order they did before.
     const groupProjection = this._projectTabGroups();
-    const triage = this._tabTriageLayout(liveIds, groupProjection, railSortOrder);
+    const headerGroups = this._headerTabGroups();
+    const namedGroups = groupProjection || (headerGroups.length ? headerGroups : null);
+    const triage = this._tabTriageLayout(liveIds, namedGroups, railSortOrder);
     const listOrder = triage ? triage.order : railSortOrder;
     // Clustered by case: rows are wrapped in one box per case below, and a tab
     // in a cluster with company drops the `-<case>` from its name.
-    const clusterLayout = this._tabClusterLayout(liveIds, groupProjection);
+    const clusterLayout = this._tabClusterLayout(liveIds, namedGroups);
     // One row per session, in tab order. The flat strip emits them as-is; the
     // grouped rail places the SAME markup into its sections, so a row never
     // differs between the two (badge = Alt+N slot in sessionOrder either way).
@@ -7910,7 +7917,7 @@ class CodemanApp {
       // handler acts only on a focused tab, and the header strip has no row menu.
       const tabActionsHtml = `<span class="tab-actions"><span class="tab-gear" onclick="event.stopPropagation(); app.openSessionOptions(${escapeHtml(JSON.stringify(id))})" title="Session options" aria-label="Session options" tabindex="0">&#x2699;</span><span class="tab-detach" onclick="event.stopPropagation(); app.detachSession(${escapeHtml(JSON.stringify(id))})" title="Open in a new window" aria-label="Open session in a new window" tabindex="0">&#x29C9;</span><span class="tab-new" onclick="event.stopPropagation(); app.openTabNewSessionMenu(event, ${escapeHtml(JSON.stringify(id))})" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); app.openTabNewSessionMenu(event, ${escapeHtml(JSON.stringify(id))}); }" title="New session here" aria-label="New session in this tab's case" aria-haspopup="menu" tabindex="0">+</span><span class="tab-close" onclick="event.stopPropagation(); app.requestCloseSession(${escapeHtml(JSON.stringify(id))})" title="Close session" aria-label="Close session" tabindex="0">&times;</span><button type="button" class="tab-more" onclick="event.stopPropagation(); app.openTabRailActionMenu(event, ${escapeHtml(JSON.stringify(id))})" title="Session actions" aria-label="Session actions">&#x22EF;</button></span>`;
 
-      rowHtml.set(id, `<div class="session-tab ${isActive ? 'active' : ''}${alertClass}${richClass}${paneExitBadge ? ' tab-agent-exited' : ''}${loadState ? ' tab-loading' : ''}${this.hasTabDetachOverride(id) ? ' tab-show-detach' : ''}${this._tileGrid?.has(id) ? ' in-tiles' : ''}"${richData}${railOrderStyle} data-id="${id}" data-color="${color}" ${loadState ? `data-load-phase="${escapeHtml(loadState.phase)}"` : ''} onclick="app.handleSessionTabClick(event, ${escapeHtml(JSON.stringify(id))})" oncontextmenu="event.preventDefault(); app.startInlineRename(${escapeHtml(JSON.stringify(id))})" tabindex="0" role="tab" aria-selected="${isActive ? 'true' : 'false'}" aria-busy="${loadState ? 'true' : 'false'}" aria-label="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" data-aria-source="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" ${tabTooltip ? `title="${escapeHtml(tabTooltip)}"` : ''}>
+      rowHtml.set(id, `<div class="session-tab ${isActive ? 'active' : ''}${alertClass}${richClass}${paneExitBadge ? ' tab-agent-exited' : ''}${loadState ? ' tab-loading' : ''}${this.hasTabDetachOverride(id) ? ' tab-show-detach' : ''}${this._tileGrid?.has(id) ? ' in-tiles' : ''}"${richData}${railOrderStyle} data-id="${id}" data-color="${color}" ${loadState ? `data-load-phase="${escapeHtml(loadState.phase)}"` : ''} onclick="app.handleSessionTabClick(event, ${escapeHtml(JSON.stringify(id))})" oncontextmenu="app.openSessionTabContextMenu(event, ${escapeHtml(JSON.stringify(id))})" ondblclick="app.renameHeaderSessionTab(event, ${escapeHtml(JSON.stringify(id))})" tabindex="0" role="tab" aria-selected="${isActive ? 'true' : 'false'}" aria-busy="${loadState ? 'true' : 'false'}" aria-label="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" data-aria-source="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" ${tabTooltip ? `title="${escapeHtml(tabTooltip)}"` : ''}>
           ${_tabIdx < 9 ? '<span class="tab-number">' + (_tabIdx + 1) + '</span>' : ''}
           ${loadState ? '<span class="tab-load-spinner" aria-hidden="true"></span>' : ''}
           <span class="tab-status ${status}" aria-hidden="true"></span>
@@ -7955,6 +7962,17 @@ class CodemanApp {
         )
       );
       this._hiddenTabGroupByRef = new Map(Object.entries(groupProjection.hiddenTabGroupByRef));
+    } else if (headerGroups.length) {
+      const groupedRefs = this._headerGroupedRefs(headerGroups);
+      parts.push(...headerGroups.map((group) => this._renderHeaderTabGroup(group)));
+      for (const [id, html] of rowHtml) {
+        if (!groupedRefs.has(`session:${id}`)) parts.push(html);
+      }
+      const webviews = (this.webviewOrder || []).filter((id) => this.webviews?.has(id));
+      webviews.forEach((id, index) => {
+        if (!groupedRefs.has(`webview:${id}`)) parts.push(this.renderWebviewTab?.(id, _tabIdx + index) || '');
+      });
+      this._hiddenTabGroupByRef = new Map();
     } else {
       parts.push(...rowHtml.values());
       // Web tabs (dashboard URLs) render after the session tabs, continuing the
@@ -7964,18 +7982,22 @@ class CodemanApp {
       this._hiddenTabGroupByRef = new Map();
     }
     this._lastTabGroupStructureKey = this._tabGroupStructureKey(groupProjection);
+    this._lastHeaderTabGroupKey = JSON.stringify(headerGroups);
     this._lastTabClusterKey = clusterLayout ? clusterLayout.key : null;
 
     container.innerHTML = parts.join('');
+    this._syncHeaderTabGroups(container, headerGroups);
     container.classList.toggle('session-tabs--grouped', !!groupProjection);
     this._applyTabListRole(container, !!groupProjection);
     if (groupProjection) {
       this._applyTabTreeSemantics(container, { identity: focusIdentity, refocus: focusWasInside });
       this._syncTabGroupHeaderAlerts(container, groupProjection);
+    } else if (headerGroups.length && focusWasInside && focusIdentity) {
+      [...container.querySelectorAll('.session-tab')].find((tab) => this._tabTreeIdentity(tab) === focusIdentity)?.focus();
     }
     this._noteTabGroupArrivals(container, groupProjection);
     this._syncTabTriageChrome(container, triage);
-    this._syncTabArrangementClasses(container, { clusters: !!clusterLayout, groupProjection });
+    this._syncTabArrangementClasses(container, { clusters: !!clusterLayout, groupProjection: namedGroups });
     const activeBandMoved = this._noteActiveTabBand(container) && this._isScrollingTabRow(container);
 
     // Put the strip back where the user left it, then reveal the active tab
@@ -8039,6 +8061,15 @@ class CodemanApp {
       // (header strip, sidebar, flat rail) keeps the tab-strip walk below.
       if (container.getAttribute('role') === 'tree') {
         this._handleTabTreeKeydown(e, container);
+        return;
+      }
+      if (e.target?.matches?.('.session-tab') && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+        const { id, tabGroupHeader } = e.target.dataset;
+        const anchor = { currentTarget: e.target };
+        if (tabGroupHeader) this.openTabGroupMenu(anchor, tabGroupHeader);
+        else if (id && this._headerTabGroupsEnabled()) this.openSessionTabContextMenu(anchor, id);
+        else return;
+        e.preventDefault();
         return;
       }
       // Up/Down are aliases of Left/Right, not replacements: the strip stays
@@ -8139,11 +8170,18 @@ class CodemanApp {
     // An empty list is a real answer (every row filtered out, a tree collapsed
     // to nothing): the swipe then goes nowhere, like the strip. Only a missing
     // strip falls back to the canonical order.
-    return rows.map((row) => row.dataset.id).filter((id) => id && this.sessions.has(id));
+    const groups = new Map(this._headerTabGroups().map((group) => [group.id, group.refs]));
+    return rows.flatMap((row) => {
+      if (row.dataset.tabGroupHeader) {
+        return (groups.get(row.dataset.tabGroupHeader) || []).filter((ref) => ref.kind === 'session').map((ref) => ref.id);
+      }
+      return this.sessions.has(row.dataset.id) ? [row.dataset.id] : [];
+    });
   }
 
   /** Select a session row or open a web-tab row (Enter/Space, either layout). */
   _activateTabRow(row) {
+    if (row.dataset.tabGroupHeader) return this.openHeaderTabGroup({ currentTarget: row }, row.dataset.tabGroupHeader);
     if (row?.dataset.webviewId) return this.openWebview(row.dataset.webviewId);
     if (row?.dataset.id) return this.selectSession(row.dataset.id, { forceReload: true });
     return undefined;
@@ -8588,6 +8626,7 @@ class CodemanApp {
       this._tabLayoutEditor = null;
     }
     this.tabLayout = next;
+    this.refreshSessionTabGroupOptions();
     // An open Case settings popover lists the groups as its Default session group options.
     this._refreshCaseDefaultGroupOptions?.(next);
     const storage = this._getTabCollapseStorage();
@@ -8649,9 +8688,63 @@ class CodemanApp {
     return window.CodemanTabLayout?.structureKey(this.tabLayout, projection, [...this.collapsedTabGroupIds]) ?? null;
   }
 
+  _headerTabGroupsEnabled() {
+    return !this.isSoloWindow && !this.soloSessionId && !this._isVerticalTabList();
+  }
+
+  _headerTabGroups() {
+    if (!window.CodemanTabLayout || !this.tabLayout?.groups?.length || !this._headerTabGroupsEnabled()) return [];
+    const projection = window.CodemanTabLayout.project(this.tabLayout, {
+      liveSessionIds: this.sessionOrder.filter((id) => this.sessions.has(id)),
+      openWebviewIds: (this.webviewOrder || []).filter((id) => this.webviews?.has(id)),
+      parents: this._tabLayoutParents(),
+    });
+    return (projection?.sections || []).filter((section) => section.id !== null);
+  }
+
+  _headerGroupedRefs(groups) {
+    return new Set(groups.flatMap((group) => group.refs.map((ref) => `${ref.kind}:${ref.id}`)));
+  }
+
+  _renderHeaderTabGroup(group) {
+    const id = escapeHtml(JSON.stringify(group.id));
+    const modes = new Set(group.refs.flatMap((ref) => ref.kind === 'session' ? [this.sessions.get(ref.id)?.mode || 'claude'] : []));
+    const logos = [...modes].map((mode) => mode === 'shell'
+      ? '<span class="tab-mode shell">sh</span>'
+      : `<span class="tab-harness run-mode-dot ${escapeHtml(mode)}"></span>`).join('');
+    return `<div class="session-tab session-tab-group" data-tab-group-header="${escapeHtml(group.id)}"
+      role="tab" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-selected="false"
+      onclick="app.openHeaderTabGroup(event, ${id})" oncontextmenu="app.openTabGroupMenu(event, ${id})">
+      <span class="tab-status" aria-hidden="true"></span>
+      <span class="tab-group-logos" aria-hidden="true">${logos}</span>
+      <span class="tab-layout-group-name" data-i18n-skip>${escapeHtml(group.name)}</span>
+      <span class="tab-group-size">${group.refs.length}</span><span aria-hidden="true">▾</span>
+    </div>`;
+  }
+
+  _syncHeaderTabGroups(container, groups) {
+    for (const group of groups) {
+      const tab = container.querySelector(`.session-tab-group[data-tab-group-header="${CSS.escape(group.id)}"]`);
+      if (!tab) continue;
+      const sessionIds = group.refs.filter((ref) => ref.kind === 'session').map((ref) => ref.id);
+      const alerts = sessionIds.map((id) => this.tabAlerts.get(id));
+      const active = this.activeWebviewId
+        ? group.refs.some((ref) => ref.kind === 'webview' && ref.id === this.activeWebviewId)
+        : sessionIds.includes(this.activeSessionId);
+      const statuses = sessionIds.map((id) => this.sessions.get(id)?.status);
+      const status = ['busy', 'error', 'idle', 'ended'].find((state) => statuses.includes(state)) || '';
+      tab.classList.toggle('active', active);
+      tab.classList.toggle('tab-alert-action', alerts.includes('action'));
+      tab.classList.toggle('tab-alert-idle', !alerts.includes('action') && alerts.includes('idle'));
+      tab.setAttribute('aria-selected', String(active));
+      tab.querySelector('.tab-status').className = `tab-status ${status}`;
+    }
+  }
+
   /** True when the DOM's grouping no longer matches what a render would draw. */
-  _isTabGroupStructureStale(projection = this._projectTabGroups()) {
-    return this._tabGroupStructureKey(projection) !== this._lastTabGroupStructureKey;
+  _isTabGroupStructureStale(projection = this._projectTabGroups(), headerGroups = this._headerTabGroups()) {
+    return this._tabGroupStructureKey(projection) !== this._lastTabGroupStructureKey ||
+      JSON.stringify(headerGroups) !== (this._lastHeaderTabGroupKey || '[]');
   }
 
   /**
@@ -8708,7 +8801,7 @@ class CodemanApp {
 
   /** The row menu's Focus entry ([] where the rail cannot edit the layout). */
   _tabRefFocusActions(ref) {
-    if (!this._tabLayoutEditable() || !this._tabRefLocation(ref)) return [];
+    if (this._tabOrientation() !== 'vertical' || !this._tabLayoutEditable() || !this._tabRefLocation(ref)) return [];
     const focused = this._tabRefFocused(ref);
     return [{ label: focused ? 'Remove from Focus' : 'Add to Focus', run: () => this.setTabRefFocus(ref, !focused) }];
   }
@@ -8910,7 +9003,7 @@ class CodemanApp {
   // header strip, the sidebar and phones never offer it.
 
   _tabLayoutEditable() {
-    return !!(this.tabLayout && window.CodemanTabLayout && this._tabOrientation() === 'vertical');
+    return !!(this.tabLayout && window.CodemanTabLayout && (this._tabOrientation() === 'vertical' || this._headerTabGroupsEnabled()));
   }
 
   /** child session id -> parent session id, so a moved session takes the sessions that follow it. */
@@ -8961,6 +9054,7 @@ class CodemanApp {
   /** The editor's view of the layout (optimistic or confirmed) becomes the rail. */
   _adoptEditedTabLayout(layout) {
     this.tabLayout = layout;
+    this.refreshSessionTabGroupOptions();
     const storage = this._getTabCollapseStorage();
     if (storage) {
       // Forget collapse state for groups that no longer exist.
@@ -8995,6 +9089,38 @@ class CodemanApp {
 
   _newTabGroupId() {
     return globalThis.crypto?.randomUUID?.() || `group-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  refreshSessionTabGroupOptions() {
+    const select = this.$('sessionOptTabGroup');
+    const row = this.$('sessionOptTabGroupRow');
+    if (!row || !select) return;
+    row.hidden = !this.editingSessionId || !this._tabLayoutEditable() || !this._headerTabGroupsEnabled();
+    if (row.hidden) return;
+    const translate = (label) => window.CodemanI18n?.t?.(label) || label;
+    const current = this._headerTabGroups().find((group) => group.refs.some((ref) =>
+      ref.kind === 'session' && ref.id === this.editingSessionId));
+    const options = [new Option(translate('Ungrouped'), '')];
+    for (const group of this.tabLayout.groups) {
+      const option = new Option(group.name, `group:${group.id}`);
+      option.setAttribute('data-i18n-skip', '');
+      options.push(option);
+    }
+    if (this._canCreateTabGroup()) options.push(new Option(translate('New group'), 'new'));
+    select.replaceChildren(...options);
+    select.value = current ? `group:${current.id}` : '';
+  }
+
+  changeSessionTabGroup(value) {
+    if (!this.editingSessionId || !this._tabLayoutEditable()) return;
+    const ref = { kind: 'session', id: this.editingSessionId };
+    if (value === 'new') {
+      this.closeSessionOptions();
+      this.createTabGroup({ ref });
+    } else {
+      this.moveTabRef(ref, value.startsWith('group:') ? value.slice('group:'.length) : null);
+    }
+    this.refreshSessionTabGroupOptions();
   }
 
   /** New group (optionally holding `ref`), then straight into renaming it. */
@@ -9060,13 +9186,13 @@ class CodemanApp {
    */
   _tabRefMoveActions(ref) {
     if (!this._tabLayoutEditable()) return [];
-    const location = this._tabRefLocation(ref);
-    if (!location) return [];
+    const location = this._tabRefLocation(ref) || { groupId: null, refs: [], index: -1 };
+    if (location.index === -1 && !this._headerTabGroupsEnabled()) return [];
     const grouped = this.tabLayout.groups.length > 0;
     const actions = grouped ? this._tabRefPlacementActions(ref) : [];
     // Up/down follow the STORED order, which is what the rail paints unless a
     // sort is on (then the sort decides and there is nothing to reorder).
-    if (grouped && !this.isTabRailSorted()) {
+    if (grouped && location.index >= 0 && this._tabOrientation() === 'vertical' && !this.isTabRailSorted()) {
       // The sessions that follow this one move with it, so "down" means past
       // the first row that is not part of that block.
       const moving = new Set(window.CodemanTabLayout.movingRefKeys(this.tabLayout, ref, this._tabLayoutParents()));
@@ -9249,6 +9375,7 @@ class CodemanApp {
     document.removeEventListener('keydown', this._tabGroupMenuKeydown, true);
     window.removeEventListener('resize', this._tabGroupMenuResize);
     this._tabGroupMenuOutside = this._tabGroupMenuKeydown = this._tabGroupMenuResize = null;
+    if (trigger?.classList?.contains('session-tab-group')) trigger.setAttribute('aria-expanded', 'false');
     menu.remove();
     if (!restoreFocus) return;
     // The trigger may have been re-rendered while the menu was open; find the
@@ -9266,11 +9393,89 @@ class CodemanApp {
     return !max || (this.tabLayout?.groups?.length || 0) < max;
   }
 
+  renameHeaderSessionTab(event, sessionId) {
+    if (!this._headerTabGroupsEnabled() || event.target?.closest('.tab-actions, input, button')) return;
+    this.startInlineRename(sessionId);
+  }
+
+  openSessionTabContextMenu(event, sessionId) {
+    event?.preventDefault?.();
+    if (!this._headerTabGroupsEnabled() || !this._tabLayoutEditable()) return this.startInlineRename(sessionId);
+    const ref = { kind: 'session', id: sessionId };
+    return this._openTabLayoutMenu(event, `session:${sessionId}`, 'Session actions', [
+      { label: 'Rename tab', run: () => this.startInlineRename(sessionId) },
+      ...this._tabRefMoveActions(ref),
+    ]);
+  }
+
+  _headerGroupTabAction(ref, run) {
+    const session = ref.kind === 'session' ? this.sessions.get(ref.id) : null;
+    if (session) return { label: this.getSessionName(session), icon: session.mode || 'claude', userLabel: true, run };
+    const webview = this.webviews?.get(ref.id);
+    return { label: webview?.name || webview?.url || ref.id, userLabel: true, run };
+  }
+
+  openHeaderTabGroup(event, groupId) {
+    const group = this._headerTabGroups().find((entry) => entry.id === groupId);
+    if (!group) return false;
+    const anchor = { currentTarget: event.currentTarget };
+    const actions = group.refs.map((ref) => this._headerGroupTabAction(ref, () => {
+      if (ref.kind === 'session') return this.selectSession(ref.id, { forceReload: true, leaveTiles: true });
+      return this.openWebview(ref.id);
+    }));
+    const candidates = this._tileGroupSessionIds?.(group.refs) || [];
+    if (candidates.length && this.canOpenTileGrid?.()) {
+      actions.push({ label: 'Open group as tiles', run: () => this.openGroupAsTiles(groupId, candidates) });
+      const limit = this._tileGridLimit();
+      if (candidates.length > limit.capacity) {
+        actions.push({ label: 'Choose sessions for tiles', run: () => this._chooseHeaderGroupTiles(anchor, groupId, candidates, limit) });
+      }
+    }
+    const groupedRefs = this._headerGroupedRefs([group]);
+    const available = this.sessionOrder
+      .filter((id) => this.sessions.has(id) && !groupedRefs.has(`session:${id}`))
+      .map((id) => ({ kind: 'session', id }));
+    if (available.length) {
+      actions.push({ label: 'Add open tab', run: () => this._openTabLayoutMenu(
+        anchor,
+        `group-add:${groupId}`,
+        'Add open tab',
+        available.map((ref) => this._headerGroupTabAction(ref, () => this.moveTabRef(ref, groupId)))
+      ) });
+    }
+    actions.push(
+      { label: 'Rename group', run: () => this.startTabGroupRename(groupId) },
+      { label: 'Delete group', className: 'danger', run: () => this.deleteTabGroup(groupId) }
+    );
+    return this._openTabLayoutMenu(event, `group:${groupId}`, 'Group sessions', actions);
+  }
+
+  _chooseHeaderGroupTiles(anchor, groupId, candidates, { capacity, full }) {
+    const selected = new Set(candidates.slice(0, capacity));
+    const actions = candidates.map((id) => ({
+      ...this._headerGroupTabAction({ kind: 'session', id }),
+      checked: selected.has(id),
+      toggle: () => {
+        if (selected.delete(id)) return false;
+        if (selected.size >= capacity) {
+          this.showToast?.(full, 'info');
+          return false;
+        }
+        selected.add(id);
+        return true;
+      },
+    }));
+    actions.unshift({ label: 'Open selected sessions as tiles', run: () => this.openGroupAsTiles(groupId, candidates.filter((id) => selected.has(id))) });
+    return this._openTabLayoutMenu(anchor, `group-tiles:${groupId}`, 'Choose sessions for tiles', actions);
+  }
+
   openTabGroupMenu(event, groupId) {
     const groups = this.tabLayout?.groups || [];
     const index = groups.findIndex((group) => group.id === groupId);
     if (index < 0) return false;
-    return this._openTabLayoutMenu(event, `group:${groupId}`, 'Group actions', [
+    const header = event?.currentTarget?.classList?.contains('session-tab-group');
+    const identity = header ? `group-actions:${groupId}` : `group:${groupId}`;
+    return this._openTabLayoutMenu(event, identity, 'Group actions', [
       { label: 'New session', run: () => this.createSessionInTabGroup(groupId) },
       ...(this.canOpenTileGrid?.() ? [{ label: 'Open group as tiles', run: () => this.openGroupAsTiles(groupId) }] : []),
       { label: 'Rename group', run: () => this.startTabGroupRename(groupId) },
@@ -9314,7 +9519,9 @@ class CodemanApp {
     for (const action of actions) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.setAttribute('role', 'menuitem');
+      button.setAttribute('role', action.toggle ? 'menuitemcheckbox' : 'menuitem');
+      if (action.toggle) button.setAttribute('aria-checked', String(action.checked));
+      if (action.userLabel) button.setAttribute('data-i18n-skip', '');
       if (action.icon) {
         // A Run menu entry's markup (renderRegistryRunOptions): the CLI's logo, then its name.
         const dot = document.createElement('span');
@@ -9327,6 +9534,10 @@ class CodemanApp {
       if (action.className) button.className = action.className;
       if (action.selected) button.classList.add('selected');
       button.addEventListener('click', () => {
+        if (action.toggle) {
+          button.setAttribute('aria-checked', String(action.toggle()));
+          return;
+        }
         this.closeTabGroupMenu();
         action.run();
       });
@@ -9343,6 +9554,7 @@ class CodemanApp {
     this._tabGroupMenu = menu;
     this._tabGroupMenuTrigger = trigger;
     this._tabGroupMenuKey = identity;
+    if (trigger?.classList?.contains('session-tab-group')) trigger.setAttribute('aria-expanded', 'true');
     this._tabGroupMenuOutside = (pointerEvent) => {
       if (menu.contains(pointerEvent.target) || (trigger && trigger.contains?.(pointerEvent.target))) return;
       this.closeTabGroupMenu();
@@ -9709,6 +9921,23 @@ class CodemanApp {
       return;
     }
 
+    for (const group of container.querySelectorAll('.session-tab-group')) {
+      group.addEventListener('dragover', (event) => {
+        if (!this.draggedTabId || !this._tabLayoutEditable()) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        group.classList.add('tab-group-drop-target');
+      });
+      group.addEventListener('dragleave', () => group.classList.remove('tab-group-drop-target'));
+      group.addEventListener('drop', (event) => {
+        group.classList.remove('tab-group-drop-target');
+        if (!this.draggedTabId || !this._tabLayoutEditable()) return;
+        event.preventDefault();
+        this.moveTabRef({ kind: 'session', id: this.draggedTabId }, group.dataset.tabGroupHeader);
+        this.draggedTabId = null;
+      });
+    }
+
     tabs.forEach(tab => {
       tab.setAttribute('draggable', 'true');
 
@@ -9724,7 +9953,7 @@ class CodemanApp {
         this.draggedTabId = null;
         // Remove all drag-over indicators
         container.querySelectorAll('.session-tab').forEach(t => {
-          t.classList.remove('drag-over-left', 'drag-over-right');
+          t.classList.remove('drag-over-left', 'drag-over-right', 'tab-group-drop-target');
         });
       });
 
@@ -10683,7 +10912,7 @@ class CodemanApp {
     // grid remembered for one-click return. An app-driven pick (`auto`) never
     // collapses it.
     if (this._tileGrid?.open) {
-      if (this._tileGrid.has(sessionId)) return this._selectTiledSession(sessionId, options);
+      if (this._tileGrid.has(sessionId) && !options?.leaveTiles) return this._selectTiledSession(sessionId, options);
       if (options?.auto === true && !options?.leaveTiles) return;
       this.closeTileGrid({ keepStored: true, reselect: false });
       // The focused tile's Send on Enter draft: the null below hides that

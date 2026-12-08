@@ -139,6 +139,7 @@ describe('grouped rail editing in Chromium', () => {
     puts = [];
     await page.evaluate((layout) => {
       const w = window as any;
+      document.documentElement.setAttribute('data-tab-orientation', 'vertical');
       document.getElementById('sessionTabs')?.remove();
       document
         .getElementById('tabRail')!
@@ -191,6 +192,22 @@ describe('grouped rail editing in Chromium', () => {
     expect(await page.evaluate(() => (window as any).__activation)).toBeNull();
     expect(await page.evaluate(() => (window as any).__app.collapsedTabGroupIds.size)).toBe(0);
     expect(await page.locator('.tab-layout-dragging, .tab-layout-drop-into').count()).toBe(0);
+  });
+
+  it('drops a header tab into a group and selects it from the group menu', async () => {
+    await page.evaluate(() => {
+      document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+      (window as any).__app._fullRenderSessionTabs();
+    });
+    const group = page.locator('.session-tab-group[data-tab-group-header="gy"]');
+    await page.locator('.session-tab[data-id="one"]').dragTo(group);
+    await settled();
+    expect(puts).toHaveLength(1);
+    expect(puts[0].layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three', 'one']);
+    expect(await page.locator('.session-tab[data-id="one"]').count()).toBe(0);
+    await group.click();
+    await page.getByRole('menuitem', { name: 'One', exact: true }).click();
+    expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
   });
 
   it('drags a row between two rows of another group (upper half = before)', async () => {

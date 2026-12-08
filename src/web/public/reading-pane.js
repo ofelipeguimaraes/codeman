@@ -129,7 +129,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** Whether the view CAN show for the active session (skin and CLI), ignoring the user's choice. */
   _readingPaneEligible() {
-    if (!this._readingPaneSkin()) return false;
+    if (!this._readingPaneSkin() || this._tilesOwnTerminal?.()) return false;
     const session = this.sessions?.get(this.activeSessionId);
     if (!session) return false;
     return session.mode !== 'shell';

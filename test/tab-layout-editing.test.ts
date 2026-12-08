@@ -632,7 +632,7 @@ afterEach(() => {
 });
 
 describe('row actions in the vertical rail', () => {
-  it('offers group moves (and only "new group" before any group exists), never on the strip', () => {
+  it('offers group moves in the vertical rail and the header context menu', () => {
     installFetch();
     const flat = makeApp({ ...serverLayout(), groups: [], ungrouped: [s('s1'), s('s2'), s('s3')] });
     flat.openTabRailActionMenu({ preventDefault() {}, stopPropagation() {}, currentTarget: row('s1') }, 's1');
@@ -654,8 +654,10 @@ describe('row actions in the vertical rail', () => {
 
     document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
     app._fullRenderSessionTabs();
-    app.openTabRailActionMenu({ preventDefault() {}, stopPropagation() {}, currentTarget: row('s2') }, 's2');
-    expect(menuLabels()).toEqual(['Session options', 'Close session']);
+    expect(row('s2')).toBeNull();
+    app.openSessionTabContextMenu({ currentTarget: row('s3') }, 's3');
+    expect(menuLabels()).toEqual(['Rename tab', 'Move to "<Core & Ops>"', 'Move to "Later"', 'Move to new group']);
+    app.closeTabGroupMenu();
   });
 
   it('quotes group names, so a group called "New group" or "ungrouped" reads apart from the fixed entries', () => {
@@ -1449,7 +1451,7 @@ describe('server echoes and reloads', () => {
     expect(block?.[1]).toMatch(/opacity:\s*1/);
   });
 
-  it('leaves the flat rail byte-identical when the layout has no groups, and never edits off the rail', () => {
+  it('leaves the flat rail byte-identical when the layout has no groups and never edits in the sidebar', () => {
     installFetch();
     const noLayout = makeApp(null);
     noLayout._fullRenderSessionTabs();
@@ -1460,6 +1462,7 @@ describe('server echoes and reloads', () => {
     document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
     const strip = makeApp();
     document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+    strip.isSessionSidebarActive = () => true;
     expect(strip.editTabLayout({ type: 'renameGroup', groupId: 'gy', name: 'x' })).toBe(false);
     expect(win.fetch).not.toHaveBeenCalled();
   });

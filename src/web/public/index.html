@@ -1764,6 +1764,10 @@
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="sessionOptShowTabDetach" onchange="app.onSessionTabDetachToggle(this.checked)"><span class="slider"></span></label>
                   </div>
+                  <label class="set-row" id="sessionOptTabGroupRow" hidden>
+                    <span class="set-row-label">Tab group</span>
+                    <select id="sessionOptTabGroup" onchange="app.changeSessionTabGroup(this.value)"></select>
+                  </label>
                 </div>
               </div>
 

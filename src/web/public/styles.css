@@ -1254,6 +1254,44 @@ body.split-pane-resizing * {
   border-color: rgba(34, 197, 94, 0.18);
 }
 
+.session-tab-group .tab-layout-group-name {
+  min-width: 0;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.session-tab-group .tab-layout-group-name--renaming {
+  overflow: visible;
+}
+
+.session-tab-group .tab-group-logos {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  isolation: isolate;
+}
+
+.session-tab-group .tab-group-logos:empty,
+html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
+  display: none;
+}
+
+.session-tab-group .tab-group-logos > * + * {
+  margin-inline-start: -0.32rem;
+  box-shadow: 0 0 0 1px var(--bg-card);
+}
+
+.session-tab-group .tab-group-size {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.session-tab-group.tab-group-drop-target {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: -2px;
+}
+
 .session-tab:active {
   background: rgba(34, 197, 94, 0.12);
   box-shadow: 0 0 12px 4px rgba(34, 197, 94, 0.35), inset 0 0 8px 2px rgba(34, 197, 94, 0.15);
@@ -3401,6 +3439,25 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
   color: var(--text);
   text-align: left;
   cursor: pointer;
+}
+
+.tab-layout-group-action-menu {
+  max-height: min(60vh, 28rem);
+  max-width: calc(100vw - 16px);
+  overflow: auto;
+}
+
+.tab-layout-group-action-menu [role='menuitemcheckbox']::before {
+  content: '☐';
+  margin-inline-end: 0.5rem;
+}
+
+.tab-layout-group-action-menu [aria-checked='true']::before {
+  content: '☑';
+}
+
+#sessionOptTabGroupRow[hidden] {
+  display: none;
 }
 
 .tab-rail-action-menu button:hover,

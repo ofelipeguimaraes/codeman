@@ -3507,6 +3507,7 @@ Object.assign(CodemanApp.prototype, {
     // Per-tab pop-out override state (see _tabDetachOverrides above).
     const detachToggle = document.getElementById('sessionOptShowTabDetach');
     if (detachToggle) detachToggle.checked = this.hasTabDetachOverride(sessionId);
+    this.refreshSessionTabGroupOptions?.();
 
     // Reset to an appropriate tab — Summary for external CLIs (Respawn/Ralph are Claude-only)
     const isAltMode = isExternalCliSession(session.mode);

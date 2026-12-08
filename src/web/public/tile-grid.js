@@ -417,6 +417,7 @@ Object.assign(CodemanApp.prototype, {
     document.querySelector('.main')?.classList.add('tiles-active');
     // Selecting a tile never reaches selectSession(), so the chat view is told here.
     this._chatViewSync?.();
+    this.refreshReadingPane?.();
     const section = this._tileGridSection();
     this.hideWelcome();
     // Mount every tile and lay the grid out BEFORE any tile connects, so each
@@ -507,6 +508,7 @@ Object.assign(CodemanApp.prototype, {
     grid.autoZoom = false;
     document.querySelector('.main')?.classList.remove('tiles-active');
     this._chatViewSync?.();
+    this.refreshReadingPane?.();
     const section = document.getElementById('tileGrid');
     if (section) {
       section.style.gridTemplateColumns = '';
@@ -1819,20 +1821,27 @@ Object.assign(CodemanApp.prototype, {
    * replacing whatever it showed. Opening the grid is the app's choice of
    * focus, so no idle alert is spent.
    */
-  openGroupAsTiles(groupId) {
-    const group = (this.tabLayout?.groups || []).find((g) => g.id === groupId);
+  openGroupAsTiles(groupId, selectedIds) {
+    const group =
+      this._headerTabGroups?.().find((g) => g.id === groupId) ||
+      (this.tabLayout?.groups || []).find((g) => g.id === groupId);
     if (!group || !this.canOpenTileGrid()) return false;
     const capacity = this._tileGridLimit().capacity;
-    const ids = (group.refs || [])
-      .filter((ref) => ref.kind === 'session')
-      .map((ref) => ref.id)
-      .filter((id) => this.sessions.has(id) && !this.detachedSessions?.has(id))
+    const selected = selectedIds ? new Set(selectedIds) : null;
+    const ids = this._tileGroupSessionIds(group.refs || [])
+      .filter((id) => !selected || selected.has(id))
       .slice(0, capacity);
     if (ids.length === 0) {
       this.showToast?.('This group has no session to show as tiles', 'info');
       return false;
     }
     return this._replaceTileGrid(ids);
+  },
+
+  _tileGroupSessionIds(refs) {
+    return refs
+      .filter((ref) => ref.kind === 'session' && this.sessions.has(ref.id) && !this.detachedSessions?.has(ref.id))
+      .map((ref) => ref.id);
   },
 
   /**
