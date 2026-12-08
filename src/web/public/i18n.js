@@ -683,8 +683,8 @@
       '运行旁的项目框显示的内容：项目名称，或其文件夹（位于主目录内时以 ~ 开头，如 ~/projects/codeman，否则为完整路径）。默认显示名称。',
     'Folder path': '文件夹路径',
     'Case git info': '项目 Git 信息',
-    "Claude and ChatGPT skins: beside the case box, the case's branch, files not committed and worktrees; click it for the repository's details. Read only. Off by default.":
-      'Claude 与 ChatGPT 皮肤：在项目框旁显示该项目的分支、未提交的文件和工作树；点击可查看仓库详情。只读。默认关闭。',
+    'In inspired themes, shows the branch, uncommitted files and worktrees beside the case picker. Click to view repository details. Off by default.':
+      '在灵感主题中，项目选择器旁会显示分支、未提交的文件和工作树。点击可查看仓库详情。默认关闭。',
     'Seconds between runs for a session that has no override of its own (30 to 3600, default 300). Only a session that is on (here, or in Session Options → Git) is fetched, and sessions sharing one folder are fetched by one run.':
       '没有自己覆盖设置的会话，两次运行之间的秒数（30 到 3600，默认 300）。只有已开启的会话（这里，或在“会话选项 → Git”）才会被拉取，共用一个文件夹的会话由一次运行拉取。',
     'Fetch git status': '拉取 Git 状态',

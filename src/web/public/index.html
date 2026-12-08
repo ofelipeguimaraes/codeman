@@ -971,7 +971,7 @@
               >
               <div id="quickStartCaseList" class="case-combobox-list hidden" role="listbox"></div>
             </div>
-            <!-- The case's git state (Claude and ChatGPT skins only; hidden when the folder is no
+            <!-- The case's git state (inspired themes only; hidden when the folder is no
                  repository): branch, files not committed, worktrees. Read only (refreshCaseGitChip). -->
             <button type="button" class="case-git-chip" id="caseGitChip" onclick="app.openCaseGitWindow()" aria-haspopup="dialog" hidden></button>
             <select id="quickStartCase" class="toolbar-select case-native-select" title="Select case" aria-hidden="true" tabindex="-1">
@@ -1027,7 +1027,7 @@
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             <span class="mobile-case-label"><bdi id="mobileCaseName">Case</bdi></span>
           </button>
-          <!-- The phone's case git button (Claude and ChatGPT skins): the desktop chip's copy, icon only,
+          <!-- The phone's case git button (inspired themes): the desktop chip's copy, icon only,
                with a check or mark and the worktree count as badges (refreshCaseGitChip). -->
           <button type="button" class="case-git-chip case-git-chip--phone" id="caseGitChipMobile" onclick="app.openCaseGitWindow()" aria-haspopup="dialog" hidden></button>
           <button class="btn-case-settings-mobile" id="btnCaseSettingsMobile" onclick="app.toggleCaseSettingsMobile()" title="Case settings"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -2546,7 +2546,7 @@
                   <div class="set-row" data-search="git case branch changes worktree chip repository bottom bar toolbar">
                     <div class="set-row-text">
                       <span class="set-row-label">Case git info <span class="set-scope">synced</span></span>
-                      <span class="set-row-desc">Claude and ChatGPT skins: beside the case box, the case's branch, files not committed and worktrees; click it for the repository's details. Read only. Off by default.</span>
+                      <span class="set-row-desc">In inspired themes, shows the branch, uncommitted files and worktrees beside the case picker. Click to view repository details. Off by default.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsShowCaseGit"><span class="slider"></span></label>
                   </div>

@@ -358,8 +358,8 @@ window.CodemanPtBr = Object.freeze({
   'CJK input (Enter = send, Esc = clear)': 'Entrada CJK (Enter = enviar, Esc = limpar)',
   'Classic (default)': 'Clássico (padrão)',
   Claude: 'Claude',
-  "Claude and ChatGPT skins: beside the case box, the case's branch, files not committed and worktrees; click it for the repository's details. Read only. Off by default.":
-    'Nos temas Claude e ChatGPT, mostra o branch, os arquivos sem commit e os worktrees ao lado do seletor de casos. Clique para ver o repositório.',
+  'In inspired themes, shows the branch, uncommitted files and worktrees beside the case picker. Click to view repository details. Off by default.':
+    'Nos temas inspirados, mostra o branch, os arquivos sem commit e os worktrees ao lado do seletor de casos. Clique para ver os detalhes do repositório. Desativado por padrão.',
   'Claude CLI': 'Claude CLI',
   'Claude Code': 'Claude Code',
   'Claude login expired on the server. Run a Claude session to refresh it.':
