@@ -126,7 +126,7 @@ describe('conversation view in Brazilian Portuguese', () => {
     app._renderReadingPane('session', messages);
     // Only the turn with commentary gets one, right before its last fragment.
     expect(dividers()).toHaveLength(1);
-    expect(dividers()[0].textContent).toBe('Resposta final');
+    expect(dividers()[0].textContent).toBe('Última resposta');
     expect(dividers()[0].getAttribute('role')).toBe('separator');
     expect((dividers()[0].nextElementSibling as HTMLElement).textContent).toBe('Found the cause');
 

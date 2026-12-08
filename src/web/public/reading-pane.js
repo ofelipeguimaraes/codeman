@@ -529,7 +529,7 @@ Object.assign(CodemanApp.prototype, {
     divider.className = 'rp-final-divider';
     divider.setAttribute('role', 'separator');
     const label = document.createElement('span');
-    label.textContent = this._rpT('Final answer');
+    label.textContent = this._rpT('Last response');
     divider.setAttribute('aria-label', label.textContent);
     divider.appendChild(label);
     return divider;
