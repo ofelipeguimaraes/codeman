@@ -217,7 +217,11 @@ describe('grouped rail editing in Chromium', () => {
       await group.locator('.tab-group-logos .codex').evaluate((el) => el.getBoundingClientRect().right)
     );
     await group.click();
-    await page.getByRole('menuitem', { name: 'One', exact: true }).click();
+    const member = page.getByRole('menuitem', { name: 'One', exact: true });
+    const menuLogo = member.locator('.run-mode-dot.antigravity');
+    expect(await menuLogo.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(8);
+    expect(await menuLogo.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\(/);
+    await member.click();
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
     await group.click();
     expect(await page.getByRole('separator').count()).toBe(1);
