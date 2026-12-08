@@ -1147,7 +1147,7 @@ const ANTIGRAVITY: CliEntry = {
     },
     // The agy footer lists permission mode, model, then optional reasoning effort.
     modelDetect: {
-      screenLine: String.raw`(?:^|\n) *(?:\? for shortcuts|esc to cancel) {2,}(?:(?:auto|ask|plan|yolo|manual|accept-edits) · )?([^·\n]+?)(?: · |$)`,
+      screenLine: String.raw`(?:^|\n) *(?:\? for shortcuts|esc to cancel) {2,}(?=[^\n]* · )(?:(?:auto|ask|plan|yolo|manual|accept-edits) · )?([^·\n]+?)(?: · |$)`,
       screenLines: 4,
       rejectWords: ['auto', 'ask', 'plan', 'yolo', 'manual', 'accept-edits', 'low', 'medium', 'high', 'xhigh', 'max'],
     },

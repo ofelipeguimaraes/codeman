@@ -178,6 +178,7 @@ describe('readScreenModel', () => {
     expect(read('esc to cancel   plan · Claude Opus 5.5')).toBe('Claude Opus 5.5');
     expect(read('? for shortcuts   Gemini 4 Carbon · medium')).toBe('Gemini 4 Carbon');
     expect(read('? for shortcuts   auto · high')).toBeUndefined();
+    expect(read('? for shortcuts   aut\no · Gemini 4 Carbon · medium')).toBeUndefined();
   });
   it("reads dsh's model off the row under its composer", () => {
     expect(readScreenModel(DSH_LIVE, DSH, DSH_ROWS)).toBe('qwen3.8-27b');

@@ -863,12 +863,16 @@ Object.assign(CodemanApp.prototype, {
     const nativeStatus = footer?.find((line) => nativeFooter.test(line))?.match(nativeFooter)?.[1];
     const fields = nativeStatus?.split(/\s+·\s+/) || [];
     const isAgy = session?.mode === 'antigravity';
+    const hasModelField = !isAgy || fields.length > 1;
     if (isAgy && /^(auto|ask|plan|yolo|manual|accept-edits)$/i.test(fields[0])) fields.shift();
-    const nativeModel = isAgy && /^(low|medium|high|xhigh|max)$/i.test(fields[0]) ? undefined : fields[0];
+    const nativeModel = hasModelField && !(isAgy && /^(low|medium|high|xhigh|max)$/i.test(fields[0])) ? fields[0] : '';
+    const reportedModel = window.CodemanSessionHarness?.describeSessionHarness(
+      session,
+      window.__codemanCliCatalog
+    )?.model;
+    // The parked xterm can wrap agy's right-aligned status across two rows.
     let model =
-      nativeModel ||
-      window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model ||
-      '';
+      (isAgy && session.displayModel?.source === 'screen' && reportedModel) || nativeModel || reportedModel || '';
     if (!model && session?.mode !== 'shell') {
       const first = String(footer?.[0] || '')
         .split(/\s+·\s+|\s{2,}/)[0]

@@ -20,11 +20,12 @@ const html = read('index.html');
 const source = read('reading-pane.js');
 const app = read('app.js');
 
-function loadMixin(skin: string) {
+function loadMixin(skin: string, modelChip?: { hidden: boolean; querySelector: () => { textContent: string } }) {
   const proto: Record<string, unknown> = {};
   const context = vm.createContext({
     CodemanApp: { prototype: proto },
-    document: { documentElement: { dataset: { skin } } },
+    document: { documentElement: { dataset: { skin } }, getElementById: () => modelChip },
+    window: { CodemanSessionHarness: { describeSessionHarness: (session: any) => session?.displayModel } },
     localStorage: { getItem: () => null },
   });
   vm.runInContext(source, context, { filename: 'reading-pane.js' });
@@ -42,10 +43,22 @@ function loadMixin(skin: string) {
     };
     _splitReadingPanePrompt: (raw: string) => { text: string; uploads: string[] };
     _readingPaneBackgroundWork: (footer: string[], runningAgents?: number) => string;
+    _renderReadingPaneModel: (session: unknown, footer: string[]) => void;
   };
 }
 
 describe('reading pane', () => {
+  it('keeps the reported Antigravity model when the footer wraps mid-field', () => {
+    const name = { textContent: '' };
+    const chip = { hidden: true, querySelector: () => name };
+    const app = loadMixin('chatgpt-like-light', chip);
+    const session = { mode: 'antigravity', displayModel: { model: 'Gemini 4 Carbon', source: 'screen' } };
+    app._renderReadingPaneModel(session, ['? for shortcuts   aut', 'o · Gemini 4 Carbon · medium']);
+    expect(name.textContent).toBe('Gemini 4 Carbon');
+    expect(chip.hidden).toBe(false);
+    app._renderReadingPaneModel({ mode: 'antigravity' }, ['? for shortcuts   auto · Claude Opus 5.5 · high']);
+    expect(name.textContent).toBe('Claude Opus 5.5');
+  });
   it('names the work that goes on after a turn, from the status lines and the running subagents', () => {
     const m = loadMixin('claude-like-light');
     expect(m._readingPaneBackgroundWork(['bypass permissions on · 2 shells, 1 monitor · ↓ to manage'])).toBe(
