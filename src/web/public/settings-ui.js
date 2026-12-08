@@ -4788,12 +4788,12 @@ Object.assign(CodemanApp.prototype, {
     const settings = this.loadAppSettingsFromStorage();
     const defaults = this.getDefaultSettings();
     const chosen = settings.skin ?? defaults.skin ?? 'daylight-blue';
-    // ChatGPT-like and Claude-like follow the system's light or dark mode: the page
+    // Product-inspired skins follow the system's light or dark mode: the page
     // carries the resolved variant, and a change of the system mode re-applies it.
     const skin = resolveCodemanSkin(chosen);
     document.documentElement.setAttribute('data-skin', skin);
     window.__codemanSkin = skin;
-    // The case box's width and git chip exist only under the Claude and ChatGPT skins.
+    // The case box's width and git chip exist under the product-inspired skins.
     this.fitCasePickerWidth?.();
     void this.refreshCaseGitChip?.();
     if (!this._skinSchemeWatch && typeof window.matchMedia === 'function') {

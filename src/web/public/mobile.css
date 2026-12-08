@@ -3440,7 +3440,7 @@ html.mobile-init .file-browser-panel {
 /* Light-skin compatibility for mobile-only chrome. These components predate
    the shared skin system and intentionally retain their original dark values
    for the three dark skins above. */
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.header, .toolbar, .keyboard-accessory-bar) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.header, .toolbar, .keyboard-accessory-bar) {
   background: var(--glass-bg);
   border-color: var(--glass-border);
   color: var(--text);
@@ -3452,13 +3452,13 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
    both stylesheets and repainted the armed modifier back to a resting button on
    all four light skins. Excluding the state here fixes phone and tablet at once;
    adding a class to the armed rules would only have moved the tie. */
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-voice-mobile, .btn-attach-mobile, .btn-settings-mobile, .btn-toolbar.btn-shell, .accessory-btn:not(.armed)) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-voice-mobile, .btn-attach-mobile, .btn-settings-mobile, .btn-toolbar.btn-shell, .accessory-btn:not(.armed)) {
   background: var(--control-bg);
   border-color: var(--control-border);
   color: var(--text-dim);
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-voice-mobile:active, .btn-attach-mobile:active, .btn-settings-mobile:active, .btn-toolbar.btn-shell:hover, .btn-toolbar.btn-shell:active, .accessory-btn:active) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-voice-mobile:active, .btn-attach-mobile:active, .btn-settings-mobile:active, .btn-toolbar.btn-shell:hover, .btn-toolbar.btn-shell:active, .accessory-btn:active) {
   background: var(--control-bg-hover);
   border-color: var(--control-border-hover);
   color: var(--text);
@@ -3467,92 +3467,92 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 /* Attach's press feedback comes from its wrapper (the file input over the button
    takes the press). Kept out of the :is() list above on purpose: a descendant
    selector there would raise that list's specificity for every button in it. */
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) .btn-attach-mobile-wrap:active .btn-attach-mobile {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) .btn-attach-mobile-wrap:active .btn-attach-mobile {
   background: var(--control-bg-hover);
   border-color: var(--control-border-hover);
   color: var(--text);
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-claude, .btn-toolbar.btn-run-gear.mode-claude) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-claude, .btn-toolbar.btn-run-gear.mode-claude) {
   background: linear-gradient(135deg, var(--accent-grad-a), var(--accent-grad-b));
   border-color: var(--accent);
   color: var(--accent-ink);
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-opencode, .btn-toolbar.btn-run-gear.mode-opencode) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-opencode, .btn-toolbar.btn-run-gear.mode-opencode) {
   background: linear-gradient(135deg, var(--accent-d), var(--accent-grad-b));
   border-color: var(--accent);
   color: var(--accent-ink);
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-gemini, .btn-toolbar.btn-run-gear.mode-gemini) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-gemini, .btn-toolbar.btn-run-gear.mode-gemini) {
   background: linear-gradient(135deg, #174ea6, #4f46e5);
   border-color: #315fc3;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-antigravity, .btn-toolbar.btn-run-gear.mode-antigravity) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-antigravity, .btn-toolbar.btn-run-gear.mode-antigravity) {
   background: linear-gradient(135deg, #0e7490, #0891b2);
   border-color: #155e75;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-pi, .btn-toolbar.btn-run-gear.mode-pi) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-pi, .btn-toolbar.btn-run-gear.mode-pi) {
   background: linear-gradient(135deg, #be185d, #db2777);
   border-color: #9d174d;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-omp, .btn-toolbar.btn-run-gear.mode-omp) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-omp, .btn-toolbar.btn-run-gear.mode-omp) {
   background: linear-gradient(135deg, #4f46e5, #6366f1);
   border-color: #4338ca;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-copilot, .btn-toolbar.btn-run-gear.mode-copilot) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-copilot, .btn-toolbar.btn-run-gear.mode-copilot) {
   background: linear-gradient(135deg, #6d28d9, #8b5cf6);
   border-color: #5b21b6;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-grok, .btn-toolbar.btn-run-gear.mode-grok) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-grok, .btn-toolbar.btn-run-gear.mode-grok) {
   background: linear-gradient(135deg, #27272a, #52525b);
   border-color: #18181b;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-deepseek, .btn-toolbar.btn-run-gear.mode-deepseek) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-deepseek, .btn-toolbar.btn-run-gear.mode-deepseek) {
   background: linear-gradient(135deg, #2740c4, #4d6bfe);
   border-color: #1b2a8f;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.btn-toolbar.btn-run.mode-jcode, .btn-toolbar.btn-run-gear.mode-jcode) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.btn-toolbar.btn-run.mode-jcode, .btn-toolbar.btn-run-gear.mode-jcode) {
   background: linear-gradient(135deg, #92400e, #d97706);
   border-color: #78350f;
   color: #ffffff;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) .btn-toolbar.btn-run-gear {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) .btn-toolbar.btn-run-gear {
   border-left-color: var(--control-border-hover) !important;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.case-settings-popover-mobile, .mobile-case-picker-sheet) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.case-settings-popover-mobile, .mobile-case-picker-sheet) {
   background: var(--floating-bg);
   border-color: var(--control-border);
   color: var(--text);
   box-shadow: var(--elevated-shadow);
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.case-settings-popover-mobile .checkbox-inline, #createCaseModal .form-row label) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.case-settings-popover-mobile .checkbox-inline, #createCaseModal .form-row label) {
   color: var(--text);
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) .case-settings-popover-mobile .form-hint {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) .case-settings-popover-mobile .form-hint {
   color: var(--text-muted);
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) .mobile-case-picker .modal-backdrop {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) .mobile-case-picker .modal-backdrop {
   background: var(--modal-backdrop);
 }
 
@@ -3623,7 +3623,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   }
 
   /* Light skins darken on press instead of brightening (white on white reads as nothing). */
-  html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(.toolbar .btn-toolbar:active, .btn-voice-mobile:active, .btn-attach-mobile-wrap:active .btn-attach-mobile, .btn-settings-mobile:active, .accessory-btn:active) {
+  html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(.toolbar .btn-toolbar:active, .btn-voice-mobile:active, .btn-attach-mobile-wrap:active .btn-attach-mobile, .btn-settings-mobile:active, .accessory-btn:active) {
     filter: brightness(0.9);
   }
 }
@@ -4526,48 +4526,48 @@ html[data-session-list="sidebar"] .session-sidebar .session-tab .tab-close {
   line-height: 1;
 }
 
-/* Product skins (ChatGPT-like, Claude-like), light and dark: the phone-only toolbar
+/* Product-inspired skins, light and dark: the phone-only toolbar
    buttons take the skin's palette like the rest of the toolbar. Enter is a soft tint
    of the skin's colour (the same treatment as Run Shell, styles.css); Attach, the mic,
    the settings gear and the keyboard bar's keys are the skin's neutral controls. The
    `body` and !important lift these over the stock phone rules, which are !important
    on Enter and blue on the dark skins. A recording mic keeps its red. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-enter {
+html[data-skin*='-like-'] body .btn-toolbar.btn-enter {
   background: rgba(var(--accent-rgb), 0.1) !important;
   border: 1px solid rgba(var(--accent-rgb), 0.28) !important;
   color: var(--accent) !important;
 }
 /* The return arrow before the word, then a space: the button widens for it. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-enter {
+html[data-skin*='-like-'] body .btn-toolbar.btn-enter {
   width: auto;
   min-width: 54px;
   gap: 5px;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .btn-enter-icon {
+html[data-skin*='-like-'] .btn-enter-icon {
   display: inline-block;
   flex: none;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-enter:is(:hover, :active) {
+html[data-skin*='-like-'] body .btn-toolbar.btn-enter:is(:hover, :active) {
   background: rgba(var(--accent-rgb), 0.18) !important;
   border-color: rgba(var(--accent-rgb), 0.42) !important;
   color: var(--accent) !important;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body :is(.btn-voice-mobile:not(.recording), .btn-attach-mobile, .btn-settings-mobile, .accessory-btn:not(.armed)) {
+html[data-skin*='-like-'] body :is(.btn-voice-mobile:not(.recording), .btn-attach-mobile, .btn-settings-mobile, .accessory-btn:not(.armed)) {
   background: var(--control-bg);
   border-color: var(--control-border);
   color: var(--text-dim);
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body :is(.btn-voice-mobile:not(.recording):active, .btn-attach-mobile-wrap:active .btn-attach-mobile, .btn-settings-mobile:active, .accessory-btn:not(.armed):active) {
+html[data-skin*='-like-'] body :is(.btn-voice-mobile:not(.recording):active, .btn-attach-mobile-wrap:active .btn-attach-mobile, .btn-settings-mobile:active, .accessory-btn:not(.armed):active) {
   background: var(--control-bg-hover);
   border-color: var(--control-border-hover);
   color: var(--text);
 }
 /* The gear is the ⚙ character, which phones draw as a grey colour emoji that no
    palette reaches. Here it becomes a line icon in the button's own colour. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-settings-mobile {
+html[data-skin*='-like-'] body .btn-settings-mobile {
   font-size: 0;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-settings-mobile::before {
+html[data-skin*='-like-'] body .btn-settings-mobile::before {
   content: '';
   width: 14px;
   height: 14px;
@@ -4576,12 +4576,12 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-setti
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3Cpath d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-/* Claude and ChatGPT skins, phones: the header strip clips its overflow and was
+/* Product-inspired skins on phones: the header strip clips its overflow and was
    exactly as tall as a tab, so an alert tab's thicker border and glow were cut at
    the top, the bottom and the right end. Room around the tabs, taken back with
    negative margins so the header keeps its height. */
 @media (max-width: 768px) {
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header .session-tabs {
+  html[data-skin*='-like-'] .header .session-tabs {
     padding: 6px 12px 6px 4px;
     margin: -6px -12px -6px -4px;
     height: auto;

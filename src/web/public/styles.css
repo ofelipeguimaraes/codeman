@@ -443,6 +443,62 @@ html[data-skin="claude-like-light"] {
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
+/* Gemini-inspired palettes. Cool neutrals keep the gradient accents focused. */
+html[data-skin^="gemini-like"] {
+  --btn-radius: 12px;
+  --ui-font: 'Manrope', system-ui, sans-serif;
+}
+
+html[data-skin="gemini-like-dark"] {
+  --bg-dark: #141824; --bg-card: #1c2233; --bg-input: #222a3e; --bg-hover: #2b3550;
+  --border: #303a55; --border-light: #475475;
+  --text: #e5eaff; --text-dim: #b9c3e2; --text-muted: #9aa8cc;
+  --accent: #b6c9ff; --accent-hover: #cedbff; --accent-rgb: 182, 201, 255;
+  --accent-d: #9bb6ff; --emerald: #afd4ff; --teal: #9bb6ff;
+  --accent-soft: #7ee0b7; --accent-ink: #18213a;
+  --accent-grad-a: #a8c6ff; --accent-grad-b: #ceb5ff;
+  --run-hover-a: #c6dbff; --run-hover-b: #decaff; --gear-hover: #b7ccff;
+  --ring-glow: 0 0 14px -3px rgb(163 183 255 / 50%);
+  --term-bg: #141824;
+  --green: #7ee0b7; --yellow: #f8ca83; --red: #ffa3ae;
+  --glass-bg: rgb(28 34 51 / 94%); --glass-border: #323d58;
+  --control-bg: #242c42; --control-bg-hover: #303b57;
+  --control-border: #394460; --control-border-hover: #556383;
+  --floating-bg: #252d44;
+  --banner-bg-a: #252d44; --banner-bg-b: #1c2233;
+  --session-red: #ffa3ae; --session-orange: #f5ae84; --session-yellow: #f8ca83;
+  --session-green: #7ee0b7; --session-blue: #a4bfff; --session-purple: #dabcfd; --session-pink: #f5b3db;
+  --gemini-glow: #262950;
+  --gemini-bubble: #2d3d65;
+}
+
+html[data-skin="gemini-like-light"] {
+  color-scheme: light;
+  --bg-dark: #f5f7ff; --bg-card: #ffffff; --bg-input: #eef2fc; --bg-hover: #e3eafb;
+  --border: #d8e0f2; --border-light: #b9c7e4;
+  --text: #202841; --text-dim: #465575; --text-muted: #596887;
+  --accent: #394ca6; --accent-hover: #263b8c; --accent-rgb: 57, 76, 166;
+  --accent-d: #304397; --emerald: #2e629a; --teal: #31529a;
+  --accent-soft: #126748; --accent-ink: #ffffff;
+  --accent-grad-a: #3057aa; --accent-grad-b: #68499f;
+  --run-hover-a: #26468d; --run-hover-b: #52397f; --gear-hover: #364a94;
+  --ring-glow: 0 0 14px -3px rgb(75 99 189 / 34%);
+  --term-bg: #f5f7ff;
+  --green: #126748; --yellow: #78550e; --red: #ad274d;
+  --glass-bg: rgb(250 251 255 / 94%); --glass-border: #dae2f4;
+  --control-bg: #edf1fc; --control-bg-hover: #e1e9fd;
+  --control-border: #d2ddf3; --control-border-hover: #a7b8e0;
+  --floating-bg: #fbfcff;
+  --banner-bg-a: #ffffff; --banner-bg-b: #edf2ff;
+  --modal-backdrop: rgb(23 32 65 / 30%);
+  --elevated-shadow: 0 16px 48px rgb(36 48 96 / 14%), 0 2px 8px rgb(36 48 96 / 8%);
+  --subtle-shadow: 0 -1px 3px rgb(36 48 96 / 12%), 0 -4px 16px rgb(36 48 96 / 6%);
+  --session-red: #ad274d; --session-orange: #9b4b22; --session-yellow: #78550e;
+  --session-green: #126748; --session-blue: #284ead; --session-purple: #7046a6; --session-pink: #a44283;
+  --gemini-glow: #e6e9fd;
+  --gemini-bubble: #e5ecff;
+}
+
 /* Claude speaks in a serif: its greeting and its answers are set in one. */
 html:is([data-skin="claude-like-dark"], [data-skin="claude-like-light"]) :is(.welcome-title, .rv-text) {
   font-family: var(--skin-serif);
@@ -454,10 +510,10 @@ html:is([data-skin="claude-like-dark"], [data-skin="claude-like-light"]) .welcom
 
 /* Components that predate skin tokens used literal dark glass fills. Keep
    their structure, but make those elevated surfaces coherent in light mode. */
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) {
   scrollbar-color: var(--border-light) var(--bg-input);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(
   .modal-content,
   .ralph-dropdown,
   .ralph-panel.detached,
@@ -470,7 +526,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   color: var(--text);
   box-shadow: var(--elevated-shadow);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(
   .cron-job-row,
   #cronModal .form-row-switch.cron-switch-row,
   .cron-weekdays label
@@ -478,7 +534,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
   background: var(--control-bg);
   border-color: var(--control-border);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(
   .cron-job-row:hover,
   .cron-weekdays label:hover
 ) {
@@ -491,27 +547,27 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
    1.0–1.9:1 once the tint sits on a light surface — the search filter chips
    literally vanish. Re-point the ink at each skin's own dark tokens and keep
    the tint as the category signal. */
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(
   .search-filter-chip.active,
   .search-badge-session,
   .history-view-all-btn
 ) {
   color: var(--accent-d);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(
   .search-badge-file,
   .tunnel-panel-btn.btn-start,
   .voice-provider-status.active
 ) {
   color: var(--green);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(
   .ralph-task-priority.priority-p1,
   .ralph-circuit-breaker.half-open
 ) {
   color: var(--yellow);
 }
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) :is(
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) :is(
   .search-badge-event,
   .respawn-state,
   .history-detail-path,
@@ -10109,7 +10165,7 @@ kbd {
   transform: none;
 }
 
-html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin="chatgpt-like-light"], [data-skin="claude-like-light"]) .security-notice {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) .security-notice {
   --notice-ink: color-mix(in srgb, var(--yellow) 85%, black);
 }
 
@@ -14505,7 +14561,7 @@ html:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="cat
 }
 
 @media (min-width: 768px) {
-  html:is([data-skin^='claude-like'], [data-skin^='chatgpt-like']) #appSettingsModal .set-row.desktop-plan-usage-settings {
+  html[data-skin*='-like-'] #appSettingsModal .set-row.desktop-plan-usage-settings {
     display: flex;
   }
 
@@ -22324,12 +22380,7 @@ html[data-tile-anim="soft"] .tile-grid-ghosts.tile-grid-ghosts--release:not(.til
 }
 
 /* A white button is gone on a pale page, so the light skins turn it over. */
-html[data-skin='paper-gray'],
-html[data-skin='solarized-light'],
-html[data-skin='catppuccin-latte'],
-html[data-skin='rose-pine-dawn'],
-html[data-skin='chatgpt-like-light'],
-html[data-skin='claude-like-light'] {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) {
   --lm-brand: #2a3140;
   --lm-context: #1c6fb8;
   --lm-amber: #a86a00;
@@ -25400,6 +25451,30 @@ html[data-skin='claude-like-dark'] .reading-pane {
   --rp-code-bg: #141414;
   --rp-inline-code: #303030;
 }
+
+html[data-skin^='gemini-like'] :is(.welcome-overlay, .mobile-overview),
+.reading-pane[data-site='gemini'] {
+  background-color: var(--bg-dark);
+  background-image: radial-gradient(ellipse 75% 18rem at 50% 0%, var(--gemini-glow), transparent);
+}
+
+.reading-pane[data-site='gemini'] {
+  --rp-bubble: var(--gemini-bubble);
+  --rp-composer: var(--bg-card);
+  --rp-code-bg: var(--bg-input);
+  --rp-inline-code: var(--control-bg);
+  --rp-send-bg: linear-gradient(135deg, var(--accent-grad-a), var(--accent-grad-b));
+  --rp-send-ink: var(--accent-ink);
+}
+
+.reading-pane[data-site='gemini'] .rp-activity-dot {
+  background: linear-gradient(135deg, var(--accent-grad-a), var(--accent-grad-b));
+}
+
+.reading-pane[data-site='gemini'] .rv-text a {
+  color: var(--accent);
+  border-bottom-color: transparent;
+}
 .reading-pane-body {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -26456,7 +26531,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 /* The brand in the header, set the way the sites set theirs: a large, heavy
    wordmark in the text colour (ChatGPT's system sans, Claude's serif). Whatever
    the instance is named, its name is the wordmark. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header-brand .logo {
+html[data-skin*='-like-'] .header-brand .logo {
   color: var(--text);
   text-shadow: none;
   filter: none;
@@ -26470,7 +26545,7 @@ html[data-skin^='claude-like'] .header-brand .logo {
   font: 500 1.55rem/1 var(--skin-serif, Georgia, serif);
   letter-spacing: -0.015em;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header-brand .logo:hover {
+html[data-skin*='-like-'] .header-brand .logo:hover {
   color: var(--text);
   text-shadow: none;
   filter: none;
@@ -26484,7 +26559,7 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .header-brand .
 .history-dock-toggle {
   display: none;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions {
+html[data-skin*='-like-'] .history-sessions {
   position: absolute;
   left: 50%;
   bottom: 16px;
@@ -26495,7 +26570,7 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessio
   align-items: center;
   z-index: 2;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-toggle {
+html[data-skin*='-like-'] .history-dock-toggle {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -26512,7 +26587,7 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-t
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-toggle:hover {
+html[data-skin*='-like-'] .history-dock-toggle:hover {
   color: var(--text);
   border-color: var(--border-light);
   background: var(--bg-hover);
@@ -26520,23 +26595,23 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-t
 .history-dock-chevron {
   transition: transform 0.2s ease;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-dock-open .history-dock-chevron {
+html[data-skin*='-like-'] .history-dock-open .history-dock-chevron {
   transform: rotate(180deg);
 }
 /* Folded: only the pill. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions:not(.history-dock-open) {
+html[data-skin*='-like-'] .history-sessions:not(.history-dock-open) {
   width: max-content;
   max-width: calc(100% - 32px);
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions:not(.history-dock-open) > :not(.history-dock-toggle) {
+html[data-skin*='-like-'] .history-sessions:not(.history-dock-open) > :not(.history-dock-toggle) {
   display: none !important;
 }
 /* Open: a sheet that rises above the pill. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open > :not(.history-dock-toggle) {
+html[data-skin*='-like-'] .history-sessions.history-dock-open > :not(.history-dock-toggle) {
   width: 100%;
   box-sizing: border-box;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open {
+html[data-skin*='-like-'] .history-sessions.history-dock-open {
   padding: 16px 16px 0;
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -26544,10 +26619,10 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessio
   box-shadow: var(--elevated-shadow);
   animation: history-dock-rise 0.22s ease-out;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open .history-dock-toggle {
+html[data-skin*='-like-'] .history-sessions.history-dock-open .history-dock-toggle {
   margin: 8px 0 12px;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open .history-list {
+html[data-skin*='-like-'] .history-sessions.history-dock-open .history-list {
   min-height: 0;
   overflow-y: auto;
 }
@@ -26562,40 +26637,40 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessio
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .history-sessions.history-dock-open {
+  html[data-skin*='-like-'] .history-sessions.history-dock-open {
     animation: none;
   }
 }
 
-/* Product skins (ChatGPT-like, Claude-like): every Run button wears the skin's own
+/* Product-inspired skins: every Run button wears the skin's own
    colour whatever the CLI is, so Run CC, Run CX and the rest look alike, and Run
    Shell is a soft tint of that same colour instead of a foreign green. The extra
    `body` keeps these above the per-CLI rules of the non-og block, which tie on
    specificity otherwise. Other skins keep a colour per CLI. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run[class*='mode-'] {
+html[data-skin*='-like-'] body .btn-toolbar.btn-run[class*='mode-'] {
   background: linear-gradient(135deg, var(--accent-grad-a), var(--accent-grad-b));
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run-gear[class*='mode-'] {
+html[data-skin*='-like-'] body .btn-toolbar.btn-run-gear[class*='mode-'] {
   background: var(--accent-d);
   border-color: var(--accent);
   color: var(--accent-ink);
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run[class*='mode-']:hover {
+html[data-skin*='-like-'] body .btn-toolbar.btn-run[class*='mode-']:hover {
   background: linear-gradient(135deg, var(--run-hover-a), var(--run-hover-b));
   box-shadow: 0 0 14px -2px rgba(var(--accent-rgb), 0.45);
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run-gear[class*='mode-']:hover {
+html[data-skin*='-like-'] body .btn-toolbar.btn-run-gear[class*='mode-']:hover {
   background: var(--gear-hover);
   box-shadow: none;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell {
+html[data-skin*='-like-'] body .btn-toolbar.btn-shell {
   background: rgba(var(--accent-rgb), 0.1);
   border-color: rgba(var(--accent-rgb), 0.28);
   color: var(--accent);
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell:hover {
+html[data-skin*='-like-'] body .btn-toolbar.btn-shell:hover {
   background: rgba(var(--accent-rgb), 0.16);
   border-color: rgba(var(--accent-rgb), 0.4);
 }
@@ -27054,7 +27129,7 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
   }
 }
 
-/* ===== Bottom bar: icons under the Claude and ChatGPT skins =====
+/* ===== Bottom bar: icons under the product-inspired skins =====
    Run shows the logo of the CLI it starts and Run Shell a terminal; the labels
    stay in the markup for every other skin, which keeps text. Neutral buttons: a logo in its brand colour would vanish on the
    accent. The instance-count stepper can be switched off in App Settings. */
@@ -27066,18 +27141,18 @@ html.toolbar-hide-instance-count .tab-count-group,
 html.toolbar-hide-version #versionDisplay {
   display: none !important;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .btn-toolbar.btn-run > svg,
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) #runBtnLabel,
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .btn-shell-label {
+html[data-skin*='-like-'] .btn-toolbar.btn-run > svg,
+html[data-skin*='-like-'] #runBtnLabel,
+html[data-skin*='-like-'] .btn-shell-label {
   display: none;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) :is(.run-btn-logo, .btn-toolbar-icon) {
+html[data-skin*='-like-'] :is(.run-btn-logo, .btn-toolbar-icon) {
   display: inline-block;
   width: 18px;
   height: 18px;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-run-gear)[class*='mode-'],
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell {
+html[data-skin*='-like-'] body .btn-toolbar:is(.btn-run, .btn-run-gear)[class*='mode-'],
+html[data-skin*='-like-'] body .btn-toolbar.btn-shell {
   background: var(--bg-card);
   border-color: var(--border);
   color: var(--text);
@@ -27085,31 +27160,31 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolb
 }
 /* `[class*='mode-']` here outranks the skin's earlier Run/gear hover, which painted
    the dropdown black (--gear-hover) on these neutral buttons. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-run-gear)[class*='mode-']:hover,
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-shell:hover {
+html[data-skin*='-like-'] body .btn-toolbar:is(.btn-run, .btn-run-gear)[class*='mode-']:hover,
+html[data-skin*='-like-'] body .btn-toolbar.btn-shell:hover {
   background: var(--control-bg-hover);
   border-color: var(--border-light);
   color: var(--text);
   box-shadow: none;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar:is(.btn-run, .btn-shell) {
+html[data-skin*='-like-'] body .btn-toolbar:is(.btn-run, .btn-shell) {
   min-width: 36px;
   justify-content: center;
   padding-inline: 9px;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) body .btn-toolbar.btn-run-gear[class*='mode-'] {
+html[data-skin*='-like-'] body .btn-toolbar.btn-run-gear[class*='mode-'] {
   color: var(--text-dim);
 }
 /* Icon buttons need air between them: with the stepper hidden, Run Shell sat
    flush against Run's dropdown. 8px between the groups either way. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-group {
+html[data-skin*='-like-'] .toolbar-group {
   gap: 8px;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-group > .tab-count-group {
+html[data-skin*='-like-'] .toolbar-group > .tab-count-group {
   margin: 0;
 }
 
-/* ===== Case box and git chip under the Claude and ChatGPT skins =====
+/* ===== Case box and git chip under the product-inspired skins =====
    The case box grows with the name it shows (--case-label-w, measured by
    fitCasePickerWidth in session-ui.js), within bounds. Beside it, the case's git
    state (refreshCaseGitChip): branch, files not committed, worktrees. Read only. */
@@ -27117,22 +27192,22 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-group 
   display: none;
 }
 @media (min-width: 769px) {
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-combobox {
+  html[data-skin*='-like-'] .case-combobox {
     width: clamp(170px, calc(var(--case-label-w, 140px) + 2.5rem), min(44vw, 520px));
   }
 }
 /* The case box wears the same surface as the icon buttons beside it. */
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-combobox-input {
+html[data-skin*='-like-'] .case-combobox-input {
   background-color: var(--bg-card);
   border-color: var(--border);
   color: var(--text);
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-combobox-input:is(:hover, :focus) {
+html[data-skin*='-like-'] .case-combobox-input:is(:hover, :focus) {
   background-color: var(--control-bg-hover);
   border-color: var(--border-light);
   box-shadow: none;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]) {
+html[data-skin*='-like-'] .case-git-chip:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -27185,7 +27260,7 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
 /* Phones: a button the size of the Run button beside the case box, the git icon alone with a
    check (or a mark) over its left corner and the worktree count over its right one. */
 @media (max-width: 768px) {
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone:not([hidden]) {
+  html[data-skin*='-like-'] .case-git-chip--phone:not([hidden]) {
     display: inline-flex;
     position: relative;
     flex: none;
@@ -27201,15 +27276,15 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
     min-height: 28px;
     overflow: visible;
   }
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-icon {
+  html[data-skin*='-like-'] .case-git-chip--phone .case-git-icon {
     width: 15px;
     height: 15px;
     color: var(--text);
   }
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone :is(.case-git-branch, .case-git-dirty, .case-git-clean, .case-git-wt) {
+  html[data-skin*='-like-'] .case-git-chip--phone :is(.case-git-branch, .case-git-dirty, .case-git-clean, .case-git-wt) {
     display: none;
   }
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone :is(.case-git-mark, .case-git-count) {
+  html[data-skin*='-like-'] .case-git-chip--phone :is(.case-git-mark, .case-git-count) {
     position: absolute;
     top: -6px;
     display: inline-flex;
@@ -27228,16 +27303,16 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
     font-variant-numeric: tabular-nums;
     pointer-events: none;
   }
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-mark {
+  html[data-skin*='-like-'] .case-git-chip--phone .case-git-mark {
     left: -6px;
   }
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-mark.is-clean {
+  html[data-skin*='-like-'] .case-git-chip--phone .case-git-mark.is-clean {
     background: #16a34a;
   }
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-mark.is-dirty {
+  html[data-skin*='-like-'] .case-git-chip--phone .case-git-mark.is-dirty {
     background: #d97706;
   }
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip--phone .case-git-count {
+  html[data-skin*='-like-'] .case-git-chip--phone .case-git-count {
     right: -6px;
     background: var(--accent);
   }
@@ -27252,11 +27327,11 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
   }
 }
 
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]) {
+html[data-skin*='-like-'] .case-git-chip:not([hidden]) {
   font-family: inherit;
   cursor: pointer;
 }
-html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:not([hidden]):hover {
+html[data-skin*='-like-'] .case-git-chip:not([hidden]):hover {
   background: var(--control-bg-hover);
   border-color: var(--border-light);
 }
@@ -27280,15 +27355,7 @@ html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .case-git-chip:
   display: flex;
   flex-direction: column;
 }
-html:is(
-    [data-skin='paper-gray'],
-    [data-skin='solarized-light'],
-    [data-skin='catppuccin-latte'],
-    [data-skin='rose-pine-dawn'],
-    [data-skin='chatgpt-like-light'],
-    [data-skin='claude-like-light']
-  )
-  .case-git-modal {
+html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) .case-git-modal {
   --cg-ok: #0f8a4f;
   --cg-dirty: #a66a00;
   --cg-ahead: #1d64c8;
@@ -28140,7 +28207,7 @@ button.cg-alert.is-hot {
 }
 @media (min-width: 769px) {
   /* The mic sat alone in the middle of the bar: it follows the buttons on the left. */
-  html:is([data-skin^='chatgpt-like'], [data-skin^='claude-like']) .toolbar-center {
+  html[data-skin*='-like-'] .toolbar-center {
     position: static;
     transform: none;
     margin-left: 8px;

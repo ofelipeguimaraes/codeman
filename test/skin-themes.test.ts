@@ -19,6 +19,7 @@ const LIGHT_SKINS = [
   'rose-pine-dawn',
   'chatgpt-like-light',
   'claude-like-light',
+  'gemini-like-light',
 ] as const;
 
 function hexRgb(hex: string): [number, number, number] {
@@ -90,9 +91,8 @@ describe('Codeman light skins', () => {
 
   it('keeps the picker, pre-paint allowlist, CSS, and xterm palette in sync', () => {
     for (const skin of LIGHT_SKINS) {
-      // ChatGPT-like and Claude-like are ONE picker entry each, resolved to the
-      // light or dark variant by the system's mode (resolveCodemanSkin, constants.js).
-      const pickerId = skin.replace(/^(chatgpt-like|claude-like)-light$/, '$1');
+      // The system mode resolves each inspired family to its rendered variant.
+      const pickerId = skin.replace(/(-like)-light$/, '$1');
       expect(indexSource).toContain(`value="${pickerId}"`);
       expect(indexSource).toContain(`'${skin}'`);
       expect(stylesSource).toContain(`html[data-skin="${skin}"]`);
@@ -103,8 +103,8 @@ describe('Codeman light skins', () => {
     expect(terminal.isLight('daylight-blue')).toBe(false);
   });
 
-  it('offers ChatGPT-like and Claude-like once each, following the system mode', () => {
-    for (const family of ['chatgpt-like', 'claude-like']) {
+  it('offers each inspired family once, following the system mode', () => {
+    for (const family of ['chatgpt-like', 'claude-like', 'gemini-like']) {
       expect(indexSource).toContain(`<option value="${family}">`);
       expect(indexSource).not.toContain(`<option value="${family}-light">`);
       expect(indexSource).not.toContain(`<option value="${family}-dark">`);
@@ -118,6 +118,8 @@ describe('Codeman light skins', () => {
     expect(r('claude-like', true)).toBe('claude-like-dark');
     expect(r('claude-like', false)).toBe('claude-like-light');
     expect(r('chatgpt-like', true)).toBe('chatgpt-like-dark');
+    expect(r('gemini-like', true)).toBe('gemini-like-dark');
+    expect(r('gemini-like', false)).toBe('gemini-like-light');
     // A device that stored an explicit variant follows the system from now on.
     expect(r('claude-like-light', true)).toBe('claude-like-dark');
     expect(r('chatgpt-like-dark', false)).toBe('chatgpt-like-light');

@@ -55,6 +55,8 @@ const READING_PANE_SKINS = {
   'chatgpt-like-dark': 'chatgpt',
   'claude-like-light': 'claude',
   'claude-like-dark': 'claude',
+  'gemini-like-light': 'gemini',
+  'gemini-like-dark': 'gemini',
 };
 const READING_PANE_POLL_MS = 4000;
 /** While the session is idle the shown conversation is still re-read this often. */
@@ -113,7 +115,7 @@ Object.assign(CodemanApp.prototype, {
       .join(', ');
   },
 
-  /** The site the current skin imitates ('chatgpt' | 'claude'), or '' for every other skin. */
+  /** The site that inspired the current skin, or '' for every other skin. */
   _readingPaneSkin() {
     const skin = document.documentElement.dataset.skin || '';
     return Object.prototype.hasOwnProperty.call(READING_PANE_SKINS, skin) ? READING_PANE_SKINS[skin] : '';

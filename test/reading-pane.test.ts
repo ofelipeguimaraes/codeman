@@ -1,12 +1,12 @@
 /**
  * @fileoverview The reading pane (src/web/public/reading-pane.js): the active
- * session's conversation drawn like the ChatGPT / Claude web apps beside the
+ * session's conversation drawn beside the
  * terminal, under the product-inspired skins only.
  *
  * Pins the wiring a static read can prove: the pane and its header button are in
  * the page, the button starts hidden and stays off phones, the script loads after
  * app.js, the SSE map and the session hooks reach it, the skins it answers to are
- * exactly the four product-inspired ones, and model text goes through the
+ * exactly the product-inspired ones, and model text goes through the
  * sanitizing markdown path while prompts go in as textContent.
  */
 import { readFileSync } from 'node:fs';
@@ -71,11 +71,13 @@ describe('reading pane', () => {
     expect(m._readingPaneBackgroundWork(['0 shells'])).toBe('');
   });
 
-  it('answers to the four product-inspired skins and to no other', () => {
+  it('answers to the product-inspired skins', () => {
     expect(loadMixin('chatgpt-like-light')._readingPaneSkin()).toBe('chatgpt');
     expect(loadMixin('chatgpt-like-dark')._readingPaneSkin()).toBe('chatgpt');
     expect(loadMixin('claude-like-light')._readingPaneSkin()).toBe('claude');
     expect(loadMixin('claude-like-dark')._readingPaneSkin()).toBe('claude');
+    expect(loadMixin('gemini-like-light')._readingPaneSkin()).toBe('gemini');
+    expect(loadMixin('gemini-like-dark')._readingPaneSkin()).toBe('gemini');
     for (const skin of ['daylight-blue', 'og', 'paper-gray', 'rose-pine-dawn', '', 'toString']) {
       expect(loadMixin(skin)._readingPaneSkin()).toBe('');
     }

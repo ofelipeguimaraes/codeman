@@ -172,6 +172,8 @@ describe('Conversation layout', () => {
     ['chatgpt-like-light', 'webkit'],
     ['chatgpt-like-dark', 'chromium'],
     ['chatgpt-like-dark', 'webkit'],
+    ['gemini-like-light', 'webkit'],
+    ['gemini-like-dark', 'chromium'],
   ] as const)('keeps the transcript and composer usable in %s on %s', async (skin, engine) => {
     const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], engine);
     const workDir = await mkdtemp(join(tmpdir(), 'codeman-mobile-conversation-'));
@@ -223,6 +225,13 @@ describe('Conversation layout', () => {
         };
       });
       expect(actions).toEqual({ copy: 34, play: 34, icon: 14, indent: 8, gap: 4 });
+      if (skin.startsWith('gemini-like')) {
+        const pane = page.locator('#readingPane');
+        expect(await pane.getAttribute('data-site')).toBe('gemini');
+        expect(await pane.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('radial-gradient');
+        const tone = skin.endsWith('-dark') ? 'rgb(28, 34, 51)' : 'rgb(255, 255, 255)';
+        expect(await page.locator('#readingPaneEditor').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(tone);
+      }
       if (skin.startsWith('chatgpt-like')) {
         const dark = skin.endsWith('-dark');
         const bubble = history.locator('.reading-pane-bubble').last();

@@ -1,6 +1,6 @@
 /**
  * The phone toolbar's Enter button carries a return arrow before its word under the
- * Claude and ChatGPT skins only; every other skin keeps the word alone.
+ * product-inspired skins.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +16,7 @@ describe('Enter button icon', () => {
   it('hides the arrow by default and shows it under the product skins', () => {
     expect(read('styles.css')).toMatch(/\.btn-enter-icon \{\s*display: none;/);
     expect(read('mobile.css')).toMatch(
-      /html:is\(\[data-skin\^='chatgpt-like'\], \[data-skin\^='claude-like'\]\) \.btn-enter-icon \{\s*display: inline-block;/
+      /html\[data-skin\*='-like-'\] \.btn-enter-icon \{\s*display: inline-block;/
     );
   });
 });

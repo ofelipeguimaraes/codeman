@@ -51,7 +51,7 @@
   <!-- Synchronous mobile detection — runs before first paint to prevent panel flash -->
   <script>if(window.innerWidth<768||(('ontouchstart' in window||navigator.maxTouchPoints>0)&&window.innerWidth<1024))document.documentElement.classList.add('mobile-init');</script>
   <!-- Synchronous skin selection — runs before first paint to prevent theme flash -->
-  <script>try{var s=window.__codemanUserPreferences?.settings?.skin??(window.__codemanPreferenceOwner?'daylight-blue':localStorage.getItem('codeman:skin')),a=['og','daylight-green','daylight-blue','paper-gray','solarized-light','catppuccin-latte','rose-pine-dawn','chatgpt-like','claude-like','chatgpt-like-light','chatgpt-like-dark','claude-like-light','claude-like-dark'];if(a.indexOf(s)<0)s='daylight-blue';var f=s.replace(/-(light|dark)$/,'');if(f==='chatgpt-like'||f==='claude-like')s=f+(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'-dark':'-light');document.documentElement.dataset.skin=s;window.__codemanSkin=s;}catch(e){document.documentElement.dataset.skin='daylight-blue';window.__codemanSkin='daylight-blue';}</script>
+  <script>try{var s=window.__codemanUserPreferences?.settings?.skin??(window.__codemanPreferenceOwner?'daylight-blue':localStorage.getItem('codeman:skin')),a=['og','daylight-green','daylight-blue','paper-gray','solarized-light','catppuccin-latte','rose-pine-dawn','chatgpt-like','claude-like','gemini-like','chatgpt-like-light','chatgpt-like-dark','claude-like-light','claude-like-dark','gemini-like-light','gemini-like-dark'];if(a.indexOf(s)<0)s='daylight-blue';var f=s.replace(/-(light|dark)$/,'');if(f==='chatgpt-like'||f==='claude-like'||f==='gemini-like')s=f+(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'-dark':'-light');document.documentElement.dataset.skin=s;window.__codemanSkin=s;}catch(e){document.documentElement.dataset.skin='daylight-blue';window.__codemanSkin='daylight-blue';}</script>
   <!-- Set the saved document language before the deferred translator loads.
        Keep the handheld test in sync with MobileDetection.isHandheldDevice. -->
   <script>
@@ -2689,6 +2689,7 @@
                       <optgroup label="Inspired by">
                         <option value="chatgpt-like">ChatGPT</option>
                         <option value="claude-like">Claude</option>
+                        <option value="gemini-like">Gemini</option>
                       </optgroup>
                     </select>
                   </div>

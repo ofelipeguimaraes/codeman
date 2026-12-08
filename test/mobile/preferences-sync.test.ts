@@ -128,6 +128,42 @@ it('restores a saved session, appearance and Git settings on another device', as
   }
 }, 60_000);
 
+it('saves the Gemini appearance and follows light and dark mode across devices', async () => {
+  const browser = await getBrowser();
+  const desktop = await browser.newContext({ colorScheme: 'light', serviceWorkers: 'block' });
+  const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'webkit');
+  try {
+    const page = await desktop.newPage();
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.locator('body.app-loaded').waitFor();
+    await page.evaluate('app.openAppSettings()');
+    const picker = page.locator('#appSettingsSkin');
+    expect(await picker.locator('optgroup[label="Inspired by"] option[value="gemini-like"]').textContent()).toBe('Gemini');
+    await picker.evaluate((select: HTMLSelectElement) => (select.value = 'gemini-like'));
+    const saved = page.waitForResponse((response) =>
+      response.url().endsWith('/api/settings/preferences') &&
+      response.request().postDataJSON()?.settings?.skin === 'gemini-like'
+    );
+    await page.evaluate('app.saveAppSettings()');
+    expect((await saved).ok()).toBe(true);
+    const skin = (target: typeof page) => target.locator('html').getAttribute('data-skin');
+    expect(await skin(page)).toBe('gemini-like-light');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await expect.poll(() => skin(page)).toBe('gemini-like-dark');
+
+    const mobile = await phone.newPage();
+    await mobile.emulateMedia({ colorScheme: 'light' });
+    await mobile.route('**/sw.js*', (route) => route.abort());
+    await mobile.goto(url, { waitUntil: 'domcontentloaded' });
+    await mobile.locator('body.app-loaded').waitFor();
+    expect(await skin(mobile)).toBe('gemini-like-light');
+    expect(await mobile.evaluate('app.loadAppSettingsFromStorage().skin')).toBe('gemini-like');
+  } finally {
+    await desktop.close();
+    await phone.close();
+  }
+});
+
 it('groups dashboard cards without changing the header and restores the view in a fresh browser', async () => {
   const browser = await getBrowser();
   const first = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });

@@ -1228,14 +1228,14 @@ const TERMINAL_FONT_DEFAULT_STACK =
  * is proprietary.
  */
 /**
- * The ChatGPT-like and Claude-like skins follow the system's light or dark mode:
- * the picker offers one entry each ('chatgpt-like', 'claude-like') and this turns
+ * Product-inspired skins follow the system's light or dark mode:
+ * the picker offers one entry per family and this turns
  * it into the variant the stylesheets, terminal palettes and fonts are keyed on
- * ('<family>-light' / '<family>-dark'). The four explicit ids a device stored
+ * ('<family>-light' / '<family>-dark'). Any explicit variant a device stored
  * before follow the system too. Every other skin id comes back unchanged. The
  * pre-paint script in index.html carries a copy of this rule; keep the two alike.
  */
-const CODEMAN_AUTO_SKINS = ['chatgpt-like', 'claude-like'];
+const CODEMAN_AUTO_SKINS = ['chatgpt-like', 'claude-like', 'gemini-like'];
 
 function autoSkinFamily(skin) {
   const id = typeof skin === 'string' ? skin : '';
