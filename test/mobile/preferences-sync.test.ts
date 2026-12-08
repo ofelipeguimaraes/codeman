@@ -44,6 +44,7 @@ it('restores a saved session, appearance and Git settings on another device', as
     await slogan.evaluate((checkbox: HTMLInputElement) => { checkbox.checked = false; });
     const phoneOverview = first.locator('#appSettingsMobileOverview');
     expect(await phoneOverview.isChecked()).toBe(true);
+    await first.locator('#appSettingsShowRunMenuWeb').evaluate((checkbox: HTMLInputElement) => { checkbox.checked = false; });
     // Hidden form controls must not overwrite preferences on the other device.
     await phoneOverview.evaluate((checkbox: HTMLInputElement) => { checkbox.checked = false; });
     await first.evaluate(() => {
@@ -90,6 +91,7 @@ it('restores a saved session, appearance and Git settings on another device', as
       showGitStatus: true,
       gitStatusTree: false,
       gitStatusMaxRepos: 17,
+      showRunMenuWeb: false,
     });
     expect(await second.locator('#appSettingsHeaderBrand option[value="favicon"]').textContent()).toBe('Ícone');
     expect(await second.locator('#welcomeSlogan').getAttribute('hidden')).toBe('');
@@ -104,6 +106,12 @@ it('restores a saved session, appearance and Git settings on another device', as
     })).toEqual({ color: 'rgb(13, 13, 13)', backgroundColor: 'rgb(236, 236, 236)' });
 
     await second.evaluate('app.goHome()');
+    const mobileRunMenu = second.locator('#mobileOverview [data-mo-action="run-menu"]');
+    await mobileRunMenu.click();
+    await second.locator('#mobileOverview [data-mo-action="run-mode"]').first().waitFor();
+    expect(await second.locator('#mobileOverview .run-mode-web-part').count()).toBeGreaterThan(0);
+    expect(await second.locator('#mobileOverview .run-mode-web-part:visible').count()).toBe(0);
+    await mobileRunMenu.click();
     const row = second.locator('#mobileOverview [data-mo-action="session"]').filter({ hasText: 'Shared preferences test' });
     await row.waitFor();
     await row.click();

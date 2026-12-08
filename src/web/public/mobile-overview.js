@@ -746,7 +746,7 @@ Object.assign(CodemanApp.prototype, {
     }
 
     const header = document.createElement('div');
-    header.className = 'mobile-overview-run-header';
+    header.className = 'mobile-overview-run-header run-mode-web-part';
     header.textContent = 'Web / URL';
     menu.appendChild(header);
 
@@ -758,7 +758,7 @@ Object.assign(CodemanApp.prototype, {
       if (webview.managed) continue;
       const option = document.createElement('button');
       option.type = 'button';
-      option.className = 'mobile-overview-run-option';
+      option.className = 'mobile-overview-run-option run-mode-web-part';
       option.dataset.moAction = 'run-webview';
       option.dataset.moWebview = webview.id;
       const dot = document.createElement('span');
@@ -775,7 +775,7 @@ Object.assign(CodemanApp.prototype, {
 
     const add = document.createElement('button');
     add.type = 'button';
-    add.className = 'mobile-overview-run-option mobile-overview-run-option--add';
+    add.className = 'mobile-overview-run-option mobile-overview-run-option--add run-mode-web-part';
     add.dataset.moAction = 'run-add-url';
     const addDot = document.createElement('span');
     addDot.className = 'run-mode-dot web';
