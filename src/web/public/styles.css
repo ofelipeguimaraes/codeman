@@ -4931,6 +4931,31 @@ body.touch-device .terminal-container .xterm .xterm-helper-textarea {
   letter-spacing: -0.04em;
 }
 
+.welcome-tab-view:not([hidden]) {
+  display: flex;
+  align-self: center;
+  gap: 0.2rem;
+  margin: -0.5rem 0 0.5rem;
+}
+
+.welcome-tab-view button {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.welcome-tab-view button:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: var(--bg-hover);
+  color: var(--text-dim);
+}
+
 .welcome-desc {
   color: var(--text-dim);
   font-size: 0.9rem;
@@ -17632,6 +17657,24 @@ html[data-tab-orientation='vertical'] .home-sessions {
   display: none;
 }
 
+.home-sessions-group {
+  display: grid;
+  flex-shrink: 0;
+  gap: 0.35em;
+  min-width: 0;
+  padding: 0.35em;
+  border: 1px solid var(--border);
+  border-radius: 0.85em;
+}
+
+.home-sessions-group-title {
+  margin: 0.1em 0.4em;
+  color: var(--text-dim);
+  font-size: 0.9em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .home-sessions-row {
   display: flex;
   flex-shrink: 0;
@@ -17756,6 +17799,21 @@ html[data-tab-orientation='vertical'] .home-sessions {
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.home-sessions-group-badge {
+  max-width: 45%;
+  margin-inline-start: auto;
+  padding: 0.1em 0.4em;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 0.35em;
+  color: var(--text-muted);
+  font-size: 0.75em;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-sessions-row-sub {

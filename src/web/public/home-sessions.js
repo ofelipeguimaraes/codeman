@@ -103,8 +103,7 @@ Object.assign(CodemanApp.prototype, {
     if (!el) return;
     this._wireHomeSessions(el);
     if (!this.shouldShowHomeSessions()) {
-      el.hidden = true;
-      this._stopHomeSessionsClock();
+      this.hideHomeSessions();
       return;
     }
     el.hidden = false;
@@ -114,7 +113,17 @@ Object.assign(CodemanApp.prototype, {
   hideHomeSessions() {
     const el = document.getElementById('homeSessions');
     if (el) el.hidden = true;
+    const view = document.getElementById('welcomeTabView');
+    if (view) view.hidden = true;
     this._stopHomeSessionsClock();
+  },
+
+  setHomeSessionView(view) {
+    if (view !== 'sessions' && view !== 'groups') return;
+    const settings = this.loadAppSettingsFromStorage();
+    this.saveAppSettingsToStorage({ ...settings, homeSessionView: view });
+    void this._persistUserPreferences({ settings: { homeSessionView: view } });
+    this.renderHomeSessions();
   },
 
   /**
@@ -260,6 +269,14 @@ Object.assign(CodemanApp.prototype, {
 
     const rows = this.buildHomeSessionRows();
     const webviews = (this.webviewOrder || []).map((id) => this.webviews?.get(id)).filter(Boolean);
+    const grouped = this.loadAppSettingsFromStorage().homeSessionView === 'groups';
+    const view = document.getElementById('welcomeTabView');
+    if (view) {
+      view.hidden = !rows.length && !webviews.length;
+      for (const button of view.querySelectorAll('[data-home-tab-view]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.homeTabView === (grouped ? 'groups' : 'sessions')));
+      }
+    }
 
     // Nothing open means nothing to list: an empty framed box next to a
     // first-run welcome screen is noise, not information.
@@ -276,8 +293,7 @@ Object.assign(CodemanApp.prototype, {
 
     const left = document.createElement('div');
     left.className = 'home-sessions-list home-sessions-list--left';
-    for (const row of rows) left.appendChild(this._buildHomeSessionRow(row));
-    for (const webview of webviews) left.appendChild(this._buildHomeSessionsWebviewRow(webview));
+    left.append(...this._buildHomeSessionCards(rows, webviews, grouped));
     const right = document.createElement('div');
     right.className = 'home-sessions-list home-sessions-list--right';
     right.hidden = true;
@@ -286,6 +302,40 @@ Object.assign(CodemanApp.prototype, {
     if (overflowScroll) right.scrollTop = overflowScroll;
 
     this._startHomeSessionsClock();
+  },
+
+  _buildHomeSessionCards(rows, webviews, grouped) {
+    const layout = window.CodemanTabLayout?.project(this.tabLayout, {
+      liveSessionIds: rows.map((row) => row.id),
+      openWebviewIds: webviews.map((webview) => webview.id),
+      parents: this._tabLayoutParents?.(),
+    });
+    const groups = (layout?.sections ?? []).filter((section) => section.id !== null && section.count);
+    const names = new Map(groups.map((group) => [group.id, group.name]));
+    const groupOf = (key) => layout?.sectionByRef[key];
+    const cards = new Map();
+    for (const row of rows) {
+      const key = `session:${row.id}`;
+      cards.set(key, this._buildHomeSessionRow(row, names.get(groupOf(key))));
+    }
+    for (const webview of webviews) {
+      const key = `webview:${webview.id}`;
+      cards.set(key, this._buildHomeSessionsWebviewRow(webview, names.get(groupOf(key))));
+    }
+    if (!grouped || !groups.length) return [...cards.values()];
+
+    const sections = groups.map((group) => {
+      const section = document.createElement('section');
+      section.className = 'home-sessions-group';
+      const heading = document.createElement('h2');
+      heading.className = 'home-sessions-group-title';
+      heading.setAttribute('data-i18n-skip', '');
+      heading.textContent = group.name;
+      section.append(heading, ...group.refs.map((ref) => cards.get(`${ref.kind}:${ref.id}`)));
+      return section;
+    });
+    for (const [key, card] of cards) if (!groupOf(key)) sections.push(card);
+    return sections;
   },
 
   /** Fit whole cards into the left column, retaining DOM order across both columns. */
@@ -441,7 +491,7 @@ Object.assign(CodemanApp.prototype, {
    * ringed by the load spinner while working), a yellow row when it wants input,
    * a red row when it asked a question.
    */
-  _buildHomeSessionRow(row) {
+  _buildHomeSessionRow(row, groupName) {
     const item = document.createElement('button');
     item.type = 'button';
     const display = row.display || row.state;
@@ -494,6 +544,7 @@ Object.assign(CodemanApp.prototype, {
     // tooltip keeps the full name.
     name.textContent = mobileOverviewRowTitle(row.name);
     line1.appendChild(name);
+    this._appendHomeSessionGroupBadge(line1, groupName);
     body.appendChild(line1);
 
     const line2 = document.createElement('span');
@@ -529,7 +580,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /** A saved dashboard, listed after the sessions exactly as in the tab strip. */
-  _buildHomeSessionsWebviewRow(webview) {
+  _buildHomeSessionsWebviewRow(webview, groupName) {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'home-sessions-row home-sessions-row--web';
@@ -552,6 +603,7 @@ Object.assign(CodemanApp.prototype, {
     name.className = 'case-name';
     name.textContent = webview.name;
     title.appendChild(name);
+    this._appendHomeSessionGroupBadge(title, groupName);
     body.appendChild(title);
 
     const sub = document.createElement('span');
@@ -576,5 +628,15 @@ Object.assign(CodemanApp.prototype, {
     item.appendChild(foot);
 
     return item;
+  },
+
+  _appendHomeSessionGroupBadge(title, groupName) {
+    if (!groupName) return;
+    const badge = document.createElement('span');
+    badge.className = 'home-sessions-group-badge';
+    badge.setAttribute('data-i18n-skip', '');
+    badge.textContent = groupName;
+    badge.title = groupName;
+    title.appendChild(badge);
   },
 });

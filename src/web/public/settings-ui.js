@@ -3445,6 +3445,7 @@ Object.assign(CodemanApp.prototype, {
     // Shortcut overrides are edited from the Shortcuts tab (not rebuilt from the
     // general-settings DOM), so the fresh rebuild would drop them on every save.
     if (_prev.shortcutOverrides !== undefined) settings.shortcutOverrides = _prev.shortcutOverrides;
+    if (_prev.homeSessionView !== undefined) settings.homeSessionView = _prev.homeSessionView;
 
     // Multi-user mode, signed in as a non-admin: settings.json is one file for the whole
     // server and PUT /api/settings answers 403 (system-routes.ts), so nothing is sent
@@ -3549,6 +3550,7 @@ Object.assign(CodemanApp.prototype, {
       showFileViewerButton: _fvb,
       headerBrand: _hb,
       showWelcomeSlogan: _sws,
+      homeSessionView: _hsv,
       // Desktop-only header button, per-device, and absent from
       // SettingsUpdateSchema (.strict()) — sending it 400s the whole PUT
       // (moving it into displayKeys alone is not the strip; this is).
@@ -5699,6 +5701,7 @@ Object.assign(CodemanApp.prototype, {
       'showSplitButton',
       'showLocalModelButton',
       'showWelcomeSlogan',
+      'homeSessionView',
       'conversationAgentCards',
       'showInstanceCount',
       'showRunMenuHistory',

@@ -113,3 +113,69 @@ it('restores a saved session, appearance and Git settings on another device', as
     await phone.close();
   }
 }, 60_000);
+
+it('groups dashboard cards without changing the header and restores the view in a fresh browser', async () => {
+  const browser = await getBrowser();
+  const first = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  const second = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  try {
+    const createSession = async (name: string) => {
+      const response = await first.request.post(`${url}/api/sessions`, { data: { mode: 'shell', name } });
+      expect(response.ok()).toBe(true);
+      return (await response.json()).data.session.id as string;
+    };
+    const grouped = await createSession('Grouped dashboard tab');
+    const ungrouped = await createSession('Ungrouped dashboard tab');
+    const { data: { layout } } = await (await first.request.get(`${url}/api/tab-layout`)).json();
+    const updated = await first.request.put(`${url}/api/tab-layout`, {
+      data: {
+        baseVersion: layout.version,
+        layout: {
+          ...layout,
+          groups: [{ id: 'core', name: 'Core', refs: [{ kind: 'session', id: grouped }] }],
+          ungrouped: layout.ungrouped.filter((ref: { id: string }) => ref.id !== grouped),
+        },
+      },
+    });
+    expect(updated.ok()).toBe(true);
+
+    const page = await first.newPage();
+    await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-tab-group-header="core"]').waitFor();
+    await page.evaluate('app.goHome()');
+    const groupMode = page.locator('[data-home-tab-view="groups"]');
+    const sessionMode = page.locator('[data-home-tab-view="sessions"]');
+    expect(await sessionMode.getAttribute('aria-pressed')).toBe('true');
+    expect(await page.locator('#homeSessions .home-sessions-group').count()).toBe(0);
+    const groupBadge = page.locator(`[data-hs-session="${grouped}"] .home-sessions-group-badge`);
+    expect(await groupBadge.textContent()).toBe('Core');
+    expect(await page.locator(`[data-hs-session="${ungrouped}"] .home-sessions-group-badge`).count()).toBe(0);
+
+    const saved = page.waitForResponse((response) =>
+      response.url().endsWith('/api/settings/preferences') &&
+      response.request().postDataJSON()?.settings?.homeSessionView === 'groups'
+    );
+    await groupMode.click();
+    expect((await saved).ok()).toBe(true);
+    expect(await page.locator(`.home-sessions-group [data-hs-session="${grouped}"]`).count()).toBe(1);
+    expect(await page.locator(`.home-sessions-group [data-hs-session="${ungrouped}"]`).count()).toBe(0);
+    expect(await page.locator('[data-tab-group-header="core"]').count()).toBe(1);
+
+    const fresh = await second.newPage();
+    await fresh.goto(url, { waitUntil: 'domcontentloaded' });
+    await fresh.locator('.home-sessions-group-title').waitFor();
+    expect(await fresh.locator('[data-home-tab-view="groups"]').getAttribute('aria-pressed')).toBe('true');
+    const restored = fresh.waitForResponse((response) =>
+      response.url().endsWith('/api/settings/preferences') &&
+      response.request().postDataJSON()?.settings?.homeSessionView === 'sessions'
+    );
+    await fresh.locator('[data-home-tab-view="sessions"]').click();
+    expect((await restored).ok()).toBe(true);
+    expect(await fresh.locator('.home-sessions-group').count()).toBe(0);
+    expect(await fresh.locator('[data-tab-group-header="core"]').count()).toBe(1);
+  } finally {
+    await first.close();
+    await second.close();
+  }
+}, 60_000);

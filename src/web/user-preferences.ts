@@ -51,6 +51,7 @@ const browserSettings = z
     showSplitButton: z.boolean(),
     showLocalModelButton: z.boolean(),
     showWelcomeSlogan: z.boolean(),
+    homeSessionView: z.enum(['sessions', 'groups']),
     conversationAgentCards: z.boolean(),
     showInstanceCount: z.boolean(),
     showRunMenuHistory: z.boolean(),
