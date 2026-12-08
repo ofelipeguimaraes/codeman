@@ -8741,11 +8741,18 @@ class CodemanApp {
       tab.setAttribute('aria-selected', String(active));
       tab.querySelector('.tab-status').className = `tab-status ${status}`;
     }
-    this._syncHeaderGroupMenuStatuses();
+    this._syncHeaderGroupMenu();
   }
 
-  _syncHeaderGroupMenuStatuses() {
-    for (const dot of this._tabGroupMenu?.querySelectorAll('[data-group-session-status]') || []) {
+  _syncHeaderGroupMenu() {
+    const menu = this._tabGroupMenu;
+    if (!menu) return;
+    const active = this.activeWebviewId ? `webview:${this.activeWebviewId}` : `session:${this.activeSessionId}`;
+    for (const button of menu.querySelectorAll('[data-group-member-ref]')) {
+      const current = String(button.dataset.groupMemberRef === active);
+      if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
+    }
+    for (const dot of menu.querySelectorAll('[data-group-session-status]')) {
       const id = dot.dataset.groupSessionStatus;
       const session = this.sessions.get(id);
       if (!session) continue;
@@ -9449,6 +9456,7 @@ class CodemanApp {
         if (ref.kind === 'session') return this.selectSession(ref.id, { forceReload: true, singleView: true });
         return this.openWebview(ref.id);
       }),
+      memberRef: ref,
       remove: () => this.moveTabRef(ref, null),
     }));
     const tiles = [];
@@ -9579,6 +9587,7 @@ class CodemanApp {
       }
       if (action.className) button.className = action.className;
       if (action.selected) button.classList.add('selected');
+      if (action.memberRef) button.dataset.groupMemberRef = `${action.memberRef.kind}:${action.memberRef.id}`;
       button.addEventListener('click', () => {
         if (action.toggle) {
           button.setAttribute('aria-checked', String(action.toggle()));
@@ -9621,7 +9630,7 @@ class CodemanApp {
     this._tabGroupMenu = menu;
     this._tabGroupMenuTrigger = trigger;
     this._tabGroupMenuKey = identity;
-    this._syncHeaderGroupMenuStatuses();
+    this._syncHeaderGroupMenu();
     if (headerGroup) {
       trigger.setAttribute('aria-expanded', 'true');
       trigger.classList.toggle('tab-group-members-open', showsMembers);
@@ -9676,7 +9685,7 @@ class CodemanApp {
       if (!to || menu.contains(to) || trigger?.contains?.(to)) return;
       if (this._tabGroupMenu === menu) this.closeTabGroupMenu();
     });
-    (menu.querySelector('button.selected') || menu.querySelector('button'))?.focus();
+    (menu.querySelector('button[aria-current="true"], button.selected') || menu.querySelector('button'))?.focus();
     return true;
   }
 

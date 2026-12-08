@@ -3487,9 +3487,31 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
 }
 
 .tab-group-member > button:first-child {
+  position: relative;
+  padding-inline-end: 1.6rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tab-group-member:has(> [aria-current='true']) {
+  background: var(--control-bg-hover);
+}
+
+.tab-group-member > [aria-current='true'] {
+  font-weight: 600;
+}
+
+.tab-group-member > [aria-current='true']::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: 0.65rem;
+  top: 50%;
+  width: 0.3rem;
+  height: 0.55rem;
+  border: solid var(--text-dim);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-60%) rotate(45deg);
 }
 
 .tab-group-member > .tab-group-remove {

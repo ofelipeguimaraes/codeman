@@ -234,6 +234,12 @@ describe('grouped rail editing in Chromium', () => {
     await page.keyboard.press('Escape');
     await group.click();
     const member = page.getByRole('menuitem', { name: 'One', exact: true });
+    const otherMember = page.getByRole('menuitem', { name: 'Three', exact: true });
+    expect(await member.getAttribute('aria-current')).toBe('true');
+    expect(await otherMember.getAttribute('aria-current')).toBe('false');
+    expect(await member.evaluate((el) => el === document.activeElement)).toBe(true);
+    await otherMember.hover();
+    expect(await member.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('""');
     const menuLogo = member.locator('.run-mode-dot.antigravity');
     expect(await menuLogo.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(8);
     expect(await menuLogo.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\(/);
@@ -270,9 +276,13 @@ describe('grouped rail editing in Chromium', () => {
     expect((await ledgerBars())[0]).not.toBe('transparent');
     await page.evaluate(() => {
       document.getElementById('sessionTabs')!.classList.remove('tabs-ledger');
-      (window as any).__app.tabAlerts.delete('one');
+      const app = (window as any).__app;
+      app.tabAlerts.delete('one');
+      app.activeSessionId = 'three';
     });
     await group.click();
+    expect(await otherMember.getAttribute('aria-current')).toBe('true');
+    expect(await member.getAttribute('aria-current')).toBe('false');
     expect(await page.getByRole('separator').count()).toBe(1);
     const remove = page.getByRole('menuitem', { name: 'Remove One from group', exact: true });
     const row = page.locator('.tab-group-member').filter({ has: member });
