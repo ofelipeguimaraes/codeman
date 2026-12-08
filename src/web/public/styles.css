@@ -3470,6 +3470,7 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
 .tab-group-member {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  border-radius: 4px;
 }
 
 .tab-group-member > button:first-child {
@@ -3508,6 +3509,14 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
 
 .tab-header-group-menu button:is(:hover, :focus-visible) {
   outline: none;
+}
+
+.tab-header-group-menu .tab-group-member:hover {
+  background: var(--control-bg-hover);
+}
+
+.tab-header-group-menu .tab-group-member > button:hover {
+  background: transparent;
 }
 
 .tab-rail-action-menu .danger {

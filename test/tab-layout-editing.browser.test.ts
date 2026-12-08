@@ -243,10 +243,17 @@ describe('grouped rail editing in Chromium', () => {
     await group.click();
     expect(await page.getByRole('separator').count()).toBe(1);
     const remove = page.getByRole('menuitem', { name: 'Remove One from group', exact: true });
-    const background = await remove.evaluate((el) => getComputedStyle(el).backgroundColor);
-    await remove.hover();
-    expect(await remove.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
-    expect(await remove.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(background);
+    const row = page.locator('.tab-group-member').filter({ has: member });
+    const background = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+    await member.hover();
+    const highlight = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(highlight).not.toBe(background);
+    for (const button of [member, remove]) {
+      await button.hover();
+      expect(await row.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(highlight);
+      expect(await button.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+      expect(await button.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    }
     await remove.click();
     await settled();
     expect(puts.at(-1).layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three']);
