@@ -1616,7 +1616,7 @@ impl App {
             phase,
             load,
             store,
-            bounds: Some(self.content_bounds()),
+            bounds: Some(self.child_bounds(false)),
             visible: false,
             focused: false,
         };
@@ -1629,15 +1629,37 @@ impl App {
         }
     }
 
-    /// Every view in its place after the window changed size.
+    fn child_bounds(&self, front: bool) -> (f64, f64, f64, f64) {
+        let (x, y, width, height) = self.content_bounds();
+        // AppKit can route file drags to an overlapping WebKit drop destination.
+        // Keep background views outside the window at their normal viewport size.
+        let x = if cfg!(target_os = "macos") && !front {
+            -width - 1.0
+        } else {
+            x
+        };
+        (x, y, width, height)
+    }
+
+    fn front_view(&self) -> Option<ViewId> {
+        if self.overview_shown {
+            self.overview.as_ref().map(|view| view.id)
+        } else {
+            self.active_tab().and_then(Tab::front).map(|view| view.id)
+        }
+    }
+
+    /// Position the foreground view and keep the other views sized for this window.
     fn layout(&self) {
-        let (x, y, w, h) = self.content_bounds();
+        let (_, _, width, _) = self.content_bounds();
         let rect = |x: f64, y: f64, w: f64, h: f64| ViewRect {
             position: LogicalPosition::new(x, y).into(),
             size: LogicalSize::new(w, h).into(),
         };
-        let _ = self.strip.webview.set_bounds(rect(0.0, 0.0, w, tabs::STRIP_HEIGHT));
+        let _ = self.strip.webview.set_bounds(rect(0.0, 0.0, width, tabs::STRIP_HEIGHT));
+        let front = self.front_view();
         for view in self.tabs.iter().flat_map(Tab::views).chain(self.overview.iter()) {
+            let (x, y, w, h) = self.child_bounds(Some(view.id) == front);
             let _ = view.webview.set_bounds(rect(x, y, w, h));
         }
     }
@@ -1645,10 +1667,8 @@ impl App {
     /// Show the view of the tab in front (or the overview) and hide the rest.
     /// `focus`: the shown view takes the keyboard.
     fn show_front(&mut self, focus: bool) {
-        let front = match self.overview_shown {
-            true => self.overview.as_ref().map(|o| o.id),
-            false => self.active_tab().and_then(Tab::front).map(|v| v.id),
-        };
+        let front = self.front_view();
+        self.layout();
         for view in self.tabs.iter().flat_map(Tab::views).chain(self.overview.iter()) {
             let _ = view.webview.set_visible(Some(view.id) == front);
         }

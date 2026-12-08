@@ -1088,7 +1088,7 @@ Object.assign(CodemanApp.prototype, {
     });
     const pane = document.getElementById('readingPane');
     pane?.addEventListener('dragover', (event) => {
-      if (!event.dataTransfer?.types?.includes('Files')) return;
+      if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return;
       event.preventDefault();
       pane.classList.add('reading-pane--drop');
     });
