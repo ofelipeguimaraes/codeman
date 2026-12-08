@@ -257,11 +257,21 @@ describe('grouped rail editing in Chromium', () => {
       expect(await groupIndicator()).toEqual(['hidden', 'none']);
       expect(await group.evaluate((el) => getComputedStyle(el, '::before').content)).toBe('none');
     }
+    await page.evaluate(() => document.getElementById('sessionTabs')!.classList.add('tabs-ledger'));
+    const ledgerBars = () => group.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return ['--ledger-bar', '--ledger-active-bar'].map((property) => style.getPropertyValue(property).trim());
+    });
+    expect(await ledgerBars()).toEqual(['transparent', 'transparent']);
     await member.click();
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
     expect(await groupIndicator()).toEqual(['visible', '""']);
     expect(await group.evaluate((el) => getComputedStyle(el, '::before').animationName)).toBe('tab-blink-red');
-    await page.evaluate(() => (window as any).__app.tabAlerts.delete('one'));
+    expect((await ledgerBars())[0]).not.toBe('transparent');
+    await page.evaluate(() => {
+      document.getElementById('sessionTabs')!.classList.remove('tabs-ledger');
+      (window as any).__app.tabAlerts.delete('one');
+    });
     await group.click();
     expect(await page.getByRole('separator').count()).toBe(1);
     const remove = page.getByRole('menuitem', { name: 'Remove One from group', exact: true });

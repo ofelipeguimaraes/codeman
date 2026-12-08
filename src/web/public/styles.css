@@ -24670,6 +24670,11 @@ html[data-session-list='sidebar'][data-sidebar='collapsed'] .session-sidebar .ta
     --ledger-bar: var(--text-muted);
   }
 
+  .session-tabs-host > .session-tabs.tabs-ledger > .session-tab.session-tab-group.tab-group-members-open {
+    --ledger-bar: transparent;
+    --ledger-active-bar: transparent;
+  }
+
   /* A tiled session's cell keeps the tile grid's underline (.in-tiles) beside
      its status bar: both are inset shadows, and the bar's rule above would
      otherwise replace the marker. */
@@ -24683,7 +24688,7 @@ html[data-session-list='sidebar'][data-sidebar='collapsed'] .session-sidebar .ta
      cell, and the status bar turns accent. */
   .session-tabs-host > .session-tabs.tabs-ledger > .session-tab.active {
     background: rgba(var(--accent-rgb), 0.2) !important;
-    box-shadow: inset 0 0 0 1px var(--accent), inset 4px 0 0 var(--accent) !important;
+    box-shadow: inset 0 0 0 1px var(--accent), inset 4px 0 0 var(--ledger-active-bar, var(--accent)) !important;
     color: var(--text) !important;
   }
 }
