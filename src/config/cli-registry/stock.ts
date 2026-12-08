@@ -1144,6 +1144,12 @@ const ANTIGRAVITY: CliEntry = {
       promptGlyph: '? for sh',
       workingLine: String.raw`(?:^|\n)[⠀-⣿]  [A-Z][A-Za-z ]{2,30}(?:\.\.\.|…)`,
     },
+    // The agy footer lists permission mode, model, then optional reasoning effort.
+    modelDetect: {
+      screenLine: String.raw`(?:^|\n) *(?:\? for shortcuts|esc to cancel) {2,}(?:(?:auto|ask|plan|yolo|manual|accept-edits) · )?([^·\n]+?)(?: · |$)`,
+      screenLines: 4,
+      rejectWords: ['auto', 'ask', 'plan', 'yolo', 'manual', 'accept-edits', 'low', 'medium', 'high', 'xhigh', 'max'],
+    },
     // Like codex: an ABSENT config already defaults safe (no bypass flag), so only a
     // SENT config needs the flag forced off — nothing is materialized.
     privilegedParams: [{ param: 'dangerouslySkipPermissions', clampTo: false }],

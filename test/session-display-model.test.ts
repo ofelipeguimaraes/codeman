@@ -84,7 +84,7 @@ const CODEX_162 = codexPane('  GPT-6-Luna default · ~/codeman-cases/testcase', 
 
 describe('the registry patterns', () => {
   it('compile through compileVersionRegex() with exactly one capture group', () => {
-    for (const mode of ['deepseek', 'codex', 'pi']) {
+    for (const mode of ['deepseek', 'codex', 'pi', 'antigravity']) {
       const { screenLine } = detectOf(mode);
       expect(compileVersionRegex(screenLine), mode).not.toBeNull();
       expect(countCaptureGroups(screenLine), mode).toBe(1);
@@ -170,6 +170,15 @@ function piPane(statsRow: string | null, transcript: string[] = [], below: strin
 const PI_LIVE = piPane('0.8%/253k (auto)' + ' '.repeat(40) + 'qwen3.8-27b-pi • xhigh');
 
 describe('readScreenModel', () => {
+  it('reads the Antigravity model between permission mode and reasoning effort', () => {
+    const { screenLine, screenLines, rejectWords } = detectOf('antigravity');
+    const pattern = compileVersionRegex(screenLine)!;
+    const read = (line: string) => readScreenModel(line, pattern, screenLines, { rejectWords });
+    expect(read('? for shortcuts   auto · Gemini 4 Carbon · high')).toBe('Gemini 4 Carbon');
+    expect(read('esc to cancel   plan · Claude Opus 5.5')).toBe('Claude Opus 5.5');
+    expect(read('? for shortcuts   Gemini 4 Carbon · medium')).toBe('Gemini 4 Carbon');
+    expect(read('? for shortcuts   auto · high')).toBeUndefined();
+  });
   it("reads dsh's model off the row under its composer", () => {
     expect(readScreenModel(DSH_LIVE, DSH, DSH_ROWS)).toBe('qwen3.8-27b');
     // A footer with the model alone, and one with a row below it (the activity line).

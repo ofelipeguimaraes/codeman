@@ -854,7 +854,12 @@ Object.assign(CodemanApp.prototype, {
   _renderReadingPaneModel(session, footer) {
     const chip = document.getElementById('readingPaneModel');
     if (!chip) return;
-    const nativeModel = footer?.[0]?.match(/^(?:\? for shortcuts|esc to cancel)\s{2,}(.+?)(?:\s+·\s+|$)/)?.[1];
+    const nativeFooter = /^(?:\? for shortcuts|esc to cancel)\s{2,}(.+)$/;
+    const nativeStatus = footer?.find((line) => nativeFooter.test(line))?.match(nativeFooter)?.[1];
+    const fields = nativeStatus?.split(/\s+·\s+/) || [];
+    const isAgy = session?.mode === 'antigravity';
+    if (isAgy && /^(auto|ask|plan|yolo|manual|accept-edits)$/i.test(fields[0])) fields.shift();
+    const nativeModel = isAgy && /^(low|medium|high|xhigh|max)$/i.test(fields[0]) ? undefined : fields[0];
     let model =
       nativeModel ||
       window.CodemanSessionHarness?.describeSessionHarness(session, window.__codemanCliCatalog)?.model ||
