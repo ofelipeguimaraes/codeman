@@ -100,8 +100,14 @@ it.each(['chromium', 'webkit'] as const)('hands response playback over to Groq d
     const page = await context.newPage();
     await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
     const mic = page.locator('#readingPaneMic');
+    const send = page.locator('#readingPaneSend');
     const play = page.locator('[data-read-aloud]');
     await page.waitForFunction(() => VoiceInput._groqAvailable && !!VoiceInput._groqDraftOwner());
+    const micBounds = (await mic.boundingBox())!;
+    const sendBounds = (await send.boundingBox())!;
+    expect(micBounds.width).toBe(36);
+    expect(micBounds.height).toBe(36);
+    expect(sendBounds.x - (micBounds.x + micBounds.width)).toBeGreaterThanOrEqual(6);
     await play.tap();
     expect(await play.getAttribute('aria-busy')).toBe('true');
     expect(await play.evaluate((button) => getComputedStyle(button, '::after').animationName)).toBe('voice-ring-turn');
@@ -109,6 +115,7 @@ it.each(['chromium', 'webkit'] as const)('hands response playback over to Groq d
 
     await mic.tap();
     await page.locator('#readingPaneMic.recording').waitFor({ timeout: 5000 });
+    await expect.poll(async () => (await mic.boundingBox())!.width).toBe(64);
     expect(await page.evaluate(audioMode)).toBe('play-and-record');
     expect(await play.getAttribute('aria-busy')).toBeNull();
     expect(await play.getAttribute('data-read-aloud-state')).toBe('idle');
@@ -127,7 +134,7 @@ it.each(['chromium', 'webkit'] as const)('hands response playback over to Groq d
     const sent = page.waitForRequest((request) =>
       request.method() === 'POST' && request.url().endsWith(`/api/sessions/${sessionId}/input`)
     );
-    await page.locator('#readingPaneSend').tap();
+    await send.tap();
     expect((await sent).postDataJSON().input).toBe(`${transcript}\r`);
     expect(await preview.inputValue()).toBe('');
     expect(await input.isVisible()).toBe(false);

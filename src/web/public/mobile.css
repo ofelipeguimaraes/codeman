@@ -717,8 +717,15 @@ html.mobile-init .file-browser-panel {
     width: 30px;
   }
 
-  .reading-pane-composer-box:not(:modal) #readingPaneMic:not(.recording) {
-    width: 30px;
+  .reading-pane-composer-box:not(:modal) #readingPaneMic {
+    width: 36px;
+    height: 36px;
+    margin-inline: 4px;
+    border-radius: 999px;
+  }
+
+  .reading-pane-composer-box:not(:modal) #readingPaneMic.recording {
+    width: 64px;
   }
 
   .reading-pane-composer-box:not(:modal) .rp-composer-spacer {
