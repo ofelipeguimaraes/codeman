@@ -25895,9 +25895,40 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   width: 36px;
   height: 36px;
 }
+.rp-editor-keyboard,
+.rp-editor-toggle[data-keyboard-menu] :is(.rp-editor-expand, .rp-editor-collapse),
 .rp-editor-toggle[aria-expanded='false'] .rp-editor-collapse,
 .rp-editor-toggle[aria-expanded='true'] .rp-editor-expand {
   display: none;
+}
+.rp-editor-toggle[data-keyboard-menu] .rp-editor-keyboard {
+  display: block;
+}
+.rp-editor-menu:not([hidden]) {
+  position: absolute;
+  inset-inline-end: 8px;
+  inset-block-end: calc(100% + 6px);
+  z-index: 7;
+  display: grid;
+  padding: 4px;
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  background: var(--bg-card);
+  box-shadow: var(--elevated-shadow);
+}
+.rp-editor-menu button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: 500 13px var(--ui-font);
+  text-align: start;
+  cursor: pointer;
+}
+.rp-editor-menu button:is(:hover, :focus-visible) {
+  background: var(--control-bg-hover);
 }
 
 /* The same textarea enters the browser's modal top layer, which makes the

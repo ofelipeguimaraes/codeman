@@ -147,6 +147,7 @@ Object.assign(CodemanApp.prototype, {
     if (!show) {
       this._stopReadingPaneSpeech?.();
       this._setReadingPaneEditorExpanded?.(false);
+      this._closeReadingPaneKeyboard?.();
     }
     // The conversation's composer has its own mic and attach buttons, so the bottom
     // bar drops its copies while the view is on screen (CSS: html.reading-pane-shown).
@@ -159,9 +160,11 @@ Object.assign(CodemanApp.prototype, {
     const pill = document.getElementById('readingPaneReturn');
     if (pill) pill.hidden = !(eligible && !show);
     pane.dataset.site = site || '';
-    const input = document.getElementById('readingPaneInput');
     // The page translator reads this attribute (a placeholder is not the user's text).
-    if (input) input.placeholder = site === 'claude' ? 'Reply…' : 'Ask anything';
+    for (const id of ['readingPaneInput', 'readingPaneDraftPreview']) {
+      const field = document.getElementById(id);
+      if (field) field.placeholder = site === 'claude' ? 'Reply…' : 'Ask anything';
+    }
     const heading = document.getElementById('activeSessionHeading');
     const headingHost = show ? document.getElementById('readingPaneHistory') : pane.parentElement;
     if (heading && headingHost && heading.parentElement !== headingHost) headingHost.prepend(heading);
@@ -1031,6 +1034,24 @@ Object.assign(CodemanApp.prototype, {
     input.dataset.bound = '1';
     const viewport = window.visualViewport;
     const phone = window.matchMedia('(max-width: 599px)');
+    const preview = document.getElementById('readingPaneDraftPreview');
+    const menu = document.getElementById('readingPaneEditorMenu');
+    const useEditorMenu = preview && menu && MobileDetection.isHandheldDevice();
+    const visibleInput = () => (input.hidden ? preview : input);
+    const setMenuOpen = (open) => {
+      if (!menu) return;
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+    };
+    const updateEditorButton = (expanded) => {
+      const opensMenu = !!useEditorMenu && !expanded;
+      toggle.toggleAttribute('data-keyboard-menu', opensMenu);
+      toggle.setAttribute('aria-controls', opensMenu ? menu.id : input.id);
+      toggle.setAttribute('aria-expanded', String(expanded));
+      const label = expanded ? 'Collapse editor' : opensMenu ? 'Editor options' : 'Expand editor';
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+    };
     const model = document.getElementById('readingPaneModel');
     if (model) {
       const actions = model.parentElement;
@@ -1045,47 +1066,99 @@ Object.assign(CodemanApp.prototype, {
     }
     const grow = (event) => {
       send?.toggleAttribute('disabled', !input.value.trim() && !this._readingPaneAttachments?.length);
-      if (!input.offsetParent || editor.matches(':modal')) return;
-      const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
+      const field = visibleInput();
+      if (field === preview && field.value !== input.value) field.value = input.value;
+      if (!field.offsetParent || editor.matches(':modal')) return;
+      const lineHeight = parseFloat(getComputedStyle(field).lineHeight);
       const viewportHeight = viewport?.height || window.innerHeight;
       const editorHeight = editor.offsetHeight;
-      const controlsHeight = editorHeight - input.offsetHeight;
+      const controlsHeight = editorHeight - field.offsetHeight;
       // Phones share one row between the text and controls. Larger screens
       // reserve up to a quarter of the viewport for the stacked editor.
-      const minLines = phone.matches ? 1 : input.rows;
+      const minLines = phone.matches ? 1 : field.rows;
       const maxLines = phone.matches ? 2 : Math.floor((viewportHeight / 4 - controlsHeight) / lineHeight);
-      const scrollTop = input.scrollTop;
+      const scrollTop = field.scrollTop;
       const followEnd =
-        input.selectionStart === input.value.length &&
-        (event?.type === 'input' || scrollTop + input.clientHeight >= input.scrollHeight - 1);
+        field.selectionStart === field.value.length &&
+        (event?.type === 'input' || scrollTop + field.clientHeight >= field.scrollHeight - 1);
       // Measure wrapping without briefly shrinking the composer and clamping
       // the scroll position of the adjacent transcript.
       editor.style.minHeight = `${editorHeight}px`;
-      input.style.height = '0px';
-      const textLines = input.value ? Math.round(input.scrollHeight / lineHeight) : 1;
-      input.style.height = `${Math.max(minLines, Math.min(maxLines, textLines)) * lineHeight}px`;
+      field.style.height = '0px';
+      const textLines = field.value ? Math.round(field.scrollHeight / lineHeight) : 1;
+      field.style.height = `${Math.max(minLines, Math.min(maxLines, textLines)) * lineHeight}px`;
       editor.style.removeProperty('min-height');
-      input.scrollTop = followEnd ? input.scrollHeight : scrollTop;
+      field.scrollTop = followEnd ? field.scrollHeight : scrollTop;
     };
+    if (useEditorMenu) {
+      this._closeReadingPaneKeyboard = ({ keepMenu = false } = {}) => {
+        if (!keepMenu && !menu.hidden) setMenuOpen(false);
+        if (input.hidden || editor.matches(':modal')) return;
+        preview.style.height = input.style.height;
+        input.hidden = true;
+        preview.hidden = false;
+        grow();
+      };
+      const edit = (expanded) => {
+        setMenuOpen(false);
+        const fromPreview = input.hidden;
+        const { selectionStart, selectionEnd, selectionDirection, scrollTop } = preview;
+        const hadSelection = document.activeElement === preview || selectionStart !== selectionEnd;
+        if (fromPreview) input.style.height = preview.style.height;
+        input.hidden = false;
+        preview.hidden = true;
+        // Keep native activation inside the button's gesture. The editable field
+        // has never suppressed the OS keyboard and remains open for direct taps.
+        if (expanded) this._setReadingPaneEditorExpanded(true, true);
+        else input.focus({ preventScroll: true });
+        grow();
+        if (!fromPreview) return;
+        if (hadSelection) {
+          input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+          input.scrollTop = scrollTop;
+        } else {
+          input.setSelectionRange(input.value.length, input.value.length);
+          input.scrollTop = input.scrollHeight;
+        }
+      };
+      document.getElementById('readingPaneKeyboard')?.addEventListener('click', () => edit(false));
+      document.getElementById('readingPaneExpand')?.addEventListener('click', () => edit(true));
+      menu.addEventListener('mousedown', (event) => {
+        if (document.activeElement === visibleInput()) event.preventDefault();
+      });
+      document.addEventListener('pointerdown', (event) => {
+        if (!menu.hidden && !menu.contains(event.target) && !toggle.contains(event.target)) setMenuOpen(false);
+      });
+      editor.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || menu.hidden) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setMenuOpen(false);
+        toggle.focus({ preventScroll: true });
+      });
+      this._closeReadingPaneKeyboard();
+      updateEditorButton(false);
+    }
     const resize = () => window.requestAnimationFrame(() => grow());
     window.addEventListener('resize', resize);
     viewport?.addEventListener('resize', resize);
     let inputWidth = 0;
-    new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width;
-      if (width === inputWidth) return;
+    const wrapping = new ResizeObserver((entries) => {
+      const width = entries.find((entry) => entry.target === visibleInput())?.contentRect.width;
+      if (!width || width === inputWidth) return;
       inputWidth = width;
       // Dictation expands the mic and changes the phone's wrapping width.
-      if (phone.matches && width > 0) resize();
-    }).observe(input);
+      if (phone.matches) resize();
+    });
+    wrapping.observe(input);
+    if (preview) wrapping.observe(preview);
     this._growReadingPaneInput = grow;
     input.addEventListener('input', grow);
 
     const positionEditor = () => editor.style.setProperty('--rp-editor-top', `${viewport?.offsetTop || 0}px`);
     this._setReadingPaneEditorExpanded = (expanded, focus = false) => {
       if (expanded === editor.matches(':modal')) return;
-      const scrollTop = input.scrollTop;
-      const caretAtEnd = input.selectionStart === input.value.length;
+      const { selectionStart, selectionEnd, selectionDirection, scrollTop } = input;
       if (expanded) {
         positionEditor();
         viewport?.addEventListener('resize', positionEditor);
@@ -1099,17 +1172,20 @@ Object.assign(CodemanApp.prototype, {
         editor.open = true;
         grow();
       }
-      const label = expanded ? 'Collapse editor' : 'Expand editor';
-      toggle.setAttribute('aria-expanded', String(expanded));
-      toggle.setAttribute('aria-label', label);
-      toggle.title = label;
-      if (focus) input.focus({ preventScroll: true });
-      input.scrollTop = caretAtEnd ? input.scrollHeight : scrollTop;
+      updateEditorButton(expanded);
+      if (focus) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+      }
+      input.scrollTop = selectionStart === input.value.length ? input.scrollHeight : scrollTop;
     };
     toggle.addEventListener('mousedown', (event) => {
       if (document.activeElement === input) event.preventDefault();
     });
-    toggle.addEventListener('click', () => this._setReadingPaneEditorExpanded(!editor.matches(':modal'), true));
+    toggle.addEventListener('click', () => {
+      if (useEditorMenu && !editor.matches(':modal')) setMenuOpen(menu.hidden);
+      else this._setReadingPaneEditorExpanded(!editor.matches(':modal'), true);
+    });
     editor.addEventListener('cancel', (event) => {
       event.preventDefault();
       this._setReadingPaneEditorExpanded(false, true);
@@ -1406,7 +1482,7 @@ Object.assign(CodemanApp.prototype, {
     const gap = input.value && !/\s$/.test(input.value) ? ' ' : '';
     input.value += gap + text;
     input.dispatchEvent(new Event('input'));
-    input.focus({ preventScroll: true });
+    if (!this._closeReadingPaneKeyboard) input.focus({ preventScroll: true });
     return true;
   },
 
@@ -1459,6 +1535,7 @@ Object.assign(CodemanApp.prototype, {
   /** Active session changed (selectSession). */
   onReadingPaneActiveSession() {
     this._setReadingPaneEditorExpanded?.(false);
+    this._closeReadingPaneKeyboard?.();
     this._stopReadingPaneSpeech?.();
     this.showReadingPaneMain?.();
     this._readingPaneSignature = '';

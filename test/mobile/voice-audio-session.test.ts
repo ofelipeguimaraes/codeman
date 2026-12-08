@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { WebServer } from '../../src/web/server.js';
 import { REPRESENTATIVE_DEVICES } from './devices.js';
 import { closeAllBrowsers, createDeviceContext } from './helpers/browser.js';
@@ -22,16 +25,21 @@ afterAll(async () => {
 
 it.each(['chromium', 'webkit'] as const)('hands response playback over to Groq dictation on %s', async (engine) => {
   const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], engine);
+  const workDir = await mkdtemp(join(tmpdir(), 'codeman-voice-draft-'));
   let sessionId: string | undefined;
   let releaseSynthesis = () => {};
   const pendingSynthesis = new Promise<void>((resolve) => { releaseSynthesis = resolve; });
   try {
     const response = await context.request.post(`${baseUrl}/api/sessions`, {
-      data: { mode: 'claude', name: 'Audio session test' },
+      data: { mode: 'claude', name: 'Audio session test', workingDir: workDir },
     });
     const result = await response.json();
     expect(result.success).toBe(true);
     sessionId = result.data.session.id;
+    const settings = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+      data: { settings: { skin: 'claude-like-dark', language: 'en' } },
+    });
+    expect(settings.ok()).toBe(true);
 
     await context.addInitScript((id) => {
       localStorage.setItem('codeman-active-session', id!);
@@ -85,9 +93,12 @@ it.each(['chromium', 'webkit'] as const)('hands response playback over to Groq d
     await context.route('**/api/voice/groq/transcribe?*', (route) =>
       route.fulfill({ json: { success: true, data: { text: transcript } } })
     );
+    await context.route('**/api/sessions/*/input', (route) =>
+      route.fulfill({ json: { success: true } })
+    );
 
     const page = await context.newPage();
-    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
     const mic = page.locator('#readingPaneMic');
     const play = page.locator('[data-read-aloud]');
     await page.waitForFunction(() => VoiceInput._groqAvailable && !!VoiceInput._groqDraftOwner());
@@ -107,11 +118,23 @@ it.each(['chromium', 'webkit'] as const)('hands response playback over to Groq d
     await page.getByText('Finish dictating before playing a response.').waitFor();
     expect(await page.evaluate(audioMode)).toBe('play-and-record');
     await mic.tap();
-    await expect.poll(() => page.locator('#readingPaneInput').inputValue()).toBe(transcript);
+    const input = page.locator('#readingPaneInput');
+    const preview = page.locator('#readingPaneDraftPreview');
+    await expect.poll(() => preview.inputValue()).toBe(transcript);
+    expect(await input.isVisible()).toBe(false);
+    expect(await input.inputValue()).toBe(transcript);
     expect(await page.evaluate(audioMode)).toBe('auto');
+    const sent = page.waitForRequest((request) =>
+      request.method() === 'POST' && request.url().endsWith(`/api/sessions/${sessionId}/input`)
+    );
+    await page.locator('#readingPaneSend').tap();
+    expect((await sent).postDataJSON().input).toBe(`${transcript}\r`);
+    expect(await preview.inputValue()).toBe('');
+    expect(await input.isVisible()).toBe(false);
   } finally {
     releaseSynthesis();
     if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
     await context.close();
+    await rm(workDir, { recursive: true, force: true });
   }
 });

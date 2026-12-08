@@ -997,6 +997,9 @@
     'Jump to the end of the conversation': '跳到对话末尾',
     'Message editor': '消息编辑器',
     'Expand editor': '展开编辑器',
+    'Message draft': '消息草稿',
+    'Editor options': '编辑选项',
+    'Open keyboard': '打开键盘',
     'Collapse editor': '收起编辑器',
     'Loading…': '加载中…',
     // Status pills are deliberately NOT listed: they are single generic words

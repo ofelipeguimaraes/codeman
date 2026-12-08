@@ -589,11 +589,17 @@
             </div>
             <div class="rp-attachments" id="readingPaneAttachments" hidden></div>
             <dialog class="reading-pane-composer-box" id="readingPaneEditor" aria-label="Message editor" open>
+              <textarea id="readingPaneDraftPreview" rows="2" placeholder="Ask anything" aria-label="Message draft" readonly hidden></textarea>
               <textarea id="readingPaneInput" rows="2" placeholder="Ask anything" aria-label="Message the agent" autocomplete="off" spellcheck="true"></textarea>
               <button type="button" class="rp-icon-btn rp-editor-toggle" id="readingPaneEditorToggle" title="Expand editor" aria-label="Expand editor" aria-expanded="false" aria-controls="readingPaneInput">
+                <svg class="rp-editor-keyboard" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h1m4 0h2m4 0h1M6 13h1m4 0h2m4 0h1m-9 3h6"/></svg>
                 <svg class="rp-editor-expand" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6"/></svg>
                 <svg class="rp-editor-collapse" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6"/></svg>
               </button>
+              <div class="rp-editor-menu" id="readingPaneEditorMenu" role="group" aria-label="Editor options" hidden>
+                <button type="button" id="readingPaneKeyboard">Open keyboard</button>
+                <button type="button" id="readingPaneExpand">Expand editor</button>
+              </div>
               <div class="rp-composer-actions">
                 <button type="button" class="rp-icon-btn" id="readingPaneAttach" title="Attach images, videos or documents" aria-label="Attach files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                 <span class="rp-composer-spacer"></span>

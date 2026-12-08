@@ -302,6 +302,22 @@ describe('Conversation layout', () => {
       await jump.waitFor();
 
       const input = page.locator('#readingPaneInput');
+      const preview = page.locator('#readingPaneDraftPreview');
+      const editorOptions = page.getByRole('button', { name: 'Opções de digitação' });
+      const keyboard = page.getByRole('button', { name: 'Abrir teclado' });
+      await preview.tap();
+      expect(await preview.evaluate((field: HTMLTextAreaElement) => field.readOnly)).toBe(true);
+      expect(await input.isVisible()).toBe(false);
+      await editorOptions.tap();
+      expect(await page.getByRole('button', { name: 'Expandir editor' }).isVisible()).toBe(true);
+      expect(await input.isVisible()).toBe(false);
+      await keyboard.tap();
+      expect(await preview.isVisible()).toBe(false);
+      expect(await input.evaluate((field: HTMLTextAreaElement) => ({
+        focused: field === document.activeElement,
+        editable: !field.readOnly,
+        inputMode: field.inputMode,
+      }))).toEqual({ focused: true, editable: true, inputMode: '' });
       const composerSize = () =>
         input.evaluate((textarea: HTMLTextAreaElement) => ({
           lineHeight: parseFloat(getComputedStyle(textarea).lineHeight),
@@ -330,11 +346,6 @@ describe('Conversation layout', () => {
       expect(modelBounds.height).toBeCloseTo(terminalBounds.height, 0);
       expect(attach.y + attach.height / 2).toBeCloseTo(inputBounds.y + inputBounds.height / 2, 0);
       expect(inputBounds.y + inputBounds.height / 2).toBeCloseTo(send.y + send.height / 2, 0);
-      await input.tap();
-      expect(await input.evaluate((textarea: HTMLTextAreaElement) => ({
-        focused: document.activeElement === textarea,
-        inputMode: textarea.inputMode,
-      }))).toEqual({ focused: true, inputMode: '' });
       await page.keyboard.type('Line one');
       await input.press('End');
       await input.press('Enter');
@@ -375,6 +386,7 @@ describe('Conversation layout', () => {
       const editor = page.locator('#readingPaneEditor');
       const cursor = 64;
       await input.evaluate((textarea, cursor) => textarea.setSelectionRange(cursor, cursor), cursor);
+      await editorOptions.tap();
       await expand.tap();
       await collapse.waitFor();
       expect(await editor.evaluate((el) => el.matches(':modal'))).toBe(true);
@@ -385,15 +397,16 @@ describe('Conversation layout', () => {
       expect(await input.inputValue()).toBe(edited);
 
       await collapse.tap();
-      await expand.waitFor();
+      await editorOptions.waitFor();
       expect(await editor.evaluate((el) => el.matches(':modal'))).toBe(false);
       expect(await input.inputValue()).toBe(edited);
       await expect.poll(distanceFromEnd).toBeLessThanOrEqual(1);
 
+      await editorOptions.tap();
       await expand.tap();
       await collapse.waitFor();
       await input.press('Escape');
-      await expand.waitFor();
+      await editorOptions.waitFor();
       expect(await input.inputValue()).toBe(edited);
 
       // The keyboard and its accessory UI can leave only about 400 CSS px.
@@ -410,6 +423,13 @@ describe('Conversation layout', () => {
       });
       expect(await hideKeyboardViaMock(page)).toBe(true);
       await expect.poll(() => history.evaluate((el) => el.scrollTop)).toBe(readPosition);
+      expect(await input.isVisible()).toBe(false);
+      expect(await preview.inputValue()).toBe(edited);
+      expect(await editorOptions.isVisible()).toBe(true);
+      await editorOptions.tap();
+      await expand.tap();
+      expect(await editor.evaluate((el) => el.matches(':modal'))).toBe(true);
+      expect(await input.inputValue()).toBe(edited);
     } finally {
       if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
       await context.close();
