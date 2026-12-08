@@ -804,7 +804,9 @@ describe('session-routes', () => {
       for (const [name, mime, bytes, saved] of [
         ['Q3 report.pdf', 'application/pdf', pdf, /\/\.codeman-uploads\/paste-\d+-[a-f0-9]{8}-Q3-report\.pdf$/],
         ['notes.docx', 'application/octet-stream', zip, /-notes\.docx$/], // no usable MIME: the name decides
+        ['notes.txt', 'text/plain', Buffer.from('anotação\n'), /-notes\.txt$/],
         ['todo.md', 'text/markdown', Buffer.from('# héllo\n- [ ] one\n'), /-todo\.md$/],
+        ['settings.INI', 'application/octet-stream', Buffer.from('[Display]\nTheme=claro\n'), /-settings\.ini$/],
         ['data.csv', 'application/octet-stream', Buffer.from('a,b\n1,2\n'), /-data\.csv$/],
         ['archive.zip', 'application/zip', zip, /-archive\.zip$/],
         // An AI-written spec or report exported as HTML is context, like a .md.
@@ -898,7 +900,22 @@ describe('session-routes', () => {
       await rm(workDir, { recursive: true });
     });
 
-    it('refuses non-UTF-8 text by naming the encoding, UTF-16 when a BOM says so', async () => {
+    it('converts common Windows text encodings to UTF-8 for TXT, INI and Markdown', async () => {
+      const workDir = await mkdtemp(join(tmpdir(), 'codeman-doc-'));
+      harness.ctx._session.workingDir = workDir;
+      for (const [name, bytes, expected] of [
+        ['notes.txt', Buffer.from('\ufeffOlá\r\n', 'utf16le'), 'Olá\r\n'],
+        ['notes.md', Buffer.from('\ufeff# Título\n', 'utf16le').swap16(), '# Título\n'],
+        ['config.ini', Buffer.from('[Rótulo]\r\nNome=João\r\n', 'latin1'), '[Rótulo]\r\nNome=João\r\n'],
+      ] as const) {
+        const res = await upload(name, 'application/octet-stream', bytes);
+        expect(res.statusCode, name).toBe(200);
+        expect(await readFile(res.json().data.path, 'utf8'), name).toBe(expected);
+      }
+      await rm(workDir, { recursive: true });
+    });
+
+    it('refuses malformed text and reports an incompatible encoding without printing contents', async () => {
       const workDir = await mkdtemp(join(tmpdir(), 'codeman-doc-'));
       harness.ctx._session.workingDir = workDir;
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -906,10 +923,10 @@ describe('session-routes', () => {
       const utf16 = (ext: string) => `This ${ext} file is UTF-16 text, not UTF-8; save it as UTF-8 and attach it again`;
       try {
         for (const [name, bytes, error, reason] of [
-          // Excel "Unicode Text" / Notepad "Unicode": UTF-16LE with its BOM.
-          ['export.txt', Buffer.from('\ufeffa\tb\n', 'utf16le'), utf16('.txt'), 'utf16-bom'],
+          ['truncated.txt', Buffer.from([0xff, 0xfe, 0x61]), utf16('.txt'), 'utf16-bom'],
           ['export.csv', Buffer.from([0xfe, 0xff, 0x00, 0x61, 0x00, 0x0a]), utf16('.csv'), 'utf16-bom'], // UTF-16BE
           ['binary.txt', Buffer.from('hello\u0000world'), notUtf8('.txt'), 'nul-byte'], // NUL, no BOM
+          ['binary.ini', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00]), notUtf8('.ini'), 'nul-byte'],
           ['latin1.csv', Buffer.from('a,René\n', 'latin1'), notUtf8('.csv'), 'not-utf8'], // Excel's default CSV
         ] as const) {
           warn.mockClear();

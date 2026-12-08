@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { WebServer } from '../../src/web/server.js';
 import { REPRESENTATIVE_DEVICES } from './devices.js';
 import { closeAllBrowsers, createDeviceContext, getBrowser } from './helpers/browser.js';
@@ -17,6 +20,48 @@ describe('Conversation layout', () => {
   afterAll(async () => {
     await closeAllBrowsers();
     await stopTestServer(server);
+  });
+
+  it('attaches images and TXT, INI and Markdown through the mobile conversation picker', async () => {
+    const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'webkit');
+    const workDir = await mkdtemp(join(tmpdir(), 'codeman-mobile-upload-'));
+    let sessionId: string | undefined;
+    try {
+      const session = await context.request.post(`${baseUrl}/api/sessions`, {
+        data: { mode: 'claude', name: 'Attachment picker test', workingDir: workDir },
+      });
+      expect(session.ok()).toBe(true);
+      sessionId = (await session.json()).data.session.id;
+      const profile = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+        data: { settings: { skin: 'chatgpt-like-light', language: 'en' } },
+      });
+      expect(profile.ok()).toBe(true);
+      const page = await context.newPage();
+      await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
+      const chooser = page.waitForEvent('filechooser');
+      await page.locator('#readingPaneAttach').click();
+      const picker = await chooser;
+      expect(await picker.element().getAttribute('accept')).toContain('.ini');
+      await picker.setFiles([
+        { name: 'config.ini', mimeType: 'application/octet-stream', buffer: Buffer.from('[Rótulo]\r\nNome=João\r\n', 'latin1') },
+        { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('\ufeffOlá\r\n', 'utf16le') },
+        { name: 'context.md', mimeType: 'text/markdown', buffer: Buffer.from('# Contexto\n') },
+        { name: 'sample.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=', 'base64') },
+      ]);
+      for (const name of ['config.ini', 'notes.txt', 'context.md', 'sample.png']) {
+        await page.locator('#readingPaneAttachments').getByText(name, { exact: true }).waitFor();
+      }
+      const uploads = join(workDir, '.codeman-uploads');
+      const files = await readdir(uploads);
+      const config = files.find((file) => file.endsWith('-config.ini'))!;
+      expect(await readFile(join(uploads, config), 'utf8')).toBe('[Rótulo]\r\nNome=João\r\n');
+    } finally {
+      if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+      await context.close();
+      await rm(workDir, { recursive: true, force: true });
+    }
   });
 
   it('shows the jump arrow next to Terminal on desktop when reading earlier messages', async () => {

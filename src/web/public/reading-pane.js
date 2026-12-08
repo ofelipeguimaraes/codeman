@@ -74,7 +74,7 @@ const READING_PANE_LIVE_SCROLLBACK = 40;
 // The name ends at its own extension, so text typed right after it with no space
 // ("…paste-1-ab.pngNo canto…", a dictation app pasting behind the path) stays text.
 const READING_PANE_UPLOAD_PATH =
-  /(?:^|\s)(\/\S*?\/\.codeman-uploads\/paste-[^\s/]*?\.(?:png|jpe?g|gif|webp|bmp|heic|heif|mp4|webm|mov|m4v|ogv|pdf|docx|pptx|xlsx|zip|txt|md|csv|tsv|json|log|ya?ml|xml))(?![a-z0-9.])/g;
+  /(?:^|\s)(\/\S*?\/\.codeman-uploads\/paste-[^\s/]*?\.(?:png|jpe?g|gif|webp|bmp|heic|heif|mp4|webm|mov|m4v|ogv|pdf|docx|pptx|xlsx|zip|txt|md|ini|csv|tsv|json|log|ya?ml|xml))(?![a-z0-9.])/g;
 /** Wrapper tags a CLI writes around pasted text (Claude Code's `<pasted_content id=…>`). */
 const READING_PANE_PASTE_TAG = /<\/?pasted_content\b[^>]*>/g;
 /** A horizontal rule in a CLI's chrome: a long run of box-drawing dashes. */

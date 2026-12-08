@@ -451,6 +451,7 @@ export function stripInkRedrawBloat(buffer: string): string {
 const TEXT_UPLOAD_EXTS = new Set([
   '.txt',
   '.md',
+  '.ini',
   '.csv',
   '.tsv',
   '.json',
@@ -461,6 +462,21 @@ const TEXT_UPLOAD_EXTS = new Set([
   '.html',
   '.htm',
 ]);
+
+// Windows editors commonly write these three formats as UTF-16 with a BOM or Windows-1252.
+const LEGACY_TEXT_UPLOAD_EXTS = new Set(['.txt', '.md', '.ini']);
+
+function normalizeLegacyTextUpload(data: Buffer, bom: number): Buffer | null {
+  const encoding = bom === 0xfffe ? 'utf-16le' : bom === 0xfeff ? 'utf-16be' : 'windows-1252';
+  try {
+    const text = new TextDecoder(encoding, { fatal: true }).decode(data);
+    // Refuse embedded NULs and binary control characters. Leave text whitespace and newlines intact.
+    if (!text || /(?![\t\n\f\r])\p{Cc}/u.test(text)) return null;
+    return Buffer.from(text, 'utf8');
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Documents a user hands an agent to read: the office formats plus the text
@@ -6277,13 +6293,18 @@ export function registerSessionRoutes(
     const origExt = part.filename ? extname(part.filename).toLowerCase() : '';
     const imageMime = /^image\//i.test(part.mimetype || '');
     if (!imageMime && ALLOWED_DOCUMENT_EXTS.has(origExt)) {
-      if (!imageMagicMatchesExt(imageBytes, origExt)) {
+      const bom = imageBytes.length >= 2 ? imageBytes.readUInt16BE(0) : 0;
+      const bytes = imageMagicMatchesExt(imageBytes, origExt)
+        ? imageBytes
+        : LEGACY_TEXT_UPLOAD_EXTS.has(origExt)
+          ? normalizeLegacyTextUpload(imageBytes, bom)
+          : null;
+      if (!bytes) {
         // The first bytes of a text file are user content, so for text the log
         // names the failure and never the bytes; a signature is safe to print.
         // A text refusal names the encoding, since an Excel or Notepad export
         // (UTF-16 with a BOM, or Windows-1252) is not a corrupt file.
         const isText = TEXT_UPLOAD_EXTS.has(origExt);
-        const bom = imageBytes.length >= 2 ? imageBytes.readUInt16BE(0) : 0;
         const utf16 = bom === 0xfffe || bom === 0xfeff;
         const detail = isText
           ? `reason=${utf16 ? 'utf16-bom' : imageBytes.includes(0) ? 'nul-byte' : 'not-utf8'}`
@@ -6299,12 +6320,12 @@ export function registerSessionRoutes(
             : `File bytes do not match declared type ${origExt}`
         );
       }
-      const saved = await writeBufferedUpload(
-        session.workingDir,
-        origExt,
-        imageBytes,
-        sanitizeUploadStem(part.filename)
-      );
+      if (bytes.length > MAX_PASTE_IMAGE_BYTES) {
+        reply.code(413);
+        const maxMb = Math.round(MAX_PASTE_IMAGE_BYTES / (1024 * 1024));
+        return createErrorResponse(ApiErrorCode.INVALID_INPUT, `File too large (max ${maxMb}MB)`);
+      }
+      const saved = await writeBufferedUpload(session.workingDir, origExt, bytes, sanitizeUploadStem(part.filename));
       if (!saved) {
         reply.code(403);
         return createErrorResponse(ApiErrorCode.INVALID_INPUT, `${UPLOADS_DIR} is not a regular directory`);
