@@ -8740,6 +8740,25 @@ class CodemanApp {
       tab.setAttribute('aria-selected', String(active));
       tab.querySelector('.tab-status').className = `tab-status ${status}`;
     }
+    this._syncHeaderGroupMenuStatuses();
+  }
+
+  _syncHeaderGroupMenuStatuses() {
+    for (const dot of this._tabGroupMenu?.querySelectorAll('[data-group-session-status]') || []) {
+      const id = dot.dataset.groupSessionStatus;
+      const session = this.sessions.get(id);
+      if (!session) continue;
+      const row = this._sidebarRichRow(id, session);
+      const state = row?.exited ? 'done' : row?.state || 'idle';
+      const className = `tab-group-status home-sessions-dot home-sessions-dot--${state}`;
+      if (dot.className !== className) dot.className = className;
+      const label = row?.pill || 'idle';
+      const translated = window.CodemanI18n?.t?.(label) || label;
+      if (dot.title !== translated) {
+        dot.title = translated;
+        dot.parentElement.setAttribute('aria-description', translated);
+      }
+    }
   }
 
   /** True when the DOM's grouping no longer matches what a render would draw. */
@@ -9411,7 +9430,7 @@ class CodemanApp {
 
   _headerGroupTabAction(ref, run) {
     const session = ref.kind === 'session' ? this.sessions.get(ref.id) : null;
-    if (session) return { label: this.getSessionName(session), icon: session.mode || 'claude', userLabel: true, run };
+    if (session) return { label: this.getSessionName(session), icon: session.mode || 'claude', sessionId: ref.id, userLabel: true, run };
     const webview = this.webviews?.get(ref.id);
     return { label: webview?.name || webview?.url || ref.id, userLabel: true, run };
   }
@@ -9546,6 +9565,13 @@ class CodemanApp {
       } else {
         button.textContent = action.label;
       }
+      if (action.sessionId) {
+        const status = document.createElement('span');
+        status.dataset.groupSessionStatus = action.sessionId;
+        status.setAttribute('aria-hidden', 'true');
+        status.setAttribute('data-i18n-skip', '');
+        button.prepend(status);
+      }
       if (action.className) button.className = action.className;
       if (action.selected) button.classList.add('selected');
       button.addEventListener('click', () => {
@@ -9590,6 +9616,7 @@ class CodemanApp {
     this._tabGroupMenu = menu;
     this._tabGroupMenuTrigger = trigger;
     this._tabGroupMenuKey = identity;
+    this._syncHeaderGroupMenuStatuses();
     if (headerGroup) trigger.setAttribute('aria-expanded', 'true');
     this._tabGroupMenuOutside = (pointerEvent) => {
       if (menu.contains(pointerEvent.target) || (trigger && trigger.contains?.(pointerEvent.target))) return;

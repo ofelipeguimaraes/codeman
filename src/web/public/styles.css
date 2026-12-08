@@ -3459,6 +3459,14 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
   vertical-align: -0.18em;
 }
 
+.tab-layout-group-action-menu .tab-group-status {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-inline-end: 0.5rem;
+  vertical-align: 0.12em;
+}
+
 .tab-group-member {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

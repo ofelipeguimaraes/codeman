@@ -83,6 +83,7 @@ describe('grouped rail editing in Chromium', () => {
     await page.addScriptTag({ content: read('tab-rail-resize.js') });
     await page.addScriptTag({ content: read('api-client.js') });
     await page.addScriptTag({ content: read('webview-tabs.js') });
+    await page.addScriptTag({ content: read('mobile-overview.js') });
     await page.evaluate(() => {
       const w = window as any;
       const app = Object.create(w.CodemanApp.prototype);
@@ -154,6 +155,7 @@ describe('grouped rail editing in Chromium', () => {
       w.__app.tabLayout = null;
       w.__app.activeSessionId = 'one';
       w.__app.activeWebviewId = null;
+      w.__app.pendingHooks = new Map();
       // The rail was just replaced: force the rebuild a skipped no-op would miss.
       w.__app._lastTabGroupStructureKey = null;
       w.__app._applyTabLayout(layout);
@@ -221,6 +223,21 @@ describe('grouped rail editing in Chromium', () => {
     const menuLogo = member.locator('.run-mode-dot.antigravity');
     expect(await menuLogo.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(8);
     expect(await menuLogo.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\(/);
+    const status = member.locator('.tab-group-status');
+    await page.evaluate(() => {
+      const app = (window as any).__app;
+      app.sessions.get('one').status = 'busy';
+      app._syncHeaderGroupMenuStatuses();
+    });
+    expect(await status.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('tab-load-spin');
+    for (const [hook, state] of [['idle_prompt', 'waiting'], ['permission_prompt', 'needs']]) {
+      await page.evaluate((name) => {
+        const app = (window as any).__app;
+        app.pendingHooks.set('one', new Set([name]));
+        app._syncHeaderGroupMenuStatuses();
+      }, hook);
+      expect(await status.getAttribute('class')).toContain(`home-sessions-dot--${state}`);
+    }
     await member.click();
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
     await group.click();
