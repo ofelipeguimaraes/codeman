@@ -371,7 +371,9 @@ Object.assign(CodemanApp.prototype, {
     const busy = !agentView && this.sessions?.get(sessionId)?.status === 'busy';
     const signature = `${sessionId}\u0000${busy ? 1 : 0}\u0000${messages.length}\u0000${messages
       .map((m) => `${m.role}:${m.kind || ''}:${m.turn ?? ''}:${m.text.length}:${m.text.slice(-64)}`)
-      .join('\u0001')}\u0000${pending.join('\u0001')}\u0000${outgoing.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
+      .join(
+        '\u0001'
+      )}\u0000${pending.join('\u0001')}\u0000${outgoing.join('\u0001')}\u0000${emptyText}\u0000${window.CodemanI18n?.language || ''}`;
     if (signature === this._readingPaneSignature) return;
     const sameSession = this._readingPaneSessionId === sessionId;
     const scrollTop = body.scrollTop;
