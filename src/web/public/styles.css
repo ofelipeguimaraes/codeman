@@ -1302,7 +1302,17 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
 }
 
 .session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active {
-  box-shadow: inset 0 -3px 0 var(--text), inset 0 0 0 1px var(--active-group-border, transparent) !important;
+  --active-tab-underline: 3px;
+  box-shadow: inset 0 calc(-1 * var(--active-tab-underline)) 0 var(--text),
+    inset 0 0 0 1px var(--active-group-border, transparent) !important;
+}
+
+.session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active > * {
+  translate: 0 calc(var(--active-tab-underline) / -2);
+}
+
+.session-tabs-host > .session-tabs:not(.tabs-ledger) > .session-tab.active :is(.tab-name, .tab-layout-group-name) {
+  font-weight: 700;
 }
 
 @media (min-width: 768px) {

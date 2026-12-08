@@ -209,9 +209,17 @@ describe('grouped rail editing in Chromium', () => {
     });
     const group = page.locator('.session-tab-group[data-tab-group-header="gy"]');
     const individualTab = page.locator('.session-tab[data-id="one"]');
+    const labelAlignment = (tab: typeof group) =>
+      tab.evaluate((el) => {
+        const label = el.querySelector('.tab-name, .tab-layout-group-name')!;
+        const bounds = el.getBoundingClientRect();
+        const text = label.getBoundingClientRect();
+        return { gapDifference: bounds.bottom - text.bottom - (text.top - bounds.top), weight: getComputedStyle(label).fontWeight };
+      });
     expect(await individualTab.getAttribute('aria-selected')).toBe('true');
     expect((await individualTab.boundingBox())!.height).toBeCloseTo((await group.boundingBox())!.height, 1);
     expect(await individualTab.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('-3px');
+    expect(await labelAlignment(individualTab)).toEqual({ gapDifference: 3, weight: '700' });
     await individualTab.dragTo(group);
     await settled();
     expect(puts).toHaveLength(1);
@@ -219,6 +227,7 @@ describe('grouped rail editing in Chromium', () => {
     expect(await page.locator('.session-tab[data-id="one"]').count()).toBe(0);
     expect(await group.getAttribute('aria-selected')).toBe('true');
     expect(await group.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('-3px');
+    expect(await labelAlignment(group)).toEqual({ gapDifference: 3, weight: '700' });
     const inactiveGroup = page.locator('[data-tab-group-header="gx"]');
     expect(await inactiveGroup.getAttribute('aria-selected')).toBe('false');
     expect(await inactiveGroup.evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('inset');
