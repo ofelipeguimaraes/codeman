@@ -4940,11 +4940,16 @@ body.touch-device .terminal-container .xterm .xterm-helper-textarea {
   letter-spacing: -0.04em;
 }
 
+.welcome-title:has(+ .welcome-desc[hidden] + .welcome-tab-view:not([hidden])),
+.welcome-desc:has(+ .welcome-tab-view:not([hidden])) {
+  margin-bottom: 0;
+}
+
 .welcome-tab-view:not([hidden]) {
   display: flex;
   align-self: center;
   gap: 0.2rem;
-  margin: -0.5rem 0 0.5rem;
+  margin-block: 1.5rem;
 }
 
 .welcome-tab-view button {
@@ -4986,6 +4991,10 @@ body.touch-device .terminal-container .xterm .xterm-helper-textarea {
   align-items: center;
   margin-top: 2rem;
   margin-bottom: 1.5rem;
+}
+
+.welcome-tab-view:not([hidden]) + .welcome-actions {
+  margin-top: 0;
 }
 
 .welcome-cli-actions {
@@ -5955,6 +5964,10 @@ html[data-skin="og"] .welcome-primary:hover {
   .welcome-title {
     font-size: 2.75rem;
     margin-bottom: 0.5rem;
+  }
+
+  .welcome-tab-view:not([hidden]) {
+    margin-block: 0.875rem;
   }
 
   .welcome-actions {

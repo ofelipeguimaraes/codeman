@@ -144,6 +144,22 @@ it('groups dashboard cards without changing the header and restores the view in 
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-tab-group-header="core"]').waitFor();
     await page.evaluate('app.goHome()');
+    const view = page.locator('#welcomeTabView');
+    for (const showSlogan of [false, true]) {
+      const gaps = await view.evaluate((controls, showSlogan) => {
+        const slogan = document.querySelector<HTMLElement>('#welcomeSlogan')!;
+        const wasHidden = slogan.hidden;
+        slogan.hidden = !showSlogan;
+        const heading = showSlogan ? slogan : document.querySelector('.welcome-title')!;
+        const launch = document.querySelector('#welcomeLocalModelBtn:not([hidden]), .welcome-primary')!;
+        const bounds = controls.getBoundingClientRect();
+        const gaps = [bounds.top - heading.getBoundingClientRect().bottom, launch.getBoundingClientRect().top - bounds.bottom];
+        slogan.hidden = wasHidden;
+        return gaps;
+      }, showSlogan);
+      expect(gaps[0]).toBeGreaterThan(0);
+      expect(gaps[1]).toBeCloseTo(gaps[0], 1);
+    }
     const groupMode = page.locator('[data-home-tab-view="groups"]');
     const sessionMode = page.locator('[data-home-tab-view="sessions"]');
     expect(await sessionMode.getAttribute('aria-pressed')).toBe('true');
