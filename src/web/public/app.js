@@ -8170,9 +8170,10 @@ class CodemanApp {
     // An empty list is a real answer (every row filtered out, a tree collapsed
     // to nothing): the swipe then goes nowhere, like the strip. Only a missing
     // strip falls back to the canonical order.
-    const groups = new Map(this._headerTabGroups().map((group) => [group.id, group.refs]));
+    let groups;
     return rows.flatMap((row) => {
       if (row.dataset.tabGroupHeader) {
+        groups ??= new Map(this._headerTabGroups().map((group) => [group.id, group.refs]));
         return (groups.get(row.dataset.tabGroupHeader) || []).filter((ref) => ref.kind === 'session').map((ref) => ref.id);
       }
       return this.sessions.has(row.dataset.id) ? [row.dataset.id] : [];
@@ -9421,7 +9422,7 @@ class CodemanApp {
     const anchor = { currentTarget: event.currentTarget };
     const members = group.refs.map((ref) => ({
       ...this._headerGroupTabAction(ref, () => {
-        if (ref.kind === 'session') return this.selectSession(ref.id, { forceReload: true, leaveTiles: true });
+        if (ref.kind === 'session') return this.selectSession(ref.id, { forceReload: true, singleView: true });
         return this.openWebview(ref.id);
       }),
       remove: () => this.moveTabRef(ref, null),
@@ -10942,11 +10943,11 @@ class CodemanApp {
     // never loaded into the parked main terminal. Decision 1: only a USER-
     // initiated pick of a session that is not tiled (or an explicit
     // `leaveTiles`, a followed link) leaves the grid for the single view, the
-    // grid remembered for one-click return. An app-driven pick (`auto`) never
-    // collapses it.
+    // grid remembered for one-click return. Picking a session from a header
+    // group explicitly opens its single view, even if it already has a tile.
     if (this._tileGrid?.open) {
-      if (this._tileGrid.has(sessionId) && !options?.leaveTiles) return this._selectTiledSession(sessionId, options);
-      if (options?.auto === true && !options?.leaveTiles) return;
+      if (this._tileGrid.has(sessionId) && !options?.singleView) return this._selectTiledSession(sessionId, options);
+      if (options?.auto === true && !options?.leaveTiles && !options?.singleView) return;
       this.closeTileGrid({ keepStored: true, reselect: false });
       // The focused tile's Send on Enter draft: the null below hides that
       // session from _cleanupPreviousSession, which would clear it unstashed.

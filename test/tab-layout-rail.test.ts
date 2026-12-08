@@ -174,7 +174,7 @@ describe('flat rail is unchanged without groups', () => {
     expect(group.getAttribute('aria-expanded')).toBe('true');
     [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
       .find((item) => item.textContent === 'Two')!.click();
-    expect(app.selectSession).toHaveBeenCalledWith('s2', { forceReload: true, leaveTiles: true });
+    expect(app.selectSession).toHaveBeenCalledWith('s2', { forceReload: true, singleView: true });
     expect(group.getAttribute('aria-expanded')).toBe('false');
   });
 

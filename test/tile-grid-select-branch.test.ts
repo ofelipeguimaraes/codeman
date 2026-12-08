@@ -160,6 +160,17 @@ describe('selectSession with the grid open', () => {
     expect(app.activeSessionId).toBe('s-c');
     expect(app.markIdleAlertSeen).not.toHaveBeenCalled();
   });
+
+  it('a header group member opens in the single view even when it already has a tile', async () => {
+    const app = openGrid();
+    app._setTerminalLoadState = vi.fn();
+    app._clearTerminalLoadState = vi.fn();
+    app._renderHistoryTruncationBanner = vi.fn();
+    app._isStaleSelect = vi.fn(() => true);
+    await app.selectSession('s-c', { forceReload: true, singleView: true }).catch(() => {});
+    expect(app._tilesOwnTerminal()).toBe(false);
+    expect(app.activeSessionId).toBe('s-c');
+  });
 });
 
 describe('moving focus between tiles', () => {
