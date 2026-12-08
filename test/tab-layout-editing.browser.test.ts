@@ -200,7 +200,10 @@ describe('grouped rail editing in Chromium', () => {
       document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
       document.querySelector('main')!.insertAdjacentHTML('afterbegin', '<div class="session-tabs-host" id="sessionTabsHost"></div>');
       document.getElementById('sessionTabsHost')!.append(document.getElementById('sessionTabs')!);
-      (window as any).__app._fullRenderSessionTabs();
+      const app = (window as any).__app;
+      app.sessions.get('one').mode = 'antigravity';
+      app.sessions.get('three').mode = 'codex';
+      app._fullRenderSessionTabs();
     });
     const group = page.locator('.session-tab-group[data-tab-group-header="gy"]');
     await page.locator('.session-tab[data-id="one"]').dragTo(group);
@@ -208,6 +211,11 @@ describe('grouped rail editing in Chromium', () => {
     expect(puts).toHaveLength(1);
     expect(puts[0].layout.groups[1].refs.map((ref: { id: string }) => ref.id)).toEqual(['three', 'one']);
     expect(await page.locator('.session-tab[data-id="one"]').count()).toBe(0);
+    const logo = group.locator('.tab-group-logos .antigravity');
+    expect(await logo.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none');
+    expect(await logo.evaluate((el) => el.getBoundingClientRect().left)).toBeLessThan(
+      await group.locator('.tab-group-logos .codex').evaluate((el) => el.getBoundingClientRect().right)
+    );
     await group.click();
     await page.getByRole('menuitem', { name: 'One', exact: true }).click();
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');

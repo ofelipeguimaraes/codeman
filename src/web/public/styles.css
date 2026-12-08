@@ -1279,7 +1279,6 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
 
 .session-tab-group .tab-group-logos > * + * {
   margin-inline-start: -0.32rem;
-  box-shadow: 0 0 0 1px var(--bg-card);
 }
 
 .session-tab-group .tab-group-size {
