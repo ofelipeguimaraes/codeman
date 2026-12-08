@@ -9397,7 +9397,10 @@ class CodemanApp {
     document.removeEventListener('keydown', this._tabGroupMenuKeydown, true);
     window.removeEventListener('resize', this._tabGroupMenuResize);
     this._tabGroupMenuOutside = this._tabGroupMenuKeydown = this._tabGroupMenuResize = null;
-    if (trigger?.classList?.contains('session-tab-group')) trigger.setAttribute('aria-expanded', 'false');
+    if (trigger?.classList?.contains('session-tab-group')) {
+      trigger.setAttribute('aria-expanded', 'false');
+      trigger.classList.remove('tab-group-members-open');
+    }
     menu.remove();
     if (!restoreFocus) return;
     // The trigger may have been re-rendered while the menu was open; find the
@@ -9477,7 +9480,7 @@ class CodemanApp {
     const actions = [members, tiles, management].filter((section) => section.length).flatMap((section, i) =>
       i ? [{ separator: true }, ...section] : section
     );
-    return this._openTabLayoutMenu(event, `group:${groupId}`, 'Group sessions', actions);
+    return this._openTabLayoutMenu(event, `group:${groupId}`, 'Group sessions', actions, { showsMembers: true });
   }
 
   _chooseHeaderGroupTiles(anchor, groupId, candidates, { capacity, full }) {
@@ -9530,7 +9533,7 @@ class CodemanApp {
     ]);
   }
 
-  _openTabLayoutMenu(event, identity, ariaLabel, actions, { anyLayout = false } = {}) {
+  _openTabLayoutMenu(event, identity, ariaLabel, actions, { anyLayout = false, showsMembers = false } = {}) {
     event?.preventDefault?.();
     event?.stopPropagation?.();
     const trigger = event?.currentTarget || null;
@@ -9619,7 +9622,10 @@ class CodemanApp {
     this._tabGroupMenuTrigger = trigger;
     this._tabGroupMenuKey = identity;
     this._syncHeaderGroupMenuStatuses();
-    if (headerGroup) trigger.setAttribute('aria-expanded', 'true');
+    if (headerGroup) {
+      trigger.setAttribute('aria-expanded', 'true');
+      trigger.classList.toggle('tab-group-members-open', showsMembers);
+    }
     this._tabGroupMenuOutside = (pointerEvent) => {
       if (menu.contains(pointerEvent.target) || (trigger && trigger.contains?.(pointerEvent.target))) return;
       this.closeTabGroupMenu();

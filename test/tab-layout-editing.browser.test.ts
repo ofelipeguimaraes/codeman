@@ -218,17 +218,27 @@ describe('grouped rail editing in Chromium', () => {
     expect(await logo.evaluate((el) => el.getBoundingClientRect().left)).toBeLessThan(
       await group.locator('.tab-group-logos .codex').evaluate((el) => el.getBoundingClientRect().right)
     );
+    await page.evaluate(() => {
+      const app = (window as any).__app;
+      app.sessions.get('one').status = 'busy';
+      app._syncHeaderTabGroups(document.getElementById('sessionTabs'), app._headerTabGroups());
+    });
+    const groupStatus = group.locator('.tab-status');
+    const groupIndicator = () => groupStatus.evaluate((el) => [
+      getComputedStyle(el).visibility,
+      getComputedStyle(el, '::after').content,
+    ]);
+    expect(await groupIndicator()).toEqual(['visible', '""']);
+    await group.click({ button: 'right' });
+    expect(await groupIndicator()).toEqual(['visible', '""']);
+    await page.keyboard.press('Escape');
     await group.click();
     const member = page.getByRole('menuitem', { name: 'One', exact: true });
     const menuLogo = member.locator('.run-mode-dot.antigravity');
     expect(await menuLogo.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(8);
     expect(await menuLogo.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\(/);
     const status = member.locator('.tab-group-status');
-    await page.evaluate(() => {
-      const app = (window as any).__app;
-      app.sessions.get('one').status = 'busy';
-      app._syncHeaderGroupMenuStatuses();
-    });
+    expect(await groupIndicator()).toEqual(['hidden', 'none']);
     expect(await status.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('tab-load-spin');
     for (const [hook, state] of [['idle_prompt', 'waiting'], ['permission_prompt', 'needs']]) {
       await page.evaluate((name) => {
@@ -240,6 +250,7 @@ describe('grouped rail editing in Chromium', () => {
     }
     await member.click();
     expect(await page.evaluate(() => (window as any).__activation)).toBe('session:one');
+    expect(await groupIndicator()).toEqual(['visible', '""']);
     await group.click();
     expect(await page.getByRole('separator').count()).toBe(1);
     const remove = page.getByRole('menuitem', { name: 'Remove One from group', exact: true });

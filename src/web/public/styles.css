@@ -2174,6 +2174,18 @@ html[data-line-anim="blur"] .connection-line.line-enter {
   pointer-events: none;
 }
 
+.session-tab-group.tab-group-members-open > .tab-status.busy {
+  animation: none;
+}
+
+.session-tab-group.tab-group-members-open > .tab-status.busy::after {
+  content: none;
+}
+
+.session-tab-group.tab-group-members-open:not(.tab-alert-action, .tab-alert-idle) > .tab-status.busy {
+  visibility: hidden;
+}
+
 .session-tab .tab-status.error { background: var(--red); }
 .session-tab .tab-status.ended { background: var(--text-muted); opacity: 0.5; }
 
