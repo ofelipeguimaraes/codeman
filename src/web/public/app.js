@@ -9518,6 +9518,8 @@ class CodemanApp {
         return this.openWebview(ref.id);
       }),
       memberRef: ref,
+      // A grouped session has no tab on screen to edit inline: rename it here.
+      rename: ref.kind === 'session' ? () => this.openSessionRenameDialog(ref.id) : null,
       remove: () => this.moveTabRef(ref, null),
       // Middle click closes the tab, like on the strip (_setupTabMiddleClickClose).
       close: () => {
@@ -9694,7 +9696,31 @@ class CodemanApp {
           this.closeTabGroupMenu();
           action.remove();
         });
-        row.append(button, remove);
+        if (action.rename) {
+          const rename = document.createElement('button');
+          rename.type = 'button';
+          rename.className = 'tab-group-rename';
+          rename.setAttribute('role', 'menuitem');
+          rename.setAttribute('data-i18n-skip', '');
+          const renameLabel = window.CodemanI18n?.t?.('Rename {tab}', { tab: action.label }) || `Rename ${action.label}`;
+          rename.setAttribute('aria-label', renameLabel);
+          rename.title = renameLabel;
+          rename.textContent = '✎';
+          rename.addEventListener('click', () => {
+            this.closeTabGroupMenu();
+            action.rename();
+          });
+          // Right-click on the member renames it, as it does on a tab in the strip.
+          button.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.closeTabGroupMenu();
+            action.rename();
+          });
+          row.append(button, rename, remove);
+        } else {
+          row.append(button, remove);
+        }
         menu.append(row);
       } else {
         menu.append(button);

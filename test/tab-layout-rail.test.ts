@@ -200,6 +200,32 @@ describe('flat rail is unchanged without groups', () => {
     expect(document.querySelector('.tab-layout-group-action-menu')).toBeNull();
   });
 
+  it('renames a member session from the header group menu (pencil and right-click)', () => {
+    const app = makeApp();
+    document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+    app.selectSession = vi.fn();
+    app.openSessionRenameDialog = vi.fn();
+    app._fullRenderSessionTabs();
+    const group = document.querySelector<HTMLElement>('.session-tab-group')!;
+    app.openHeaderTabGroup({ currentTarget: group }, 'group-x');
+    const row = [...document.querySelectorAll<HTMLElement>('.tab-group-member')].find(
+      (item) => item.querySelector('[role="menuitem"]')?.textContent === 'Two'
+    )!;
+    row.querySelector<HTMLButtonElement>('.tab-group-rename')!.click();
+    expect(app.openSessionRenameDialog).toHaveBeenCalledWith('s2');
+    expect(document.querySelector('.tab-layout-group-action-menu')).toBeNull();
+
+    app.openHeaderTabGroup({ currentTarget: group }, 'group-x');
+    const two = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+      (item) => item.textContent === 'Two'
+    )!;
+    const menu = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    two.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    expect(app.openSessionRenameDialog).toHaveBeenCalledTimes(2);
+    expect(app.selectSession).not.toHaveBeenCalled();
+  });
+
   it('lets an oversized header group choose which members open in tiles', () => {
     const app = makeApp();
     document.documentElement.setAttribute('data-tab-orientation', 'horizontal');

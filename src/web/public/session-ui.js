@@ -4240,7 +4240,13 @@ Object.assign(CodemanApp.prototype, {
     this._activeRename?.cancel();
 
     const tabName = document.querySelector(`.tab-name[data-session-id="${sessionId}"]`);
-    if (!tabName) return;
+    // A session inside a header group has no tab on screen (it lives in the
+    // group's menu), and a touch device has no right-click and a tab too narrow
+    // to type in: both rename through the dialog instead.
+    if (!tabName || this._prefersSessionRenameDialog()) {
+      this.openSessionRenameDialog(sessionId);
+      return;
+    }
 
     // Prevent tab re-renders from destroying the input while renaming
     this._inlineRenameActive = true;
@@ -4377,6 +4383,48 @@ Object.assign(CodemanApp.prototype, {
         cancelRename();
       }
     });
+  },
+
+  _prefersSessionRenameDialog() {
+    return !!window.matchMedia?.('(pointer: coarse)').matches;
+  },
+
+  /**
+   * Rename a session in a small dialog. Keeps the generated `w<n>-<case>`
+   * prefix fixed exactly like the inline editor, and writes through the same
+   * per-session queue, so the two editors can never race each other.
+   */
+  openSessionRenameDialog(sessionId) {
+    const session = this.sessions.get(sessionId);
+    const dialog = document.getElementById('sessionRenameDialog');
+    if (!session || !dialog || dialog.open) return false;
+    const shownName = this._inlineRenamePending?.get(sessionId) ?? session.name ?? '';
+    const parsed = parseSessionPrefix(shownName);
+    const prefix = document.getElementById('sessionRenamePrefix');
+    const input = document.getElementById('sessionRenameInput');
+    prefix.hidden = !parsed;
+    prefix.textContent = parsed ? `${parsed.prefix}:` : '';
+    input.value = parsed ? parsed.suffix : shownName;
+    input.placeholder = parsed ? 'Add description...' : this.getSessionName(session);
+    dialog.dataset.sessionId = sessionId;
+    dialog.dataset.prefix = parsed ? parsed.prefix : '';
+    dialog.dataset.shownName = shownName;
+    dialog.showModal();
+    input.focus();
+    input.select();
+    return true;
+  },
+
+  saveSessionRenameDialog(event) {
+    event.preventDefault();
+    const dialog = document.getElementById('sessionRenameDialog');
+    const { sessionId, prefix, shownName } = dialog.dataset;
+    dialog.close();
+    if (!sessionId || !this.sessions.has(sessionId)) return;
+    const suffix = document.getElementById('sessionRenameInput').value.trim();
+    const fullName = prefix ? prefix + (suffix ? ': ' + suffix : '') : suffix;
+    if (fullName === shownName) return;
+    void this._queueInlineSessionName(sessionId, fullName);
   },
 
 

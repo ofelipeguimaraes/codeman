@@ -4924,6 +4924,23 @@
     </form>
   </dialog>
 
+  <!-- Renames a session whose tab is not on screen to edit inline (a member of a
+       header group's menu) and every session on a touch device, where the tab is
+       too narrow for an editor and there is no right-click (session-ui.js). -->
+  <dialog id="sessionRenameDialog" class="tab-group-color-dialog session-rename-dialog" aria-labelledby="sessionRenameTitle">
+    <form onsubmit="app.saveSessionRenameDialog(event)">
+      <h2 id="sessionRenameTitle">Rename session</h2>
+      <div class="session-rename-field">
+        <span id="sessionRenamePrefix" class="session-rename-prefix" data-i18n-skip hidden></span>
+        <input type="text" id="sessionRenameInput" maxlength="128" autocomplete="off" aria-label="Session name">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="wt-btn" onclick="this.closest('dialog').close()">Cancel</button>
+        <button type="submit" class="wt-btn wt-btn-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <script defer src="constants.js"></script>
   <script defer src="i18n-pt-br.js"></script>
   <script defer src="i18n.js"></script>
