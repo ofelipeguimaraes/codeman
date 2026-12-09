@@ -9561,7 +9561,21 @@ class CodemanApp {
 
   _headerGroupTabAction(ref, run) {
     const session = ref.kind === 'session' ? this.sessions.get(ref.id) : null;
-    if (session) return { label: this.getSessionName(session), icon: session.mode || 'claude', sessionId: ref.id, userLabel: true, run };
+    if (session) {
+      // Like the tab (#232): a described name shows just its description, the
+      // generated w<n>-<case> id moves to the tooltip.
+      const name = this.getSessionName(session);
+      const parsed = parseSessionPrefix(name);
+      const described = !!parsed?.suffix;
+      return {
+        label: described ? parsed.suffix : name,
+        title: described ? name : undefined,
+        icon: session.mode || 'claude',
+        sessionId: ref.id,
+        userLabel: true,
+        run,
+      };
+    }
     const webview = this.webviews?.get(ref.id);
     return { label: webview?.name || webview?.url || ref.id, userLabel: true, run };
   }
@@ -9714,6 +9728,7 @@ class CodemanApp {
         button.prepend(status);
       }
       if (action.className) button.className = action.className;
+      if (action.title) button.title = action.title;
       if (action.selected) button.classList.add('selected');
       if (action.memberRef) button.dataset.groupMemberRef = `${action.memberRef.kind}:${action.memberRef.id}`;
       button.addEventListener('click', () => {

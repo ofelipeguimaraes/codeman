@@ -200,6 +200,21 @@ describe('flat rail is unchanged without groups', () => {
     expect(document.querySelector('.tab-layout-group-action-menu')).toBeNull();
   });
 
+  it('shows only the description of a described member in the header group menu, like its tab', () => {
+    const app = makeApp();
+    document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
+    app.sessions.get('s2').name = 'w2-versatho-delphi: garçom';
+    app._fullRenderSessionTabs();
+    app.openHeaderTabGroup({ currentTarget: document.querySelector('.session-tab-group') }, 'group-x');
+    const member = document.querySelector<HTMLButtonElement>('[data-group-member-ref="session:s2"]')!;
+    expect(member.textContent).toBe('garçom');
+    expect(member.title).toBe('w2-versatho-delphi: garçom');
+    // An undescribed name stays whole, with no tooltip.
+    const one = document.querySelector<HTMLButtonElement>('[data-group-member-ref="session:s1"]')!;
+    expect(one.textContent).toBe('One');
+    expect(one.title).toBe('');
+  });
+
   it('renames a member session from the header group menu (pencil and right-click)', () => {
     const app = makeApp();
     document.documentElement.setAttribute('data-tab-orientation', 'horizontal');
