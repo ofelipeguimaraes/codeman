@@ -1263,6 +1263,7 @@ class CodemanApp {
     this.applyLineageLineSettings?.();
     this._installLineageStripScrollListener?.();
     this._setupTabMiddleClickClose();
+    this._setupTabLongPress();
     // Must run before the first session:created can arrive: markSessionTabEntering()
     // ignores ids until this sets up its state, which is what keeps the tabs
     // restored on page load from animating.
@@ -7793,6 +7794,60 @@ class CodemanApp {
     });
   }
 
+  /**
+   * Touch: pressing and holding a session tab opens its menu (Rename tab, group
+   * moves), the right-click of a touch screen. iOS never fires contextmenu, and
+   * Android's arrives on its own schedule, so the hold is timed here and a
+   * contextmenu that follows it is ignored (openSessionTabContextMenu).
+   */
+  _setupTabLongPress() {
+    const container = this.$('sessionTabs');
+    if (!container || this._tabLongPressBound || !MobileDetection.isTouchDevice()) return;
+    this._tabLongPressBound = true;
+    const HOLD_MS = 550;
+    const SLOP_PX = 10;
+    let press = null;
+    const clear = () => {
+      if (press) clearTimeout(press.timer);
+      press = null;
+    };
+    container.addEventListener('touchstart', (e) => {
+      clear();
+      if (e.touches.length !== 1) return;
+      const tab = e.target.closest?.('.session-tab[data-id]');
+      if (!tab || e.target.closest('.tab-actions, input, button')) return;
+      const touch = e.touches[0];
+      const sessionId = tab.dataset.id;
+      press = {
+        x: touch.clientX,
+        y: touch.clientY,
+        fired: false,
+        timer: setTimeout(() => {
+          if (!press || !tab.isConnected || this._inlineRenameActive) return;
+          press.fired = true;
+          // Android's contextmenu got there first: that menu is already open.
+          if (this._tabGroupMenu || document.getElementById('sessionRenameDialog')?.open) return;
+          this._tabLongPressAt = Date.now();
+          navigator.vibrate?.(15);
+          this.openSessionTabContextMenu(
+            { type: 'longpress', currentTarget: tab, preventDefault() {}, stopPropagation() {} },
+            sessionId
+          );
+        }, HOLD_MS),
+      };
+    }, { passive: true });
+    container.addEventListener('touchmove', (e) => {
+      const touch = e.touches[0];
+      if (press && touch && Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > SLOP_PX) clear();
+    }, { passive: true });
+    container.addEventListener('touchend', (e) => {
+      // A hold that opened the menu must not also select (and re-render) the tab.
+      if (press?.fired && e.cancelable) e.preventDefault();
+      clear();
+    }, { passive: false });
+    container.addEventListener('touchcancel', clear, { passive: true });
+  }
+
   _fullRenderSessionTabs() {
     this.closeTabRailActionMenu?.();
     if (this._inlineRenameActive) return;
@@ -9493,6 +9548,9 @@ class CodemanApp {
 
   openSessionTabContextMenu(event, sessionId) {
     event?.preventDefault?.();
+    // Android's own long-press contextmenu after the timed hold opened the menu
+    // would toggle it shut again (_setupTabLongPress).
+    if (event?.type === 'contextmenu' && Date.now() - (this._tabLongPressAt || 0) < 1500) return false;
     if (!this._headerTabGroupsEnabled() || !this._tabLayoutEditable()) return this.startInlineRename(sessionId);
     const ref = { kind: 'session', id: sessionId };
     return this._openTabLayoutMenu(event, `session:${sessionId}`, 'Session actions', [
