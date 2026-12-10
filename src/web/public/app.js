@@ -7289,7 +7289,12 @@ class CodemanApp {
       wrap.appendChild(mask);
     }
     const art = mask.querySelector('.session-switch-loading-spinner');
-    if (art) this._paintSwitchLoaderArt(art, this._switchLoaderKind());
+    // Cosmetic only: a failure to draw the art must never stop the switch.
+    try {
+      if (art) this._paintSwitchLoaderArt(art, this._switchLoaderKind());
+    } catch (err) {
+      console.warn('[switch-loader] art not drawn', err);
+    }
     // No visible "Loading…": the motion says it. Screen readers still hear it.
     mask.setAttribute('aria-label', globalThis.CodemanI18n?.t?.('Loading…') ?? 'Loading…');
     const name = mask.querySelector('.session-switch-loading-name');
@@ -7331,8 +7336,8 @@ class CodemanApp {
       ? this._faviconIds(this.loadAppSettingsFromStorage?.() || {})
       : null;
     for (const [prop, value] of [['--ssl-bg', ids?.palette.bg], ['--ssl-fg', ids?.palette.fg], ['--ssl-ink', ids?.palette.ink]]) {
-      if (value) el.style?.setProperty(prop, value);
-      else el.style?.removeProperty(prop);
+      if (value) el.style?.setProperty?.(prop, value);
+      else el.style?.removeProperty?.(prop);
     }
   }
 
