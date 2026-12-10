@@ -7277,26 +7277,42 @@ class CodemanApp {
       mask.className = 'session-switch-loading';
       mask.setAttribute('role', 'status');
       mask.setAttribute('aria-live', 'polite');
+      // Two counter-rotating arcs around a breathing core (styles.css).
       const spinner = document.createElement('span');
       spinner.className = 'session-switch-loading-spinner';
       spinner.setAttribute('aria-hidden', 'true');
-      const label = document.createElement('span');
-      label.className = 'session-switch-loading-label';
+      for (const part of ['ssl-ring', 'ssl-ring ssl-ring-inner', 'ssl-core']) {
+        const el = document.createElement('span');
+        el.className = part;
+        spinner.appendChild(el);
+      }
       const name = document.createElement('span');
       name.className = 'session-switch-loading-name';
       name.setAttribute('data-i18n-skip', '');
-      mask.append(spinner, label, name);
+      mask.append(spinner, name);
       wrap.appendChild(mask);
     }
-    const label = mask.querySelector('.session-switch-loading-label');
-    if (label) label.textContent = globalThis.CodemanI18n?.t?.('Loading…') ?? 'Loading…';
+    // No visible "Loading…": the motion says it. Screen readers still hear it.
+    mask.setAttribute('aria-label', globalThis.CodemanI18n?.t?.('Loading…') ?? 'Loading…');
     const name = mask.querySelector('.session-switch-loading-name');
-    if (name) name.textContent = this.sessions?.get(sessionId)?.name || '';
+    if (name) name.textContent = this._sessionSwitchMaskLabel(sessionId);
     mask.hidden = false;
     wrap.classList.add('session-switching');
     this._sessionSwitchMask = { sessionId, generation: selectGen, terminal: false };
     clearTimeout(this._sessionSwitchMaskTimer);
     this._sessionSwitchMaskTimer = setTimeout(() => this._endSessionSwitchMask(), SESSION_SWITCH_MASK_MAX_MS);
+  }
+
+  /**
+   * Like the tab (#232): a described name (`w2-case: description`) shows just
+   * its description, any other name shows whole. Never both.
+   */
+  _sessionSwitchMaskLabel(sessionId) {
+    const session = this.sessions?.get(sessionId);
+    if (!session) return '';
+    const name = this.getSessionName(session) || '';
+    const parsed = parseSessionPrefix(name);
+    return parsed?.suffix ? parsed.suffix : name;
   }
 
   /** The terminal of select `selectGen` painted the new session (or gave up). */

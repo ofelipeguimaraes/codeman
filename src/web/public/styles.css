@@ -1445,9 +1445,14 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
    whole terminal area (terminal, chat view, conversation view) while the session
    just picked loads, so the one being left is never mistaken for it. Layer 22:
    above the chat view (20) and its switch (21), inside .terminal-wrap's own
-   stacking context. The spinner and label fade in after a beat, so a switch that
-   paints at once (a cached session) shows only a blink of background. */
+   stacking context. The loader and the name fade in after a beat, so a switch
+   that paints at once (a cached session) shows only a blink of background.
+   The loader: two counter-rotating gradient arcs with a glowing head each, a
+   breathing core and a soft halo behind it; transform and opacity only. */
 .session-switch-loading {
+  --ssl-a: var(--accent);
+  --ssl-b: color-mix(in oklch, var(--accent), #ec4899 60%);
+  --ssl-c: color-mix(in oklch, var(--accent), #22d3ee 55%);
   position: absolute;
   inset: 0;
   z-index: 22;
@@ -1455,10 +1460,10 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 22px;
+  overflow: hidden;
   background: var(--bg-dark);
   color: var(--text-muted);
-  font-size: 13px;
   pointer-events: auto;
 }
 html.reading-pane-shown .session-switch-loading {
@@ -1467,29 +1472,111 @@ html.reading-pane-shown .session-switch-loading {
 .session-switch-loading[hidden] {
   display: none;
 }
+/* Halo: a slow breathing glow behind the loader. */
+.session-switch-loading::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 340px;
+  height: 340px;
+  margin: -191px 0 0 -170px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--ssl-a) 22%, transparent) 0%,
+    color-mix(in srgb, var(--ssl-b) 8%, transparent) 40%, transparent 70%);
+  opacity: 0;
+  animation:
+    session-switch-loading-in 0.3s ease-out 0.15s forwards,
+    ssl-halo 2.4s ease-in-out 0.15s infinite;
+  pointer-events: none;
+}
 .session-switch-loading-spinner,
-.session-switch-loading-label,
 .session-switch-loading-name {
   opacity: 0;
-  animation: session-switch-loading-in 0.2s ease-out 0.15s forwards;
+  animation: session-switch-loading-in 0.25s ease-out 0.15s forwards;
 }
 .session-switch-loading-spinner {
-  width: 22px;
-  height: 22px;
-  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  border-top-color: var(--accent);
+  position: relative;
+  width: 84px;
+  height: 84px;
+  filter: drop-shadow(0 0 10px color-mix(in srgb, var(--ssl-a) 55%, transparent));
+}
+.ssl-ring {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  animation:
-    session-switch-loading-in 0.2s ease-out 0.15s forwards,
-    tab-load-spin 0.8s linear infinite;
+  animation: tab-load-spin 1.05s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+}
+/* The arc: a conic sweep cut to a ring. */
+.ssl-ring::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 60deg,
+    color-mix(in srgb, var(--ssl-c) 40%, transparent) 180deg, var(--ssl-a) 300deg, var(--ssl-b) 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4.5px));
+}
+/* The arc's glowing head, at the end of the sweep (12 o'clock). */
+.ssl-ring::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 8px 2px var(--ssl-b), 0 0 18px 4px color-mix(in srgb, var(--ssl-b) 60%, transparent);
+}
+.ssl-ring-inner {
+  inset: 16px;
+  animation: ssl-spin-rev 1.6s linear infinite;
+}
+.ssl-ring-inner::before {
+  /* Turns the other way, so its bright end sits at 0deg and leads. */
+  background: conic-gradient(from 0deg, var(--ssl-c) 0deg,
+    color-mix(in srgb, var(--ssl-b) 35%, transparent) 160deg, transparent 270deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+}
+.ssl-ring-inner::after {
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -1.25px;
+  box-shadow: 0 0 6px 2px var(--ssl-c);
+}
+.ssl-core {
+  position: absolute;
+  inset: 32px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff 0%, var(--ssl-c) 35%, var(--ssl-a) 70%, var(--ssl-b) 100%);
+  box-shadow: 0 0 14px 3px color-mix(in srgb, var(--ssl-a) 60%, transparent);
+  animation: ssl-breathe 1.2s ease-in-out infinite alternate;
 }
 .session-switch-loading-name {
+  position: relative;
   max-width: 80%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-dim, var(--text-muted));
-  font-size: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--text-muted);
+  background: linear-gradient(90deg, var(--text-muted) 0%, var(--text-muted) 35%,
+    var(--text) 50%, var(--text-muted) 65%, var(--text-muted) 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation:
+    session-switch-loading-in 0.25s ease-out 0.15s forwards,
+    ssl-shimmer 2.2s linear 0.15s infinite;
 }
 .session-switch-loading-name:empty {
   display: none;
@@ -1497,18 +1584,34 @@ html.reading-pane-shown .session-switch-loading {
 @keyframes session-switch-loading-in {
   to { opacity: 1; }
 }
+@keyframes ssl-spin-rev {
+  to { transform: rotate(-360deg); }
+}
+@keyframes ssl-breathe {
+  from { transform: scale(0.72); opacity: 0.75; }
+  to { transform: scale(1.08); opacity: 1; }
+}
+@keyframes ssl-halo {
+  0%, 100% { transform: scale(0.85); }
+  50% { transform: scale(1.1); }
+}
+@keyframes ssl-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -150% 0; }
+}
 @media (prefers-reduced-motion: reduce) {
+  .session-switch-loading::before,
   .session-switch-loading-spinner,
-  .session-switch-loading-label,
-  .session-switch-loading-name {
+  .session-switch-loading-name,
+  .ssl-ring,
+  .ssl-core {
     animation: none;
     opacity: 1;
   }
-  .session-switch-loading-spinner {
-    border-top-color: var(--accent);
+  .session-switch-loading-name {
+    -webkit-text-fill-color: currentColor;
   }
 }
-
 
 /* Tab switch feedback: bright green glow on the newly-active tab */
 .session-tab.tab-glow {

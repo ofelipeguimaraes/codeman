@@ -105,7 +105,9 @@ function setup() {
   app.sessions = new Map([
     ['b', { name: 'w2-proj' }],
     ['c', { name: 'w3-proj' }],
+    ['d', { name: 'w4-proj: md-demandas' }],
   ]);
+  app.getSessionName = (s: { name: string }) => s.name;
   app._readingPaneVisible = () => false;
   const mask = () => byId('sessionSwitchLoading');
   const fireTimers = () => timers.filter((t) => !t.cleared).forEach((t) => t.fn());
@@ -122,6 +124,13 @@ describe('session switch mask', () => {
     app._noteSessionSwitchPainted('b', 5);
     expect(mask()?.hidden).toBe(true);
     expect(wrap.classList.contains('session-switching')).toBe(false);
+  });
+
+  it('shows the description alone for a described name, never both', () => {
+    const { app, mask } = setup();
+    app._beginSessionSwitchMask('d', 7);
+    expect(mask()?.querySelector('.session-switch-loading-name')?.textContent).toBe('md-demandas');
+    expect(mask()?.querySelector('.session-switch-loading-label')).toBeNull();
   });
 
   it('an overtaken select never lifts the newer mask (A→B→C)', () => {
