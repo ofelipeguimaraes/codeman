@@ -1576,8 +1576,8 @@ html.reading-pane-shown .session-switch-loading {
   animation: ssl-glance 3.6s ease-in-out infinite;
 }
 
-/* Eyes: two capsules that blink first, then look around the room; the iris
-   and pupil move inside each eye while the head drifts a little with them. */
+/* Eyes: two capsules that blink first, then look around the room; a pupil
+   moves inside each eye while the eyes drift a little with it. */
 .ssl-eyes-only .ssl-eyes {
   animation: ssl-look 6s ease-in-out infinite;
 }
@@ -1585,23 +1585,14 @@ html.reading-pane-shown .session-switch-loading {
   animation: ssl-blink-eyes 6s ease-in-out infinite;
 }
 .ssl-sclera {
-  fill: color-mix(in srgb, var(--accent) 10%, #fff);
-  stroke: var(--accent);
-  stroke-width: 1.6;
-}
-.ssl-iris {
-  transform-box: view-box;
-  animation: ssl-iris 6s ease-in-out infinite;
-}
-.ssl-iris-ring {
   fill: var(--accent);
 }
-.ssl-pupil {
-  fill: color-mix(in srgb, var(--accent) 25%, #000);
+.ssl-iris {
+  animation: ssl-iris 6s ease-in-out infinite;
 }
-.ssl-glint {
-  fill: #fff;
-  opacity: 0.9;
+.ssl-pupil {
+  fill: color-mix(in srgb, var(--accent) 35%, #000);
+  opacity: 0.75;
 }
 
 /* Classic: the plain ring the mask first shipped with. */
@@ -1676,11 +1667,12 @@ html.reading-pane-shown .session-switch-loading {
 }
 @keyframes ssl-iris {
   0%, 22% { transform: translate(0, 0); }
-  30%, 40% { transform: translate(-3.2px, -2px); }
-  48%, 58% { transform: translate(3.2px, -2px); }
+  30%, 40% { transform: translate(-2px, -3px); }
+  48%, 58% { transform: translate(2px, -3px); }
   66%, 76% { transform: translate(0, 5px); }
   84%, 100% { transform: translate(0, 0); }
 }
+
 
 /* App Settings → Animations → Loading: one live preview per kind. */
 .ssl-picker {
