@@ -1585,17 +1585,18 @@ html.reading-pane-shown .session-switch-loading {
   animation: ssl-blink-eyes 6s ease-in-out infinite;
 }
 .ssl-sclera {
-  fill: var(--accent);
+  fill: color-mix(in srgb, var(--accent) 6%, #fff);
+  stroke: var(--accent);
+  stroke-width: 2.2;
 }
 .ssl-iris {
   animation: ssl-iris 6s ease-in-out infinite;
 }
 .ssl-pupil {
-  fill: color-mix(in srgb, var(--accent) 35%, #000);
-  opacity: 0.75;
+  fill: var(--accent);
 }
 .ssl-glint {
-  fill: color-mix(in srgb, var(--accent) 12%, #fff);
+  fill: #fff;
 }
 
 /* Classic: the plain ring the mask first shipped with. */
@@ -1670,11 +1671,12 @@ html.reading-pane-shown .session-switch-loading {
 }
 @keyframes ssl-iris {
   0%, 22% { transform: translate(0, 0); }
-  30%, 40% { transform: translate(-2px, -2.5px); }
-  48%, 58% { transform: translate(2px, -2.5px); }
-  66%, 76% { transform: translate(0, 4px); }
+  30%, 40% { transform: translate(-3.5px, -3px); }
+  48%, 58% { transform: translate(3.5px, -3px); }
+  66%, 76% { transform: translate(0, 4.5px); }
   84%, 100% { transform: translate(0, 0); }
 }
+
 
 
 
