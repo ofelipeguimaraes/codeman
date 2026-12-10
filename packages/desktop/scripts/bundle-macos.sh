@@ -98,8 +98,8 @@ plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
 # The bundle icon is the Dock icon chosen in the app (View > Dock Icon, kept as
-# dockIcon in desktop.json), so the Dock shows it while the app is closed too,
-# with the terminal badge every Dock icon carries (src/dock_icon.rs). DOCK_ICON
+# dockIcon in desktop.json), so the Dock shows it while the app is closed too
+# (drawn by src/dock_icon.rs). DOCK_ICON
 # overrides it: <icon>:<color> from assets/favicons.json, or codeman for
 # Codeman's own icon (use that for a build meant for other people). No choice:
 # Codeman's own icon (assets/icon.png, 1024x1024 on Apple's icon grid).

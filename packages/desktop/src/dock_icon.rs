@@ -8,17 +8,13 @@
 //! slots filled from a palette, and AppKit draws SVG itself (NSImage), so
 //! nothing is rasterized ahead of time.
 //!
-//! Every icon the app shows on the Dock carries a small terminal badge in its
-//! lower right corner (`TERMINAL_BADGE_SVG`), so Codeman's Dock icon reads as
-//! a terminal app whatever icon was chosen.
-//!
 //! `setApplicationIconImage` changes the icon of the RUNNING app only: the
 //! bundle is never touched (its code signature stays valid). So that the icon
 //! kept in the Dock is the chosen one while the app is closed too,
 //! `scripts/bundle-macos.sh` bakes it into `Codeman.icns` at build time: it runs
 //! this binary with `RENDER_ARG` (`render_main`), which draws the choice saved
-//! in `desktop.json` (or `DOCK_ICON`, or Codeman's own icon) with the badge
-//! into a 1024-pixel PNG.
+//! in `desktop.json` (or `DOCK_ICON`, or Codeman's own icon) into a
+//! 1024-pixel PNG.
 
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -104,47 +100,19 @@ pub fn resolve(choice: &DockIcon) -> Option<(&'static Icon, &'static Palette)> {
     Some((icon, palette))
 }
 
-/// The terminal badge every Dock icon carries: a dark rounded tile with a green
-/// `>_` prompt, framed in white, in the lower right corner of a 1024-unit
-/// canvas (the layout of the Chrome CDP, Edge CDP and Brave CDP launchers).
-/// Transparent everywhere else, so it is drawn over any icon.
-const TERMINAL_BADGE: &str = concat!(
-    r##"<rect x="528" y="528" width="324" height="324" rx="88" fill="#fff"/>"##,
-    r##"<rect x="560" y="560" width="260" height="260" rx="62" fill="#0f141e"/>"##,
-    r##"<path d="M612 648 L684 684 L612 720" fill="none" stroke="#22c55e" stroke-width="22" stroke-linecap="square" stroke-linejoin="miter"/>"##,
-    r##"<rect x="690" y="738" width="86" height="16" fill="#22c55e"/>"##,
-);
-
-/// `TERMINAL_BADGE` as an SVG of its own, for drawing over a bitmap icon
-/// (Codeman's own `assets/icon.png`).
-pub fn terminal_badge_svg() -> String {
-    format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">{TERMINAL_BADGE}</svg>"#)
-}
-
-/// The SVG of `icon` in `palette`. With `dock_margin` it becomes a Dock icon:
-/// the 64-unit tile is set on a 1024-unit canvas with the margin macOS app
-/// icons keep around their body (7 units of 78 on each side, so it sits in the
-/// Dock at the size of its neighbours), and the terminal badge goes over it.
+/// The SVG of `icon` in `palette`. With `dock_margin` the 64-unit tile gets the
+/// margin macOS app icons keep around their body (about a tenth of the canvas
+/// on each side), so it sits in the Dock at the size of its neighbours.
 pub fn svg(icon: &Icon, palette: &Palette, dock_margin: bool) -> String {
     let filled = icon
         .svg
         .replace("{bg}", &palette.bg)
         .replace("{fg}", &palette.fg)
         .replace("{ink}", &palette.ink);
-    if !dock_margin {
-        return filled;
+    match dock_margin {
+        true => filled.replacen("viewBox=\"0 0 64 64\"", "viewBox=\"-7 -7 78 78\"", 1),
+        false => filled,
     }
-    // The catalogue's root element carries only xmlns and the 64-unit viewBox
-    // (pinned by a test), so its children are moved into a scaled group.
-    let inner = match (filled.find('>'), filled.rfind("</svg>")) {
-        (Some(open), Some(close)) if open < close => &filled[open + 1..close],
-        _ => return filled.replacen("viewBox=\"0 0 64 64\"", "viewBox=\"-7 -7 78 78\"", 1),
-    };
-    let scale = 1024.0 / 78.0;
-    format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><g transform="translate({t:.3} {t:.3}) scale({scale:.5})">{inner}</g>{TERMINAL_BADGE}</svg>"#,
-        t = 7.0 * scale,
-    )
 }
 
 /// The argument that makes this binary write a Dock icon PNG and exit
@@ -157,8 +125,7 @@ const APP_ICON_PNG: &[u8] = include_bytes!("../assets/icon.png");
 
 /// `codeman-desktop --render-dock-icon <out.png> [<icon>:<color> | codeman]`:
 /// writes the Dock icon (the chosen catalogue icon, or Codeman's own icon for
-/// `codeman` or nothing) with the terminal badge, as a 1024x1024 PNG, and
-/// exits. An icon or colour id the catalogue does not know falls back to its
+/// `codeman` or nothing) as a 1024x1024 PNG, and exits. An icon or colour id the catalogue does not know falls back to its
 /// default, as at runtime.
 pub fn render_main() -> ! {
     let args: Vec<String> = std::env::args().skip(2).collect();
@@ -202,7 +169,7 @@ fn render_png(choice: Option<&DockIcon>) -> Option<Vec<u8>> {
             let (icon, palette) = resolve(choice)?;
             imp::rasterize(&[imp::Layer::Svg(&svg(icon, palette, true))])
         }
-        None => imp::rasterize(&[imp::Layer::Bitmap(APP_ICON_PNG), imp::Layer::Svg(&terminal_badge_svg())]),
+        None => imp::rasterize(&[imp::Layer::Bitmap(APP_ICON_PNG)]),
     }
 }
 
@@ -363,30 +330,7 @@ mod tests {
         assert!(!plain.contains("{bg}") && !plain.contains("{fg}") && !plain.contains("{ink}"));
         assert!(plain.contains(&palette.bg));
         let docked = svg(icon, palette, true);
-        assert!(docked.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1024 1024\">"));
-        assert!(docked.contains(&palette.bg));
-        assert!(docked.contains("#22c55e"), "the terminal badge is drawn");
-        assert_eq!(
-            docked.matches("<svg").count(),
-            1,
-            "the icon is moved into a group, not nested"
-        );
-        assert_eq!(docked.matches("</svg>").count(), 1);
-    }
-
-    #[test]
-    fn every_icon_root_is_the_plain_64_unit_svg() {
-        // svg() moves the root's children into a group and drops the root, so
-        // a root attribute other than these would be lost.
-        for icon in &catalogue().icons {
-            assert!(
-                icon.svg
-                    .starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">"),
-                "{} has another root element",
-                icon.id
-            );
-            assert_eq!(icon.svg.matches("</svg>").count(), 1, "{}", icon.id);
-        }
+        assert!(docked.contains("viewBox=\"-7 -7 78 78\""));
     }
 
     #[cfg(target_os = "macos")]
