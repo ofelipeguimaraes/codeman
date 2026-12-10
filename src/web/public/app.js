@@ -7277,15 +7277,13 @@ class CodemanApp {
       mask.className = 'session-switch-loading';
       mask.setAttribute('role', 'status');
       mask.setAttribute('aria-live', 'polite');
-      // Two counter-rotating arcs around a breathing core (styles.css).
+      // A small robot gathering data: it bobs, its eyes scan the visor and
+      // bits of data drift in and are picked up (styles.css). Static markup,
+      // no session text, so innerHTML is safe here.
       const spinner = document.createElement('span');
       spinner.className = 'session-switch-loading-spinner';
       spinner.setAttribute('aria-hidden', 'true');
-      for (const part of ['ssl-ring', 'ssl-ring ssl-ring-inner', 'ssl-core']) {
-        const el = document.createElement('span');
-        el.className = part;
-        spinner.appendChild(el);
-      }
+      spinner.innerHTML = SESSION_SWITCH_BOT_SVG;
       const name = document.createElement('span');
       name.className = 'session-switch-loading-name';
       name.setAttribute('data-i18n-skip', '');

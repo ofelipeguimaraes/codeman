@@ -141,6 +141,22 @@ const SHELL_LOAD_QUERY = `${SHELL_LOAD_BASE_QUERY}&lines=${SHELL_LOAD_HISTORY_LI
 const SYNC_WAIT_TIMEOUT_MS = 50;            // Wait timeout for terminal sync
 const TUI_REDRAW_SETTLE_MS = 400;           // Grace for a TUI to redraw after a real resize, before fetching its buffer
 const SESSION_SWITCH_MASK_MAX_MS = 15000;    // Failsafe: the session-switch loading mask never stays up longer than this
+// The session-switch loader's robot (app.js _beginSessionSwitchMask, styles.css .ssl-*).
+const SESSION_SWITCH_BOT_SVG =
+  '<svg class="ssl-bot" viewBox="0 0 64 64" width="64" height="64">' +
+  '<ellipse class="ssl-shadow" cx="32" cy="59" rx="11" ry="2"/>' +
+  '<rect class="ssl-bit ssl-bit-1" x="54" y="24" width="4" height="4" rx="1"/>' +
+  '<rect class="ssl-bit ssl-bit-2" x="56" y="33" width="3" height="3" rx="0.8"/>' +
+  '<rect class="ssl-bit ssl-bit-3" x="6" y="28" width="4" height="4" rx="1"/>' +
+  '<g class="ssl-body">' +
+  '<line class="ssl-stroke" x1="32" y1="9" x2="32" y2="15"/>' +
+  '<circle class="ssl-antenna" cx="32" cy="7" r="2.4"/>' +
+  '<rect class="ssl-stroke ssl-fill" x="14" y="15" width="36" height="26" rx="9"/>' +
+  '<rect class="ssl-visor" x="19" y="21" width="26" height="13" rx="6.5"/>' +
+  '<g class="ssl-eyes"><circle cx="27.5" cy="27.5" r="2.3"/><circle cx="36.5" cy="27.5" r="2.3"/></g>' +
+  '<rect class="ssl-stroke ssl-fill" x="23" y="44" width="18" height="9" rx="4"/>' +
+  '<line class="ssl-stroke" x1="32" y1="41" x2="32" y2="44"/>' +
+  '</g></svg>';
 
 // Z-index base values for layered floating windows
 const ZINDEX_SUBAGENT_BASE = 1000;
