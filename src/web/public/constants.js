@@ -152,14 +152,12 @@ const SESSION_SWITCH_LOADER_LABELS = { robot: 'Robot', buddy: 'Buddy', eyes: 'Ey
 // scaleY runs along the capsule's own axis.
 const _sslEye = (x, y, w, h, tilt) =>
   `<g transform="rotate(${tilt} ${x} ${y})"><rect class="ssl-blink" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${w / 2}"/></g>`;
-// An Eyes loader eye, drawn in the proportions of the favicon's eyes: a big
-// light eye ringed in the accent, a big accent pupil and one small light glint,
-// the pupil and glint moving together inside the eye (.ssl-iris). The whole
-// eye blinks.
+// An Eyes loader eye: a solid accent capsule with no outline and one big
+// light capsule inside it in the same proportions, which moves inside the eye
+// (.ssl-iris). The whole eye blinks.
 const _sslDetailEye = (x, y) =>
-  `<g class="ssl-blink ssl-eyeball"><rect class="ssl-sclera" x="${x - 10}" y="${y - 15}" width="20" height="30" rx="10"/>` +
-  `<g class="ssl-iris"><rect class="ssl-pupil" x="${x - 5.5}" y="${y - 7}" width="11" height="14" rx="5.5"/>` +
-  `<circle class="ssl-glint" cx="${x + 1.8}" cy="${y - 3}" r="1.9"/></g></g>`;
+  `<g class="ssl-blink ssl-eyeball"><rect class="ssl-sclera" x="${x - 8}" y="${y - 15}" width="16" height="30" rx="8"/>` +
+  `<g class="ssl-iris"><rect class="ssl-pupil" x="${x - 3.5}" y="${y - 6.5}" width="7" height="13" rx="3.5"/></g></g>`;
 const SESSION_SWITCH_LOADERS = {
   // A small robot gathering data: it bobs over its shadow, its capsule eyes scan
   // the visor and blink, the antenna pulses and bits drift in and are taken in.
@@ -193,11 +191,11 @@ const SESSION_SWITCH_LOADERS = {
     '<circle cx="58" cy="64" r="54" fill="url(#{uid})"/>' +
     `<g class="ssl-eyes">${_sslEye(26, 40, 7, 17, -20)}${_sslEye(43, 29, 7, 17, -20)}</g>` +
     '</g></svg></span>',
-  // Just the eyes: two big eyes that blink first, then look around the room,
-  // a big pupil moving inside each one.
+  // Just the eyes: two capsules that blink first, then look around the room,
+  // a big light capsule moving inside each one.
   eyes:
     '<svg class="ssl-art ssl-eyes-only" viewBox="0 0 64 64">' +
-    `<g class="ssl-eyes">${_sslDetailEye(20, 32)}${_sslDetailEye(44, 32)}</g>` +
+    `<g class="ssl-eyes">${_sslDetailEye(22, 32)}${_sslDetailEye(42, 32)}</g>` +
     '</svg>',
   // The plain spinner the mask first shipped with.
   classic: '<span class="ssl-classic"></span>',
