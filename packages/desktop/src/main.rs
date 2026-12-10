@@ -643,6 +643,10 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(logo::BLINK_ARG) {
         logo::blink_main();
     }
+    // The build renders the bundle's Dock icon with it (dock_icon.rs).
+    if std::env::args().nth(1).as_deref() == Some(dock_icon::RENDER_ARG) {
+        dock_icon::render_main();
+    }
     // So is the lid keeper (lid_awake.rs).
     if std::env::args().nth(1).as_deref() == Some(lid_awake::LID_ARG) {
         lid_awake::child_main();

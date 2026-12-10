@@ -4,6 +4,7 @@
 #   packages/desktop/scripts/bundle-macos.sh            # this Mac's architecture
 #   packages/desktop/scripts/bundle-macos.sh --universal --dmg
 #   SIGN_IDENTITY="Developer ID Application: ..." packages/desktop/scripts/bundle-macos.sh --dmg
+#   DOCK_ICON=codeman packages/desktop/scripts/bundle-macos.sh   # Codeman's own icon, not the one chosen here
 #   SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=<profile> \
 #     packages/desktop/scripts/bundle-macos.sh --universal --notarize
 #
@@ -96,13 +97,33 @@ sed "s/__VERSION__/$VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# assets/icon.png (1024x1024, already on Apple's icon grid) -> Codeman.icns
+# The bundle icon is the Dock icon chosen in the app (View > Dock Icon, kept as
+# dockIcon in desktop.json), so the Dock shows it while the app is closed too,
+# with the terminal badge every Dock icon carries (src/dock_icon.rs). DOCK_ICON
+# overrides it: <icon>:<color> from assets/favicons.json, or codeman for
+# Codeman's own icon (use that for a build meant for other people). No choice:
+# Codeman's own icon (assets/icon.png, 1024x1024 on Apple's icon grid).
+# The binary just built draws it (it runs on the building Mac, universal too).
+if [ -z "${DOCK_ICON:-}" ]; then
+  DESKTOP_JSON="$HOME/Library/Application Support/Codeman/desktop.json"
+  if [ -f "$DESKTOP_JSON" ]; then
+    CHOSEN_ICON=$(plutil -extract dockIcon.icon raw -o - "$DESKTOP_JSON" 2>/dev/null || true)
+    CHOSEN_COLOR=$(plutil -extract dockIcon.color raw -o - "$DESKTOP_JSON" 2>/dev/null || true)
+    if [ -n "$CHOSEN_ICON" ] && [ -n "$CHOSEN_COLOR" ]; then
+      DOCK_ICON="$CHOSEN_ICON:$CHOSEN_COLOR"
+    fi
+  fi
+fi
+DOCK_ICON=${DOCK_ICON:-codeman}
+ICON_PNG="$WORK/icon.png"
+"$BIN" --render-dock-icon "$ICON_PNG" "$DOCK_ICON"
+
 ICONSET="$WORK/Codeman.iconset"
 mkdir -p "$ICONSET"
 for size in 16 32 128 256 512; do
-  sips -z "$size" "$size" assets/icon.png --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z "$size" "$size" "$ICON_PNG" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
   double=$((size * 2))
-  sips -z "$double" "$double" assets/icon.png --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+  sips -z "$double" "$double" "$ICON_PNG" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Codeman.icns"
 
@@ -114,7 +135,7 @@ else
 fi
 codesign --verify --strict "$APP"
 
-echo "Built $(pwd)/$APP ($(du -sh "$APP" | cut -f1), version $VERSION, macOS $MACOSX_DEPLOYMENT_TARGET or later)"
+echo "Built $(pwd)/$APP ($(du -sh "$APP" | cut -f1), version $VERSION, macOS $MACOSX_DEPLOYMENT_TARGET or later, Dock icon $DOCK_ICON)"
 
 if [ "$NOTARIZE" = 1 ]; then
   ./scripts/sign-macos.sh "$APP" dist

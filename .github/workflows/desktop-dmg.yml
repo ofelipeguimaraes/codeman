@@ -138,7 +138,8 @@ jobs:
         working-directory: packages/desktop
         run: |
           unset CODEMAN_DESKTOP_INSTALLER_URL CODEMAN_DESKTOP_INSTALL_BRANCH SIGN_IDENTITY
-          ./scripts/bundle-macos.sh --universal
+          # A release carries Codeman's own icon, never a runner's Dock choice.
+          DOCK_ICON=codeman ./scripts/bundle-macos.sh --universal
 
       - name: Check the build
         working-directory: packages/desktop
