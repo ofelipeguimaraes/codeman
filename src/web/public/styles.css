@@ -1441,6 +1441,74 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
   100% { transform: translateX(45%); opacity: 0.35; }
 }
 
+/* Session switch mask (app.js _beginSessionSwitchMask): an opaque layer over the
+   whole terminal area (terminal, chat view, conversation view) while the session
+   just picked loads, so the one being left is never mistaken for it. Layer 22:
+   above the chat view (20) and its switch (21), inside .terminal-wrap's own
+   stacking context. The spinner and label fade in after a beat, so a switch that
+   paints at once (a cached session) shows only a blink of background. */
+.session-switch-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--bg-dark);
+  color: var(--text-muted);
+  font-size: 13px;
+  pointer-events: auto;
+}
+html.reading-pane-shown .session-switch-loading {
+  background: var(--bg-card);
+}
+.session-switch-loading[hidden] {
+  display: none;
+}
+.session-switch-loading-spinner,
+.session-switch-loading-label,
+.session-switch-loading-name {
+  opacity: 0;
+  animation: session-switch-loading-in 0.2s ease-out 0.15s forwards;
+}
+.session-switch-loading-spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation:
+    session-switch-loading-in 0.2s ease-out 0.15s forwards,
+    tab-load-spin 0.8s linear infinite;
+}
+.session-switch-loading-name {
+  max-width: 80%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim, var(--text-muted));
+  font-size: 12px;
+}
+.session-switch-loading-name:empty {
+  display: none;
+}
+@keyframes session-switch-loading-in {
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .session-switch-loading-spinner,
+  .session-switch-loading-label,
+  .session-switch-loading-name {
+    animation: none;
+    opacity: 1;
+  }
+  .session-switch-loading-spinner {
+    border-top-color: var(--accent);
+  }
+}
+
 
 /* Tab switch feedback: bright green glow on the newly-active tab */
 .session-tab.tab-glow {

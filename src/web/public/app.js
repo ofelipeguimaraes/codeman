@@ -7249,6 +7249,80 @@ class CodemanApp {
     this.terminalLoadStates.delete(sessionId);
     this._updateTerminalLoadTab(sessionId);
     if (state) this._syncHistoryReloadAction?.();
+    // Every way a select ends (painted, failed, superseded) clears its load
+    // state, so this is also where the switch mask learns the terminal is done.
+    this._noteSessionSwitchPainted(sessionId, selectGen);
+  }
+
+  // ── Session switch mask ──────────────────────────────────────────────────
+  // Switching to another session used to leave the PREVIOUS session's terminal
+  // (or conversation view) on screen until the new one finished loading, so a
+  // slow load read as "the click did nothing". The mask is an opaque layer over
+  // the whole terminal area (terminal, chat view, conversation view), shown the
+  // moment the switch starts and lifted once the new session is painted: the
+  // terminal's first paint of the new session (a snapshot or cache restore, or
+  // the fetched replay) and, while the conversation view is on screen, its
+  // first read of the new session. Keyed on the select generation, so an
+  // overtaken select (A→B→C) never lifts C's mask; bounded by a failsafe so it
+  // can never stay up. Layer 22: above the chat view (20) and its switch (21),
+  // inside `.terminal-wrap`'s own stacking context.
+
+  _beginSessionSwitchMask(sessionId, selectGen) {
+    const wrap = document.querySelector?.('.terminal-wrap');
+    if (!wrap) return;
+    let mask = document.getElementById('sessionSwitchLoading');
+    if (!mask) {
+      mask = document.createElement('div');
+      mask.id = 'sessionSwitchLoading';
+      mask.className = 'session-switch-loading';
+      mask.setAttribute('role', 'status');
+      mask.setAttribute('aria-live', 'polite');
+      const spinner = document.createElement('span');
+      spinner.className = 'session-switch-loading-spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.className = 'session-switch-loading-label';
+      const name = document.createElement('span');
+      name.className = 'session-switch-loading-name';
+      name.setAttribute('data-i18n-skip', '');
+      mask.append(spinner, label, name);
+      wrap.appendChild(mask);
+    }
+    const label = mask.querySelector('.session-switch-loading-label');
+    if (label) label.textContent = globalThis.CodemanI18n?.t?.('Loading…') ?? 'Loading…';
+    const name = mask.querySelector('.session-switch-loading-name');
+    if (name) name.textContent = this.sessions?.get(sessionId)?.name || '';
+    mask.hidden = false;
+    wrap.classList.add('session-switching');
+    this._sessionSwitchMask = { sessionId, generation: selectGen, terminal: false };
+    clearTimeout(this._sessionSwitchMaskTimer);
+    this._sessionSwitchMaskTimer = setTimeout(() => this._endSessionSwitchMask(), SESSION_SWITCH_MASK_MAX_MS);
+  }
+
+  /** The terminal of select `selectGen` painted the new session (or gave up). */
+  _noteSessionSwitchPainted(sessionId, selectGen) {
+    const mask = this._sessionSwitchMask;
+    if (!mask || mask.sessionId !== sessionId || mask.generation !== selectGen) return;
+    mask.terminal = true;
+    this._maybeEndSessionSwitchMask();
+  }
+
+  /** Lifts the mask once everything on screen shows the new session. */
+  _maybeEndSessionSwitchMask() {
+    const mask = this._sessionSwitchMask;
+    if (!mask || !mask.terminal) return;
+    // The conversation view covers the terminal: wait for its first read too.
+    if (this._readingPaneVisible?.() && this._readingPaneLoadedFor !== mask.sessionId) return;
+    this._endSessionSwitchMask();
+  }
+
+  _endSessionSwitchMask() {
+    clearTimeout(this._sessionSwitchMaskTimer);
+    this._sessionSwitchMaskTimer = null;
+    this._sessionSwitchMask = null;
+    const mask = document.getElementById?.('sessionSwitchLoading');
+    if (mask) mask.hidden = true;
+    document.querySelector?.('.terminal-wrap')?.classList.remove('session-switching');
   }
 
   _updateTerminalLoadTab(sessionId) {
@@ -11225,6 +11299,16 @@ class CodemanApp {
 
     const selectGen = ++this._selectGeneration;
     this._setTerminalLoadState(sessionId, selectGen, 'resizing');
+    // Switching to ANOTHER session hides the one being left at once, behind a
+    // loading mask, until the new one is painted (see _beginSessionSwitchMask).
+    // A reload of the session already shown is not a switch: its mask, if one
+    // is still up, follows the newer select instead of being lifted by the
+    // overtaken one.
+    if (!reloadingSameSession) {
+      this._beginSessionSwitchMask(sessionId, selectGen);
+    } else if (this._sessionSwitchMask?.sessionId === sessionId) {
+      this._sessionSwitchMask.generation = selectGen;
+    }
 
     if (selectGen !== this._selectGeneration) {
       this._clearTerminalLoadState(sessionId, selectGen);
@@ -11467,6 +11551,8 @@ class CodemanApp {
         }
         this.scrollToLastNonEmptyLine();
         _crashDiag.log('SNAPSHOT_RESTORE_DONE');
+        // The new session is on screen: the switch mask can lift now.
+        this._noteSessionSwitchPainted(sessionId, selectGen);
         // Snapshot restore is only first paint. Inactive tabs intentionally
         // unsubscribe from high-volume terminal output, so they can miss bytes
         // emitted while away. Keep going and replace the snapshot with the
@@ -11499,6 +11585,7 @@ class CodemanApp {
         }
         this.terminal.scrollToBottom();
         _crashDiag.log('CACHE_DONE');
+        this._noteSessionSwitchPainted(sessionId, selectGen);
       } else if (sessionIsBusy || session?.mode === 'shell') {
         // Busy sessions have stale caches. Shell sessions deliberately skip even
         // an idle cache so a changed 1MB tail cannot cause two back-to-back parses.
@@ -12351,6 +12438,8 @@ class CodemanApp {
     // A Send on Enter draft goes with its session: the null below hides that
     // session from the next _cleanupPreviousSession, which would clear it unstashed.
     if (typeof CjkInput !== 'undefined' && this.activeSessionId) CjkInput.stashDraft?.(this.activeSessionId);
+    // Nothing is loading onto the screen any more.
+    this._endSessionSwitchMask();
     // Deselect active session and show welcome screen
     this.activeSessionId = null;
     try { localStorage.removeItem('codeman-active-session'); } catch {}

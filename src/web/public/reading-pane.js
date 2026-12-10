@@ -350,6 +350,17 @@ Object.assign(CodemanApp.prototype, {
       console.warn('[ReadingPane] read failed:', err);
     } finally {
       this._readingPaneLoading = false;
+      if (sessionId === this.activeSessionId) {
+        // The first read of the shown session (drawn, or failed) is what the
+        // session-switch mask waits for while this view is on screen.
+        this._readingPaneLoadedFor = sessionId;
+        this._maybeEndSessionSwitchMask?.();
+      } else {
+        // The session changed while this read was in flight, and the guard
+        // above turned the new session's read away: read it now, rather than
+        // leaving the previous conversation's place empty until the next poll.
+        this._scheduleReadingPaneLoad(0);
+      }
     }
   },
 
@@ -1637,6 +1648,8 @@ Object.assign(CodemanApp.prototype, {
 
   /** Active session changed (selectSession). */
   onReadingPaneActiveSession() {
+    // Not read yet for this session (the session-switch mask waits on it).
+    this._readingPaneLoadedFor = null;
     this._setReadingPaneEditorExpanded?.(false);
     this._closeReadingPaneKeyboard?.();
     this._stopReadingPaneSpeech?.();
