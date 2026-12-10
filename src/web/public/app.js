@@ -7277,19 +7277,19 @@ class CodemanApp {
       mask.className = 'session-switch-loading';
       mask.setAttribute('role', 'status');
       mask.setAttribute('aria-live', 'polite');
-      // A small robot gathering data: it bobs, its eyes scan the visor and
-      // bits of data drift in and are picked up (styles.css). Static markup,
-      // no session text, so innerHTML is safe here.
+      // The loader art (robot, buddy, eyes or classic) is painted below on
+      // every switch, so a pick in App Settings shows on the next switch.
       const spinner = document.createElement('span');
       spinner.className = 'session-switch-loading-spinner';
       spinner.setAttribute('aria-hidden', 'true');
-      spinner.innerHTML = SESSION_SWITCH_BOT_SVG;
       const name = document.createElement('span');
       name.className = 'session-switch-loading-name';
       name.setAttribute('data-i18n-skip', '');
       mask.append(spinner, name);
       wrap.appendChild(mask);
     }
+    const art = mask.querySelector('.session-switch-loading-spinner');
+    if (art) this._paintSwitchLoaderArt(art, this._switchLoaderKind());
     // No visible "Loading…": the motion says it. Screen readers still hear it.
     mask.setAttribute('aria-label', globalThis.CodemanI18n?.t?.('Loading…') ?? 'Loading…');
     const name = mask.querySelector('.session-switch-loading-name');
@@ -7299,6 +7299,91 @@ class CodemanApp {
     this._sessionSwitchMask = { sessionId, generation: selectGen, terminal: false };
     clearTimeout(this._sessionSwitchMaskTimer);
     this._sessionSwitchMaskTimer = setTimeout(() => this._endSessionSwitchMask(), SESSION_SWITCH_MASK_MAX_MS);
+  }
+
+  // ── Session switch loader art (App Settings → Animations → Loading) ───────
+  // Per-device like the entrance animations: its own localStorage key, applied
+  // as it is picked, never part of the .strict() settings payload.
+
+  _switchLoaderKind() {
+    let kind = null;
+    try { kind = localStorage.getItem(SESSION_SWITCH_LOADER_KEY); } catch { /* storage blocked */ }
+    return SESSION_SWITCH_LOADER_KINDS.includes(kind) ? kind : SESSION_SWITCH_LOADER_KINDS[0];
+  }
+
+  setSwitchLoaderKind(kind) {
+    if (!SESSION_SWITCH_LOADER_KINDS.includes(kind)) return;
+    try { localStorage.setItem(SESSION_SWITCH_LOADER_KEY, kind); } catch { /* storage blocked */ }
+  }
+
+  /**
+   * Draws loader `kind` into `el` (the mask's art, or a picker preview). The
+   * markup is static (SESSION_SWITCH_LOADERS, no session text), so innerHTML is
+   * safe. The buddy wears this install's icon colours (App Settings → Icon).
+   */
+  _paintSwitchLoaderArt(el, kind) {
+    if (el.getAttribute?.('data-kind') !== kind) {
+      el.setAttribute('data-kind', kind);
+      this._switchLoaderUid = (this._switchLoaderUid || 0) + 1;
+      el.innerHTML = (SESSION_SWITCH_LOADERS[kind] || '').replace(/\{uid\}/g, `ssl-g${this._switchLoaderUid}`);
+    }
+    const ids = kind === 'buddy' && typeof this._faviconIds === 'function'
+      ? this._faviconIds(this.loadAppSettingsFromStorage?.() || {})
+      : null;
+    for (const [prop, value] of [['--ssl-bg', ids?.palette.bg], ['--ssl-fg', ids?.palette.fg], ['--ssl-ink', ids?.palette.ink]]) {
+      if (value) el.style?.setProperty(prop, value);
+      else el.style?.removeProperty(prop);
+    }
+  }
+
+  /** App Settings → Animations → Loading: one animated preview per loader. */
+  _syncSwitchLoaderSetting() {
+    const grid = document.getElementById('appSettingsSwitchLoader');
+    if (!grid) return;
+    const current = this._switchLoaderKind();
+    const t = (text) => globalThis.CodemanI18n?.t?.(text) ?? text;
+    grid.replaceChildren();
+    for (const kind of SESSION_SWITCH_LOADER_KINDS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ssl-option';
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', kind === current ? 'true' : 'false');
+      btn.tabIndex = kind === current ? 0 : -1;
+      btn.dataset.kind = kind;
+      const art = document.createElement('span');
+      art.className = 'session-switch-loading-spinner ssl-preview';
+      art.setAttribute('aria-hidden', 'true');
+      this._paintSwitchLoaderArt(art, kind);
+      const label = document.createElement('span');
+      label.className = 'ssl-option-label';
+      label.textContent = t(SESSION_SWITCH_LOADER_LABELS[kind]);
+      btn.append(art, label);
+      btn.addEventListener('click', () => {
+        this.setSwitchLoaderKind(kind);
+        this._syncSwitchLoaderSetting();
+        grid.querySelector('[aria-checked="true"]')?.focus();
+      });
+      grid.appendChild(btn);
+    }
+    if (!grid.dataset.bound) {
+      grid.dataset.bound = '1';
+      // Radio group keys: arrows move and pick, Home and End jump.
+      grid.addEventListener('keydown', (e) => {
+        const kinds = SESSION_SWITCH_LOADER_KINDS;
+        const at = kinds.indexOf(this._switchLoaderKind());
+        let next = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (at + 1) % kinds.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (at - 1 + kinds.length) % kinds.length;
+        else if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = kinds.length - 1;
+        if (next === null) return;
+        e.preventDefault();
+        this.setSwitchLoaderKind(kinds[next]);
+        this._syncSwitchLoaderSetting();
+        grid.querySelector('[aria-checked="true"]')?.focus();
+      });
+    }
   }
 
   /**

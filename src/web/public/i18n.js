@@ -578,6 +578,13 @@
     Pop: '弹出',
     Soft: '柔和',
     'None (tiles just appear)': '无（窗格直接出现）',
+    'Session Switch': '切换会话',
+    'What shows while a session you switch to loads. Applied on the next switch.':
+      '切换到的会话加载时显示的内容。下次切换时生效。',
+    Robot: '机器人',
+    Buddy: '小伙伴',
+    Eyes: '眼睛',
+    Classic: '经典',
     Lab: '实验室',
     'Animation Lab': '动画实验室',
     'Closes settings and opens every style per surface side by side, with replay and speed. Same as adding ?animlab=1 to the URL.':

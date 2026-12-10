@@ -554,6 +554,8 @@ Object.assign(CodemanApp.prototype, {
     // styles persist to their own localStorage keys via setAnimTheme(), which
     // keeps them per-device without touching the .strict() SettingsUpdateSchema.
     this._syncEntranceAnimSetting?.();
+    // Session switch loader: per-device too, its own localStorage key.
+    this._syncSwitchLoaderSetting?.();
     // WebGL renderer (desktop only — mobile always uses the DOM renderer, so hide
     // the toggle there so it can't promise something that won't apply).
     document.getElementById('appSettingsWebglRenderer').checked = settings.webglRendererEnabled ?? defaults.webglRendererEnabled ?? true;

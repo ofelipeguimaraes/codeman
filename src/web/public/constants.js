@@ -141,22 +141,58 @@ const SHELL_LOAD_QUERY = `${SHELL_LOAD_BASE_QUERY}&lines=${SHELL_LOAD_HISTORY_LI
 const SYNC_WAIT_TIMEOUT_MS = 50;            // Wait timeout for terminal sync
 const TUI_REDRAW_SETTLE_MS = 400;           // Grace for a TUI to redraw after a real resize, before fetching its buffer
 const SESSION_SWITCH_MASK_MAX_MS = 15000;    // Failsafe: the session-switch loading mask never stays up longer than this
-// The session-switch loader's robot (app.js _beginSessionSwitchMask, styles.css .ssl-*).
-const SESSION_SWITCH_BOT_SVG =
-  '<svg class="ssl-bot" viewBox="0 0 64 64" width="64" height="64">' +
-  '<ellipse class="ssl-shadow" cx="32" cy="59" rx="11" ry="2"/>' +
-  '<rect class="ssl-bit ssl-bit-1" x="54" y="24" width="4" height="4" rx="1"/>' +
-  '<rect class="ssl-bit ssl-bit-2" x="56" y="33" width="3" height="3" rx="0.8"/>' +
-  '<rect class="ssl-bit ssl-bit-3" x="6" y="28" width="4" height="4" rx="1"/>' +
-  '<g class="ssl-body">' +
-  '<line class="ssl-stroke" x1="32" y1="9" x2="32" y2="15"/>' +
-  '<circle class="ssl-antenna" cx="32" cy="7" r="2.4"/>' +
-  '<rect class="ssl-stroke ssl-fill" x="14" y="15" width="36" height="26" rx="9"/>' +
-  '<rect class="ssl-visor" x="19" y="21" width="26" height="13" rx="6.5"/>' +
-  '<g class="ssl-eyes"><circle cx="27.5" cy="27.5" r="2.3"/><circle cx="36.5" cy="27.5" r="2.3"/></g>' +
-  '<rect class="ssl-stroke ssl-fill" x="23" y="44" width="18" height="9" rx="4"/>' +
-  '<line class="ssl-stroke" x1="32" y1="41" x2="32" y2="44"/>' +
-  '</g></svg>';
+// The session-switch loaders (app.js _beginSessionSwitchMask, picked in App
+// Settings → Animations → Loading, styles.css .ssl-*). Static markup with no ids
+// (the same art is drawn several times at once: the mask and the picker's
+// previews), coloured only through CSS. The first kind is the default.
+const SESSION_SWITCH_LOADER_KINDS = ['robot', 'buddy', 'eyes', 'classic'];
+const SESSION_SWITCH_LOADER_KEY = 'codeman:switchLoader';
+const SESSION_SWITCH_LOADER_LABELS = { robot: 'Robot', buddy: 'Buddy', eyes: 'Eyes', classic: 'Classic' };
+// One capsule eye that blinks: the rotation sits on the group, so the blink's
+// scaleY runs along the capsule's own axis.
+const _sslEye = (x, y, w, h, tilt) =>
+  `<g transform="rotate(${tilt} ${x} ${y})"><rect class="ssl-blink" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${w / 2}"/></g>`;
+const SESSION_SWITCH_LOADERS = {
+  // A small robot gathering data: it bobs over its shadow, its capsule eyes scan
+  // the visor and blink, the antenna pulses and bits drift in and are taken in.
+  robot:
+    '<svg class="ssl-art ssl-bot" viewBox="0 0 64 64">' +
+    '<ellipse class="ssl-shadow" cx="32" cy="59" rx="11" ry="2"/>' +
+    '<rect class="ssl-bit ssl-bit-1" x="54" y="24" width="4" height="4" rx="1"/>' +
+    '<rect class="ssl-bit ssl-bit-2" x="56" y="33" width="3" height="3" rx="0.8"/>' +
+    '<rect class="ssl-bit ssl-bit-3" x="6" y="28" width="4" height="4" rx="1"/>' +
+    '<g class="ssl-body">' +
+    '<line class="ssl-stroke" x1="32" y1="9" x2="32" y2="15"/>' +
+    '<circle class="ssl-antenna" cx="32" cy="7" r="2.4"/>' +
+    '<rect class="ssl-stroke ssl-fill" x="14" y="15" width="36" height="26" rx="9"/>' +
+    '<rect class="ssl-visor" x="19" y="21" width="26" height="13" rx="6.5"/>' +
+    `<g class="ssl-eyes">${_sslEye(27.5, 27.5, 3.6, 7.5, 0)}${_sslEye(36.5, 27.5, 3.6, 7.5, 0)}</g>` +
+    '<rect class="ssl-stroke ssl-fill" x="23" y="44" width="18" height="9" rx="4"/>' +
+    '<line class="ssl-stroke" x1="32" y1="41" x2="32" y2="44"/>' +
+    '</g></svg>',
+  // The favicon's peeking buddy, in this install's icon colours: the head rises
+  // into the tile, glances around with its capsule eyes and blinks.
+  buddy:
+    // `{uid}` is replaced per drawing (app.js _paintSwitchLoaderArt), so the
+    // shading gradient of one copy never points at another, hidden copy.
+    '<span class="ssl-tile"><svg class="ssl-art ssl-buddy" viewBox="0 0 64 64">' +
+    '<defs><radialGradient id="{uid}" gradientUnits="userSpaceOnUse" cx="30" cy="26" r="46">' +
+    '<stop offset="0" stop-color="#fff" stop-opacity=".42"/>' +
+    '<stop offset=".5" stop-color="#fff" stop-opacity="0"/>' +
+    '<stop offset="1" stop-color="#000" stop-opacity=".34"/></radialGradient></defs>' +
+    '<g class="ssl-head">' +
+    '<circle class="ssl-head-fill" cx="58" cy="64" r="54"/>' +
+    '<circle cx="58" cy="64" r="54" fill="url(#{uid})"/>' +
+    `<g class="ssl-eyes">${_sslEye(26, 40, 7, 17, -20)}${_sslEye(43, 29, 7, 17, -20)}</g>` +
+    '</g></svg></span>',
+  // Just the eyes: two big capsules that look around the room and blink.
+  eyes:
+    '<svg class="ssl-art ssl-eyes-only" viewBox="0 0 64 64">' +
+    `<g class="ssl-eyes">${_sslEye(23, 32, 11, 26, 0)}${_sslEye(41, 32, 11, 26, 0)}</g>` +
+    '</svg>',
+  // The plain spinner the mask first shipped with.
+  classic: '<span class="ssl-classic"></span>',
+};
 
 // Z-index base values for layered floating windows
 const ZINDEX_SUBAGENT_BASE = 1000;

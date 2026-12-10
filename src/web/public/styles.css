@@ -1445,12 +1445,14 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
    whole terminal area (terminal, chat view, conversation view) while the session
    just picked loads, so the one being left is never mistaken for it. Layer 22:
    above the chat view (20) and its switch (21), inside .terminal-wrap's own
-   stacking context. The robot and the name fade in after a beat, so a switch
-   that paints at once (a cached session) shows only a blink of background.
-   The robot (SESSION_SWITCH_BOT_SVG, constants.js) gathers data: it bobs, its
-   eyes scan the visor, the antenna blinks and bits drift in and are picked up.
-   Muted lines with the skin's accent only; transform and opacity only. */
+   stacking context. The art and the name fade in after a beat, so a switch that
+   paints at once (a cached session) shows only a blink of background.
+   The art is one of SESSION_SWITCH_LOADERS (constants.js), picked per device in
+   App Settings → Animations → Loading, where each kind also previews live in
+   .ssl-option. Muted lines and the skin's accent (the buddy wears the install's
+   icon colours); transform and opacity only. */
 .session-switch-loading {
+  --ssl-surface: var(--bg-dark);
   position: absolute;
   inset: 0;
   z-index: 22;
@@ -1459,36 +1461,63 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  background: var(--bg-dark);
+  background: var(--ssl-surface);
   color: var(--text-muted);
   pointer-events: auto;
 }
 html.reading-pane-shown .session-switch-loading {
-  background: var(--bg-card);
+  --ssl-surface: var(--bg-card);
 }
 .session-switch-loading[hidden] {
   display: none;
 }
-.session-switch-loading-spinner,
+.session-switch-loading > .session-switch-loading-spinner,
 .session-switch-loading-name {
   opacity: 0;
   animation: session-switch-loading-in 0.25s ease-out 0.15s forwards;
 }
 .session-switch-loading-spinner {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 88px;
   height: 88px;
 }
-.ssl-bot {
+.ssl-art {
   display: block;
   width: 100%;
   height: 100%;
   overflow: visible;
 }
-.ssl-bot * {
+/* Only the animated parts: an eye's own tilt is a transform attribute, and a
+   fill-box origin would move its rotation centre. */
+.ssl-blink,
+.ssl-eyes,
+.ssl-body,
+.ssl-shadow,
+.ssl-bit,
+.ssl-head,
+.ssl-antenna {
   transform-box: fill-box;
   transform-origin: center;
 }
+/* Every capsule eye blinks the same way: a quick double blink now and then. */
+.ssl-blink {
+  animation: ssl-blink 3.6s ease-in-out infinite;
+}
+.session-switch-loading-name {
+  max-width: 80%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.session-switch-loading-name:empty {
+  display: none;
+}
+
+/* Robot: bobs over its shadow, eyes scan the visor, bits drift in. */
 .ssl-stroke {
   fill: none;
   stroke: var(--text-muted);
@@ -1496,20 +1525,14 @@ html.reading-pane-shown .session-switch-loading {
   stroke-linecap: round;
 }
 .ssl-fill {
-  fill: var(--bg-dark);
-}
-html.reading-pane-shown .ssl-fill {
-  fill: var(--bg-card);
+  fill: var(--ssl-surface, var(--bg-dark));
 }
 .ssl-visor {
   fill: color-mix(in srgb, var(--accent) 14%, transparent);
 }
-.ssl-eyes {
+.ssl-bot .ssl-eyes {
   fill: var(--accent);
   animation: ssl-scan 2.4s ease-in-out infinite;
-}
-.ssl-eyes circle {
-  animation: ssl-blink 4.8s ease-in-out infinite;
 }
 .ssl-antenna {
   fill: var(--accent);
@@ -1530,19 +1553,55 @@ html.reading-pane-shown .ssl-fill {
 .ssl-bit-1 { animation: ssl-bit-right 2.4s ease-in 0.2s infinite; }
 .ssl-bit-2 { animation: ssl-bit-right 2.4s ease-in 1.3s infinite; }
 .ssl-bit-3 { animation: ssl-bit-left 2.4s ease-in 0.8s infinite; }
-.session-switch-loading-name {
-  max-width: 80%;
+
+/* Buddy: the favicon's peeking head, in the install's icon colours (the
+   --ssl-* vars app.js sets from App Settings → Icon; the accent without one). */
+.ssl-tile {
+  display: block;
+  width: 82%;
+  height: 82%;
+  border-radius: 24%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  color: var(--text-muted);
+  background: var(--ssl-bg, color-mix(in srgb, var(--accent) 16%, var(--bg-dark)));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-muted) 18%, transparent);
 }
-.session-switch-loading-name:empty {
-  display: none;
+.ssl-head {
+  animation: ssl-peek 3.6s ease-in-out infinite;
 }
+.ssl-head-fill {
+  fill: var(--ssl-fg, var(--accent));
+}
+.ssl-buddy .ssl-eyes {
+  fill: var(--ssl-ink, var(--bg-dark));
+  animation: ssl-glance 3.6s ease-in-out infinite;
+}
+
+/* Eyes: two big capsules that look around the room. */
+.ssl-eyes-only .ssl-eyes {
+  fill: var(--accent);
+  animation: ssl-look 4.8s ease-in-out infinite;
+}
+.ssl-eyes-only .ssl-blink {
+  animation-duration: 4.8s;
+}
+
+/* Classic: the plain ring the mask first shipped with. */
+.ssl-classic {
+  display: block;
+  width: 26px;
+  height: 26px;
+  border: 2px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: tab-load-spin 0.8s linear infinite;
+}
+
 @keyframes session-switch-loading-in {
   to { opacity: 1; }
+}
+@keyframes ssl-blink {
+  0%, 86%, 92%, 100% { transform: scaleY(1); }
+  89%, 95% { transform: scaleY(0.12); }
 }
 @keyframes ssl-bob {
   0%, 100% { transform: translateY(0); }
@@ -1555,10 +1614,6 @@ html.reading-pane-shown .ssl-fill {
 @keyframes ssl-scan {
   0%, 100% { transform: translateX(-4px); }
   45%, 55% { transform: translateX(4px); }
-}
-@keyframes ssl-blink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  96% { transform: scaleY(0.1); }
 }
 @keyframes ssl-antenna {
   0%, 100% { opacity: 1; }
@@ -1577,19 +1632,80 @@ html.reading-pane-shown .ssl-fill {
   70% { opacity: 0.9; }
   85%, 100% { transform: translateX(12px) scale(0.3); opacity: 0; }
 }
+/* The buddy rises into the tile, settles, dips a little and rises again. */
+@keyframes ssl-peek {
+  0%, 100% { transform: translate(0, 2px); }
+  40%, 60% { transform: translate(-1px, -1.5px); }
+}
+/* Looks up and to the right like the icon, then glances back at you. */
+@keyframes ssl-glance {
+  0%, 28% { transform: translate(0, 0); }
+  36%, 56% { transform: translate(-3px, 2.5px); }
+  64%, 100% { transform: translate(0, 0); }
+}
+@keyframes ssl-look {
+  0%, 14% { transform: translate(0, 0); }
+  22%, 38% { transform: translate(-6px, -2px); }
+  46%, 62% { transform: translate(6px, -2px); }
+  70%, 84% { transform: translate(0, 3px); }
+  92%, 100% { transform: translate(0, 0); }
+}
+
+/* App Settings → Animations → Loading: one live preview per kind. */
+.ssl-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.ssl-option {
+  --ssl-surface: var(--bg-input, var(--bg-dark));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 96px;
+  padding: 12px 8px 9px;
+  background: var(--ssl-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.12s ease, transform 0.12s ease;
+}
+.ssl-option:hover {
+  transform: translateY(-1px);
+}
+.ssl-option[aria-checked="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--text);
+}
+.ssl-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ssl-option .session-switch-loading-spinner {
+  width: 56px;
+  height: 56px;
+}
+.ssl-option-label {
+  font-size: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .session-switch-loading-spinner,
+  .session-switch-loading > .session-switch-loading-spinner,
   .session-switch-loading-name,
-  .ssl-eyes,
-  .ssl-eyes circle,
-  .ssl-antenna,
-  .ssl-body,
-  .ssl-shadow {
+  .ssl-art *,
+  .ssl-classic,
+  .ssl-option {
     animation: none;
+    transition: none;
     opacity: 1;
   }
   .ssl-shadow { opacity: 0.18; }
-  .ssl-bit { animation: none; opacity: 0; }
+  .ssl-bit { opacity: 0; }
+  .ssl-option:hover { transform: none; }
 }
 
 /* Tab switch feedback: bright green glow on the newly-active tab */
