@@ -156,8 +156,8 @@ const _sslEye = (x, y, w, h, tilt) =>
 // light capsule inside it in the same proportions, which moves inside the eye
 // (.ssl-iris). The whole eye blinks.
 const _sslDetailEye = (x, y) =>
-  `<g class="ssl-blink ssl-eyeball"><rect class="ssl-sclera" x="${x - 8}" y="${y - 15}" width="16" height="30" rx="8"/>` +
-  `<g class="ssl-iris"><rect class="ssl-pupil" x="${x - 3.5}" y="${y - 6.5}" width="7" height="13" rx="3.5"/></g></g>`;
+  `<g class="ssl-blink ssl-eyeball"><rect class="ssl-sclera" x="${x - 6.4}" y="${y - 15}" width="12.8" height="30" rx="6.4"/>` +
+  `<g class="ssl-iris"><rect class="ssl-pupil" x="${x - 2.8}" y="${y - 6.5}" width="5.6" height="13" rx="2.8"/></g></g>`;
 const SESSION_SWITCH_LOADERS = {
   // A small robot gathering data: it bobs over its shadow, its capsule eyes scan
   // the visor and blink, the antenna pulses and bits drift in and are taken in.

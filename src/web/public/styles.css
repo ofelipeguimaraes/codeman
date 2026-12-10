@@ -1666,8 +1666,8 @@ html.reading-pane-shown .session-switch-loading {
 }
 @keyframes ssl-iris {
   0%, 22% { transform: translate(0, 0); }
-  30%, 40% { transform: translate(-2.5px, -3px); }
-  48%, 58% { transform: translate(2.5px, -3px); }
+  30%, 40% { transform: translate(-2px, -3px); }
+  48%, 58% { transform: translate(2px, -3px); }
   66%, 76% { transform: translate(0, 4.5px); }
   84%, 100% { transform: translate(0, 0); }
 }
