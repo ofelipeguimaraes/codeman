@@ -152,6 +152,13 @@ const SESSION_SWITCH_LOADER_LABELS = { robot: 'Robot', buddy: 'Buddy', eyes: 'Ey
 // scaleY runs along the capsule's own axis.
 const _sslEye = (x, y, w, h, tilt) =>
   `<g transform="rotate(${tilt} ${x} ${y})"><rect class="ssl-blink" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${w / 2}"/></g>`;
+// A detailed eye for the Eyes loader: a white of the eye, an iris and pupil
+// that move inside it (.ssl-iris) and a catch light. The whole eye blinks.
+const _sslDetailEye = (x, y) =>
+  `<g class="ssl-blink ssl-eyeball"><rect class="ssl-sclera" x="${x - 8}" y="${y - 14}" width="16" height="28" rx="8"/>` +
+  `<g class="ssl-iris"><circle class="ssl-iris-ring" cx="${x}" cy="${y}" r="5.6"/>` +
+  `<circle class="ssl-pupil" cx="${x}" cy="${y}" r="2.8"/>` +
+  `<circle class="ssl-glint" cx="${x + 1.6}" cy="${y - 1.9}" r="1.2"/></g></g>`;
 const SESSION_SWITCH_LOADERS = {
   // A small robot gathering data: it bobs over its shadow, its capsule eyes scan
   // the visor and blink, the antenna pulses and bits drift in and are taken in.
@@ -185,10 +192,11 @@ const SESSION_SWITCH_LOADERS = {
     '<circle cx="58" cy="64" r="54" fill="url(#{uid})"/>' +
     `<g class="ssl-eyes">${_sslEye(26, 40, 7, 17, -20)}${_sslEye(43, 29, 7, 17, -20)}</g>` +
     '</g></svg></span>',
-  // Just the eyes: two big capsules that look around the room and blink.
+  // Just the eyes: two big capsules that blink first, then look around the
+  // room, the iris and pupil moving inside each eye.
   eyes:
     '<svg class="ssl-art ssl-eyes-only" viewBox="0 0 64 64">' +
-    `<g class="ssl-eyes">${_sslEye(23, 32, 11, 26, 0)}${_sslEye(41, 32, 11, 26, 0)}</g>` +
+    `<g class="ssl-eyes">${_sslDetailEye(22, 32)}${_sslDetailEye(42, 32)}</g>` +
     '</svg>',
   // The plain spinner the mask first shipped with.
   classic: '<span class="ssl-classic"></span>',
