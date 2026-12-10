@@ -1594,6 +1594,9 @@ html.reading-pane-shown .session-switch-loading {
   fill: color-mix(in srgb, var(--accent) 35%, #000);
   opacity: 0.75;
 }
+.ssl-glint {
+  fill: color-mix(in srgb, var(--accent) 12%, #fff);
+}
 
 /* Classic: the plain ring the mask first shipped with. */
 .ssl-classic {

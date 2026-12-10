@@ -152,11 +152,12 @@ const SESSION_SWITCH_LOADER_LABELS = { robot: 'Robot', buddy: 'Buddy', eyes: 'Ey
 // scaleY runs along the capsule's own axis.
 const _sslEye = (x, y, w, h, tilt) =>
   `<g transform="rotate(${tilt} ${x} ${y})"><rect class="ssl-blink" x="${x - w / 2}" y="${y - h / 2}" width="${w}" height="${h}" rx="${w / 2}"/></g>`;
-// An Eyes loader eye: the accent capsule with one darker pupil that moves
-// inside it (.ssl-iris). The whole eye blinks.
+// An Eyes loader eye: the accent capsule with one darker pupil and its small
+// light glint, which move together inside it (.ssl-iris). The whole eye blinks.
 const _sslDetailEye = (x, y) =>
   `<g class="ssl-blink ssl-eyeball"><rect class="ssl-sclera" x="${x - 5.5}" y="${y - 13}" width="11" height="26" rx="5.5"/>` +
-  `<g class="ssl-iris"><circle class="ssl-pupil" cx="${x}" cy="${y}" r="3.2"/></g></g>`;
+  `<g class="ssl-iris"><circle class="ssl-pupil" cx="${x}" cy="${y}" r="3.2"/>` +
+  `<circle class="ssl-glint" cx="${x + 1.1}" cy="${y - 1.2}" r="1.1"/></g></g>`;
 const SESSION_SWITCH_LOADERS = {
   // A small robot gathering data: it bobs over its shadow, its capsule eyes scan
   // the visor and blink, the antenna pulses and bits drift in and are taken in.
