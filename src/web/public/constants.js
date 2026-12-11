@@ -145,9 +145,9 @@ const SESSION_SWITCH_MASK_MAX_MS = 15000;    // Failsafe: the session-switch loa
 // Settings → Animations → Loading, styles.css .ssl-*). Static markup with no ids
 // (the same art is drawn several times at once: the mask and the picker's
 // previews), coloured only through CSS. The first kind is the default.
-const SESSION_SWITCH_LOADER_KINDS = ['robot', 'buddy', 'eyes', 'classic'];
+const SESSION_SWITCH_LOADER_KINDS = ['robot', 'buddy', 'eyes', 'classic', 'code'];
 const SESSION_SWITCH_LOADER_KEY = 'codeman:switchLoader';
-const SESSION_SWITCH_LOADER_LABELS = { robot: 'Robot', buddy: 'Buddy', eyes: 'Eyes', classic: 'Classic' };
+const SESSION_SWITCH_LOADER_LABELS = { robot: 'Robot', buddy: 'Buddy', eyes: 'Eyes', classic: 'Classic', code: 'Code' };
 // One capsule eye that blinks: the rotation sits on the group, so the blink's
 // scaleY runs along the capsule's own axis.
 const _sslEye = (x, y, w, h, tilt) =>
@@ -199,6 +199,13 @@ const SESSION_SWITCH_LOADERS = {
     '</svg>',
   // The plain spinner the mask first shipped with.
   classic: '<span class="ssl-classic"></span>',
+  // The Code favicon's three strokes, split so they can move independently.
+  code:
+    '<span class="ssl-tile"><svg class="ssl-art ssl-code" viewBox="0 0 64 64">' +
+    '<path class="ssl-code-left" d="M23 19 11 32l12 13"/>' +
+    '<path class="ssl-code-right" d="M41 19l12 13-12 13"/>' +
+    '<path class="ssl-code-slash" d="M36 15l-8 34"/>' +
+    '</svg></span>',
 };
 
 // Z-index base values for layered floating windows

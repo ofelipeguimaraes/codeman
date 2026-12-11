@@ -588,6 +588,7 @@
     Buddy: '小伙伴',
     Eyes: '眼睛',
     Classic: '经典',
+    Code: '代码',
     Lab: '实验室',
     'Animation Lab': '动画实验室',
     'Closes settings and opens every style per surface side by side, with replay and speed. Same as adding ?animlab=1 to the URL.':

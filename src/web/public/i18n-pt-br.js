@@ -420,6 +420,7 @@ window.CodemanPtBr = Object.freeze({
   'Closes settings and opens every style per surface side by side, with replay and speed. Same as adding ?animlab=1 to the URL.':
     'Fecha as configurações e abre todos os estilos por superfície lado a lado, com repetição e velocidade. O mesmo que adicionar ?animal=1 ao URL.',
   'Cloudflare Tunnel': 'Túnel Cloudflare',
+  Code: 'Código',
   Codeman: 'Codeman',
   'Codeman Agent Skill': 'Skill de agente do Codeman',
   'Codeman could not read how much memory this Mac has, so it recommends no model here.':

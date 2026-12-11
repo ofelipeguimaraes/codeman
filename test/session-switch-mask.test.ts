@@ -19,6 +19,7 @@ import { performance } from 'node:perf_hooks';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
+import { FAVICON_ICONS } from '../src/web/favicon-catalog.js';
 
 const PUBLIC = resolve(import.meta.dirname, '../src/web/public');
 const APP_SOURCE = readFileSync(resolve(PUBLIC, 'app.js'), 'utf8');
@@ -29,6 +30,7 @@ class FakeElement {
   className = '';
   hidden = false;
   textContent = '';
+  innerHTML = '';
   children: FakeElement[] = [];
   attrs = new Map<string, string>();
   classes = new Set<string>();
@@ -39,6 +41,9 @@ class FakeElement {
   };
   setAttribute(k: string, v: string) {
     this.attrs.set(k, v);
+  }
+  getAttribute(k: string) {
+    return this.attrs.get(k) ?? null;
   }
   append(...els: FakeElement[]) {
     this.children.push(...els);
@@ -72,6 +77,7 @@ function setup() {
     return walk(wrap);
   };
   const timers: Array<{ fn: () => void; cleared: boolean }> = [];
+  const storage = new Map<string, string>();
   const context = vm.createContext({
     console: { ...console, log: vi.fn(), warn: vi.fn(), error: vi.fn() },
     performance,
@@ -94,7 +100,7 @@ function setup() {
       querySelector: (sel: string) => (sel === '.terminal-wrap' ? wrap : null),
       createElement: () => new FakeElement(),
     },
-    localStorage: { length: 0, key: vi.fn(), getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() },
+    localStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
     window: { addEventListener: vi.fn(), removeEventListener: vi.fn() },
     MobileDetection: { isTouchDevice: () => false },
   });
@@ -115,6 +121,19 @@ function setup() {
 }
 
 describe('session switch mask', () => {
+  it('uses the saved Code loader and keeps each stroke of the favicon independently animatable', () => {
+    const { app, mask } = setup();
+    app.setSwitchLoaderKind('code');
+    app._beginSessionSwitchMask('b', 5);
+    const art = mask()?.querySelector('.session-switch-loading-spinner');
+    expect(art?.getAttribute('data-kind')).toBe('code');
+    const strokes = [...(art?.innerHTML ?? '').matchAll(/<path class="ssl-code-(left|right|slash)" d="([^"]+)"/g)];
+    expect(strokes.map((stroke) => stroke[1])).toEqual(['left', 'right', 'slash']);
+    expect(FAVICON_ICONS.find((icon) => icon.id === 'code')?.svg).toContain(
+      `d="${strokes.map((stroke) => stroke[2]).join('')}"`
+    );
+  });
+
   it('hides the area at once and lifts when that select painted', () => {
     const { app, wrap, mask } = setup();
     app._beginSessionSwitchMask('b', 5);

@@ -7286,8 +7286,8 @@ class CodemanApp {
       mask.className = 'session-switch-loading';
       mask.setAttribute('role', 'status');
       mask.setAttribute('aria-live', 'polite');
-      // The loader art (robot, buddy, eyes or classic) is painted below on
-      // every switch, so a pick in App Settings shows on the next switch.
+      // The loader art is painted below on every switch, so a pick in App
+      // Settings shows on the next switch.
       const spinner = document.createElement('span');
       spinner.className = 'session-switch-loading-spinner';
       spinner.setAttribute('aria-hidden', 'true');
@@ -7333,7 +7333,7 @@ class CodemanApp {
   /**
    * Draws loader `kind` into `el` (the mask's art, or a picker preview). The
    * markup is static (SESSION_SWITCH_LOADERS, no session text), so innerHTML is
-   * safe. The buddy wears this install's icon colours (App Settings → Icon).
+   * safe. Buddy and Code wear this install's icon colours (App Settings → Icon).
    */
   _paintSwitchLoaderArt(el, kind) {
     if (el.getAttribute?.('data-kind') !== kind) {
@@ -7341,7 +7341,7 @@ class CodemanApp {
       this._switchLoaderUid = (this._switchLoaderUid || 0) + 1;
       el.innerHTML = (SESSION_SWITCH_LOADERS[kind] || '').replace(/\{uid\}/g, `ssl-g${this._switchLoaderUid}`);
     }
-    const ids = kind === 'buddy' && typeof this._faviconIds === 'function'
+    const ids = (kind === 'buddy' || kind === 'code') && typeof this._faviconIds === 'function'
       ? this._faviconIds(this.loadAppSettingsFromStorage?.() || {})
       : null;
     for (const [prop, value] of [['--ssl-bg', ids?.palette.bg], ['--ssl-fg', ids?.palette.fg], ['--ssl-ink', ids?.palette.ink]]) {
