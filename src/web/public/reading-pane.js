@@ -610,7 +610,11 @@ Object.assign(CodemanApp.prototype, {
     divider.className = 'rp-final-divider rp-reset-divider';
     divider.setAttribute('role', 'separator');
     const label = document.createElement('span');
-    const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const lang = window.CodemanI18n?.language;
+    const time = new Date(at).toLocaleTimeString(lang && lang !== 'en' ? lang : [], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
     label.textContent = `${this._rpT('Session restarted')} · ${time}`;
     divider.setAttribute('aria-label', label.textContent);
     divider.appendChild(label);

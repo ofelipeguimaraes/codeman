@@ -59,6 +59,12 @@ describe('conversation view after /clear', () => {
     expect(app._readingPaneAfterReset('s1', msgs)).toBe(msgs);
   });
 
+  it('translates the divider into Portuguese and Chinese', () => {
+    const pub = (name: string) => readFileSync(resolve(import.meta.dirname, '../src/web/public', name), 'utf8');
+    expect(pub('i18n-pt-br.js')).toContain("'Session restarted': 'Sessão reiniciada'");
+    expect(pub('i18n.js')).toContain("'Session restarted': '会话已重新开始'");
+  });
+
   it('recognises the reset commands only', () => {
     for (const cmd of ['/clear', ' /clear\r', '/new', '/reset', '/CLEAR']) expect(isConversationResetCommand(cmd)).toBe(true);
     for (const cmd of ['/clear now', 'clear', '/compact', '/newer', 'please /clear']) {

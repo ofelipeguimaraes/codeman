@@ -522,6 +522,7 @@ window.CodemanPtBr = Object.freeze({
   'Could not copy the message': 'Não foi possível copiar a mensagem',
   'Copy response': 'Copiar resposta',
   'Last response': 'Última resposta',
+  'Session restarted': 'Sessão reiniciada',
   'Response copied': 'Resposta copiada',
   'Could not copy the response': 'Não foi possível copiar a resposta',
   'Copy response as Markdown': 'Copiar a resposta como Markdown',
