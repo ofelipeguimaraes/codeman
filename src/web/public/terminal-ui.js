@@ -5173,10 +5173,10 @@ Object.assign(CodemanApp.prototype, {
         return;
       }
 
-      // Large buffers: enqueue paced chunks, then append an empty marker whose
-      // callback fires after xterm parses every preceding chunk. The live-output
-      // gate is released as soon as that marker is ordered, not after parsing, so
-      // new output queues behind history instead of being held or dropped.
+      // Keep one replay chunk in xterm at a time. If the worker yields faster
+      // than xterm parses, its queue would otherwise fill and spend consecutive
+      // parser slices on history while the user tries to type or scroll.
+      // Release live output when the last chunk is queued, in stream order.
       let offset = 0;
       const _chunkStart = performance.now();
       let _chunkCount = 0;
@@ -5190,23 +5190,22 @@ Object.assign(CodemanApp.prototype, {
         const chunk = cleanBuffer.slice(offset, offset + chunkSize);
         offset += chunk.length;
         _chunkCount++;
-        this.terminal.write(chunk);
-        if (offset >= cleanBuffer.length) {
-          this.terminal.write('', () => {
-            const result = parseSnapshot();
-            const _totalMs = result.parsedAt - _chunkStart;
+        const lastChunk = offset === cleanBuffer.length;
+        this.terminal.write(chunk, () => {
+          if (!lastChunk && this._chunkedWriteGen === writeGen) {
+            this._safeYield(writeChunk);
+            return;
+          }
+          const result = parseSnapshot();
+          const totalMs = result.parsedAt - _chunkStart;
+          if (result.completed) {
             console.log(
-              `[CRASH-DIAG] chunkedTerminalWrite complete: ${cleanBuffer.length} bytes in ${_chunkCount} chunks, ${_totalMs.toFixed(0)}ms parsed`
+              `[CRASH-DIAG] chunkedTerminalWrite complete: ${cleanBuffer.length} bytes in ${_chunkCount} chunks, ${totalMs.toFixed(0)}ms parsed`
             );
-            resolve(result);
-          });
-          this._finishBufferLoad(bufferLoadOwner, finishOpts);
-          return;
-        }
-
-        // Schedule next chunk; rAF if possible, else setTimeout/Worker
-        // fallback so progress doesn't stall on occluded/unfocused windows.
-        this._safeYield(writeChunk);
+          }
+          resolve(result);
+        });
+        if (lastChunk) this._finishBufferLoad(bufferLoadOwner, finishOpts);
       };
 
       // Start writing

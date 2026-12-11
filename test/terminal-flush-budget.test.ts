@@ -288,7 +288,7 @@ describe('terminal flush budget', () => {
     expect(resolved).toBe(true);
   });
 
-  it('paces a large enqueue and releases live output before the parse marker completes', async () => {
+  it('waits for xterm between replay chunks and releases live output when the last chunk is queued', async () => {
     const { app, writes } = loadTerminalUiHarness('shell');
     const scheduled: Array<() => void> = [];
     let parseDone: (() => void) | undefined;
@@ -311,14 +311,18 @@ describe('terminal flush budget', () => {
 
     scheduled.shift()?.();
     expect(writes.map((write) => write.length)).toEqual([32 * 1024]);
+    expect(scheduled).toHaveLength(0);
+    parseDone?.();
     expect(scheduled).toHaveLength(1);
 
     scheduled.shift()?.();
     expect(writes.map((write) => write.length)).toEqual([32 * 1024, 32 * 1024]);
     expect(resolved).toBe(false);
+    expect(scheduled).toHaveLength(0);
+    parseDone?.();
 
     scheduled.shift()?.();
-    expect(writes.map((write) => write.length)).toEqual([32 * 1024, 32 * 1024, 32 * 1024, 0]);
+    expect(writes.map((write) => write.length)).toEqual([32 * 1024, 32 * 1024, 32 * 1024]);
     expect(app._isLoadingBuffer).toBe(false);
     expect(resolved).toBe(false);
 
@@ -346,6 +350,25 @@ describe('terminal flush budget', () => {
     parseDone?.();
 
     await expect(firstReplay).resolves.toMatchObject({ completed: false });
+  });
+
+  it('stops a superseded replay while xterm parses its first chunk', async () => {
+    const { app, writes } = loadTerminalUiHarness('shell');
+    const scheduled: Array<() => void> = [];
+    app._safeYield = (callback: () => void) => scheduled.push(callback);
+    let parseDone: (() => void) | undefined;
+    app.terminal.write = (data: string, callback?: () => void) => {
+      writes.push(data);
+      parseDone = callback;
+    };
+    const oldReplay = app.chunkedTerminalWrite('old replay', 4);
+    scheduled.shift()?.();
+    app._chunkedWriteGen += 1;
+    parseDone?.();
+
+    await expect(oldReplay).resolves.toMatchObject({ completed: false });
+    expect(writes).toEqual(['old ']);
+    expect(scheduled).toHaveLength(0);
   });
 
   it('scans xterm rows from buffer.length instead of double-counting baseY', () => {
