@@ -1308,8 +1308,8 @@
       this._scrollBytes = global.CodemanTerminalInput.coalesceScrollBytes(this._scrollBytes, data);
       const native = data.startsWith('\x1b[<');
       const now = performance.now();
-      const firstNativeForGesture = native &&
-        now - (this._wheelLastNativeAt ?? -Infinity) > global.CodemanTerminalInput.PAGE_KEY_GESTURE_GAP_MS;
+      const firstNativeForGesture =
+        native && now - (this._wheelLastNativeAt ?? -Infinity) > global.CodemanTerminalInput.PAGE_KEY_GESTURE_GAP_MS;
       if (native) this._wheelLastNativeAt = now;
       if (firstNativeForGesture) {
         if (this._scrollFlushTimer) clearTimeout(this._scrollFlushTimer);
