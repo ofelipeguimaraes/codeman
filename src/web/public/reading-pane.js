@@ -70,6 +70,8 @@ const READING_PANE_TASK_ROW = /^[○◯●◉◎⏺◐◑◒◓]\s+\S/;
 const READING_PANE_HIDDEN_KEY = 'codeman:readingPaneHidden';
 /** Per-session composer draft: `codeman:readingPaneDraft:<sessionId>`. */
 const READING_PANE_DRAFT_KEY = 'codeman:readingPaneDraft:';
+/** Per session: the last `/clear` this device saw, and what the conversation held then. */
+const READING_PANE_RESET_KEY = 'codeman:readingPaneReset:';
 /** Lines of the CLI's screen the live card mirrors. */
 const READING_PANE_LIVE_LINES = 18;
 /** Rows of scrollback above the screen the live card may reach into. */
@@ -345,7 +347,8 @@ Object.assign(CodemanApp.prototype, {
       const pending = (Array.isArray(data.pending) ? data.pending : []).filter(
         (q) => typeof q === 'string' && q.trim()
       );
-      this._renderReadingPane(sessionId, messages, pending);
+      this._readingPaneRawLast = { sessionId, messages };
+      this._renderReadingPane(sessionId, this._readingPaneAfterReset(sessionId, messages), pending);
     } catch (err) {
       console.warn('[ReadingPane] read failed:', err);
     } finally {
@@ -380,7 +383,9 @@ Object.assign(CodemanApp.prototype, {
             : 'What can I help with?';
     // A turn still running has no final answer yet: its divider appears once it ends.
     const busy = !agentView && this.sessions?.get(sessionId)?.status === 'busy';
-    const signature = `${sessionId}\u0000${busy ? 1 : 0}\u0000${messages.length}\u0000${messages
+    const resetAt =
+      !agentView && this._readingPaneResetShown?.sessionId === sessionId ? this._readingPaneResetShown.at : 0;
+    const signature = `${sessionId}\u0000${resetAt}\u0000${busy ? 1 : 0}\u0000${messages.length}\u0000${messages
       .map((m) => `${m.role}:${m.kind || ''}:${m.turn ?? ''}:${m.text.length}:${m.text.slice(-64)}`)
       .join(
         '\u0001'
@@ -394,6 +399,7 @@ Object.assign(CodemanApp.prototype, {
 
     const column = document.createElement('div');
     column.className = 'reading-pane-column';
+    if (resetAt) column.appendChild(this._buildReadingPaneResetDivider(resetAt));
     if (emptyText) {
       const empty = document.createElement('div');
       empty.className = 'reading-pane-empty';
@@ -535,6 +541,82 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /** The line that sets a turn's final answer apart from the commentary above it. */
+  // ─── /clear: the session restarted ────────────────────────────
+
+  _readingPaneMessageSig(msg) {
+    return msg ? `${msg.role}:${msg.timestamp || ''}:${msg.text.length}:${msg.text.slice(-64)}` : '';
+  },
+
+  _readingPaneResetStore(sessionId) {
+    try {
+      const value = JSON.parse(localStorage.getItem(`${READING_PANE_RESET_KEY}${sessionId}`) || 'null');
+      return value && typeof value.at === 'number' ? value : null;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
+   * The `/clear` (or `/new`, `/reset`) the server reported for `sessionId`, with what the
+   * conversation held when this device learned of it. `messages` is the conversation to take
+   * as that baseline when none was drawn before (a read made right after the reset).
+   */
+  _readingPaneReset(sessionId, messages) {
+    const at = this.sessions?.get(sessionId)?.conversationResetAt || 0;
+    let store = this._readingPaneResetStore(sessionId);
+    if (at && (!store || at > store.at)) {
+      const raw = this._readingPaneRawLast?.sessionId === sessionId ? this._readingPaneRawLast.messages : messages;
+      store = { at, count: raw.length, last: this._readingPaneMessageSig(raw[raw.length - 1]) };
+      try {
+        localStorage.setItem(`${READING_PANE_RESET_KEY}${sessionId}`, JSON.stringify(store));
+      } catch {
+        // Storage blocked: the reset holds for this page load only.
+      }
+    }
+    return store;
+  },
+
+  /**
+   * The messages after the last reset. The CLI writes its new conversation only with the next
+   * prompt, so until then the reader still serves the old one: messages stamped before the reset
+   * go, and for a transcript without stamps the messages the conversation held at the reset.
+   */
+  _readingPaneAfterReset(sessionId, messages) {
+    const reset = this._readingPaneReset(sessionId, messages);
+    this._readingPaneResetShown = reset ? { sessionId, at: reset.at } : null;
+    if (!reset) return messages;
+    if (messages.some((m) => m.timestamp)) {
+      const first = messages.findIndex((m) => m.timestamp && Date.parse(m.timestamp) >= reset.at);
+      return first < 0 ? [] : messages.slice(first);
+    }
+    if (reset.count > 0 && messages.length >= reset.count) {
+      if (this._readingPaneMessageSig(messages[reset.count - 1]) === reset.last) return messages.slice(reset.count);
+    }
+    return messages;
+  },
+
+  /** app.js `_onSessionUpdated`: a `/clear` reached the pane. Empty the conversation at once. */
+  onReadingPaneConversationReset(sessionId) {
+    if (sessionId !== this.activeSessionId || !this._readingPaneVisible?.()) return;
+    const raw = this._readingPaneRawLast?.sessionId === sessionId ? this._readingPaneRawLast.messages : [];
+    // The `/clear` itself, drawn the moment it was sent, belongs to the conversation that ended.
+    this._readingPaneOutgoing?.delete(sessionId);
+    this._renderReadingPane(sessionId, this._readingPaneAfterReset(sessionId, raw));
+    this._scheduleReadingPaneLoad(0);
+  },
+
+  _buildReadingPaneResetDivider(at) {
+    const divider = document.createElement('div');
+    divider.className = 'rp-final-divider rp-reset-divider';
+    divider.setAttribute('role', 'separator');
+    const label = document.createElement('span');
+    const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    label.textContent = `${this._rpT('Session restarted')} · ${time}`;
+    divider.setAttribute('aria-label', label.textContent);
+    divider.appendChild(label);
+    return divider;
+  },
+
   _buildReadingPaneFinalDivider() {
     const divider = document.createElement('div');
     divider.className = 'rp-final-divider';

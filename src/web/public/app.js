@@ -2497,6 +2497,10 @@ class CodemanApp {
     if (session.id === this.activeSessionId) this._followFileBrowserWorktree?.(session);
     // A started or switched agent can change whether the chat view applies (chat-view.js).
     if (session.id === this.activeSessionId) this._chatViewSync?.();
+    // A `/clear` reached the pane: the conversation view starts over at once (reading-pane.js).
+    if (session.conversationResetAt && session.conversationResetAt !== oldSession?.conversationResetAt) {
+      this.onReadingPaneConversationReset?.(session.id);
+    }
     // Update parentSessionName for any subagents belonging to this session
     // (fixes stale name display after session rename)
     this.updateSubagentParentNames(session.id);

@@ -26056,6 +26056,9 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   height: 1px;
   background: var(--border-light, var(--border));
 }
+.rp-reset-divider {
+  margin-top: 8px;
+}
 .rp-answer-actions {
   display: flex;
   gap: 4px;
