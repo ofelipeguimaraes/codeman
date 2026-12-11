@@ -397,8 +397,11 @@ describe('a fullscreen Claude tile forwards the wheel to the CLI as SGR reports'
 
   it('sends the first report immediately and coalesces subsequent wheels within 40 ms', async () => {
     const { ws, mount } = await connectTile(makeApp({ 's-tile': FULLSCREEN }), { mode: 'claude' });
+    let now = 1000;
+    clock.now = () => now;
 
     mount.fire('wheel', wheelLines(-2, AT));
+    now += 20;
     vi.advanceTimersByTime(20);
     mount.fire('wheel', wheelLines(-2, AT));
 
@@ -408,6 +411,10 @@ describe('a fullscreen Claude tile forwards the wheel to the CLI as SGR reports'
       { t: 'i', d: UP.repeat(2) },
       { t: 'i', d: UP.repeat(4) },
     ]);
+
+    now += 151;
+    mount.fire('wheel', wheelLines(-1, AT));
+    expect(ws.inputFrames().at(-1)).toEqual({ t: 'i', d: UP });
   });
 
   it('does not discard queued reports when a zero-delta wheel arrives', async () => {

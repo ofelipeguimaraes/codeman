@@ -1375,6 +1375,25 @@ describe('consistent scroll gesture adapters', () => {
     expect(sent).toHaveLength(4);
   });
 
+  it('sends a new native gesture immediately after the previous gesture has gone quiet', () => {
+    const { app, sent, clock } = hollowApp();
+    let now = 1000;
+    clock.now = () => now;
+    const up = '\x1b[<64;1;1M';
+    app._queueScrollBytes(up);
+    now += 15;
+    app._queueScrollBytes(up);
+    expect(sent).toHaveLength(1);
+    now += 40;
+    clock.flushTimers();
+    expect(sent).toHaveLength(2);
+
+    now += 150;
+    app._queueScrollBytes(up);
+    expect(sent).toHaveLength(3);
+    expect(sent.at(-1)).toEqual({ id: 'sess-1', data: up });
+  });
+
   it('cancels unsent Claude ticks even when reversed travel is sub-line', () => {
     const { app, sent } = hollowApp();
     app._clientPointToCell = () => ({ col: 1, row: 1 });

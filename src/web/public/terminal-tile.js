@@ -233,7 +233,7 @@
     }
 
     async connect() {
-      this._wheelNativeStarted = false;
+      this._wheelLastNativeAt = undefined;
       const savedFontSize = this.fontSize ?? parseInt(localStorage.getItem('codeman-font-size'), 10);
       this.terminal = new Terminal({
         theme: { ...global.codemanCurrentXtermTheme() },
@@ -1297,7 +1297,7 @@
     }
 
     // Coalesces the scroll bytes (SGR wheel reports and page keys alike) into
-    // one send per 40 ms after the leading native report, preserving upstream
+    // one send per 40 ms during a gesture, preserving upstream
     // report density and cancelling only unsent movement on reversal. A narrow
     // twin of the primary pane's _queueScrollBytes / _flushWheelSgrQueue
     // (terminal-ui.js; keep the two in step), which flushes to the active
@@ -1306,10 +1306,12 @@
     _queueScrollBytes(data) {
       if (!data || this._destroyed) return;
       this._scrollBytes = global.CodemanTerminalInput.coalesceScrollBytes(this._scrollBytes, data);
-      // Tiles have a fixed session: the leading report is once per connect(),
-      // unlike the primary pane, which resets it on every tab selection.
-      if (data.startsWith('\x1b[<') && !this._wheelNativeStarted) {
-        this._wheelNativeStarted = true;
+      const native = data.startsWith('\x1b[<');
+      const now = performance.now();
+      const firstNativeForGesture = native &&
+        now - (this._wheelLastNativeAt ?? -Infinity) > global.CodemanTerminalInput.PAGE_KEY_GESTURE_GAP_MS;
+      if (native) this._wheelLastNativeAt = now;
+      if (firstNativeForGesture) {
         if (this._scrollFlushTimer) clearTimeout(this._scrollFlushTimer);
         this._scrollFlushTimer = null;
         const bytes = this._scrollBytes;

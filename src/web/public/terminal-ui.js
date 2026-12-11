@@ -6486,8 +6486,8 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Coalesces scroll input into 40ms batches after the first native report (SGR
-   * wheel reports and the PageUp/PageDown fallback alike). Each flush becomes a
+   * Coalesces sustained scroll input into 40ms batches (SGR wheel reports and
+   * the PageUp/PageDown fallback alike). Each flush becomes a
    * tmux send-keys server-side, so per-event writes would spawn a process storm
    * on a single flick. Per-event report limits preserve the upstream wheel/touch
    * scaling; a change of direction discards only movement that is still unsent.
@@ -6498,17 +6498,21 @@ Object.assign(CodemanApp.prototype, {
    */
   _queueScrollBytes(data) {
     if (!data || !this.activeSessionId) return;
-    // The first native report of a newly selected tab must not wait behind
-    // replay/atlas work for a 40ms timer (measured 60-250ms in practice).
-    // Selection generation also covers A -> B -> A when B was never scrolled.
-    const firstNativeForVisit = data.startsWith('\x1b[<') &&
+    // Start native wheel gestures immediately. Selection generation also
+    // covers A -> B -> A when B was never scrolled.
+    const native = data.startsWith('\x1b[<');
+    const now = performance.now();
+    const firstNativeForVisit = native &&
       (this._wheelNativeStartSession !== this.activeSessionId ||
         this._wheelNativeStartGeneration !== this._selectGeneration);
+    const firstNativeForGesture = native &&
+      now - (this._wheelLastNativeAt ?? -Infinity) > window.CodemanTerminalInput.PAGE_KEY_GESTURE_GAP_MS;
+    if (native) this._wheelLastNativeAt = now;
     const queued = !firstNativeForVisit && this._wheelQueueSession === this.activeSessionId
       ? this._wheelSgrQueue || '' : '';
     this._wheelQueueSession = this.activeSessionId;
     this._wheelSgrQueue = window.CodemanTerminalInput.coalesceScrollBytes(queued, data);
-    if (firstNativeForVisit) {
+    if (firstNativeForVisit || firstNativeForGesture) {
       this._wheelNativeStartSession = this.activeSessionId;
       this._wheelNativeStartGeneration = this._selectGeneration;
       if (this._wheelSgrFlushTimer) clearTimeout(this._wheelSgrFlushTimer);
