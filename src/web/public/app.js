@@ -51,6 +51,11 @@
 // MobileDetection, KeyboardHandler, SwipeHandler are in mobile-handlers.js
 // DeepgramProvider, VoiceInput are in voice-input.js
 
+// Shared by Terminal and App Settings so an unset preference follows the session.
+function defaultLocalEchoEnabled(mode = 'claude', isTouchDevice = false) {
+  return mode === 'claude' || mode === 'codex' || isTouchDevice;
+}
+
 // ═══════════════════════════════════════════════════════════════
 // Global Error & Performance Diagnostics
 // ═══════════════════════════════════════════════════════════════
