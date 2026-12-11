@@ -1386,6 +1386,8 @@ Object.assign(CodemanApp.prototype, {
       event.preventDefault();
       this._setReadingPaneEditorExpanded(false, true);
     });
+    // `/` and `@` list what the CLI offers (reading-pane-complete.js); its keys come first.
+    this._initReadingPaneComplete?.(input);
     // What is typed survives a reload or a tab switch, as the terminal's composer does.
     input.addEventListener('input', () => this._saveReadingPaneDraft(this.activeSessionId));
     input.addEventListener('keydown', (event) => {
@@ -1569,6 +1571,8 @@ Object.assign(CodemanApp.prototype, {
     const sessionId = this.activeSessionId;
     const input = document.getElementById('readingPaneInput');
     if (!sessionId || !input || !this._readingPaneVisible()) return;
+    // The word on the composer is a suggestion probe's (reading-pane-complete.js), not a draft.
+    if (this._rpCompleteProbing) return;
     // The emptied composer takes a moment to repaint: never read it twice in a row.
     if (Date.now() - (this._readingPaneTookAt || 0) < 3000) return;
     let typed = '';
@@ -1595,6 +1599,12 @@ Object.assign(CodemanApp.prototype, {
 
   /** Conversation -> terminal: the unsent draft goes onto the composer, without Enter. */
   _giveDraftToTerminal() {
+    this._rpCompleteClose?.();
+    // A suggestion probe still holds its word on the composer: hand the draft over after it.
+    if (this._rpCompleteProbing) {
+      this._rpCompleteChain?.then(() => this._giveDraftToTerminal());
+      return;
+    }
     const sessionId = this.activeSessionId;
     const input = document.getElementById('readingPaneInput');
     if (!sessionId || !input) return;
@@ -1683,6 +1693,8 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async sendReadingPanePrompt() {
+    // A suggestion probe still holds its word on the terminal composer: let it empty first.
+    await this._rpCompleteSettle?.();
     const input = document.getElementById('readingPaneInput');
     const sessionId = this.activeSessionId;
     const typed = (input?.value || '').replace(/\r\n?/g, '\n').trim();
@@ -1736,6 +1748,7 @@ Object.assign(CodemanApp.prototype, {
   onReadingPaneActiveSession() {
     // Not read yet for this session (the session-switch mask waits on it).
     this._readingPaneLoadedFor = null;
+    this._rpCompleteClose?.();
     this._setReadingPaneEditorExpanded?.(false);
     this._closeReadingPaneKeyboard?.();
     this._stopReadingPaneSpeech?.();

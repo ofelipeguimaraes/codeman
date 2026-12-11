@@ -325,6 +325,7 @@
     'Copy response': '复制回复',
     'Last response': '最后回复',
     'Session restarted': '会话已重新开始',
+    Suggestions: '建议',
     'Response copied': '已复制回复',
     'Could not copy the response': '无法复制回复',
     'Copy response as Markdown': '将回复复制为 Markdown',
