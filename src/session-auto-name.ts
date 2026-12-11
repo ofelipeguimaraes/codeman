@@ -345,3 +345,12 @@ function fitTitle(title: string, maxUnits: number): string {
 export function isGeneratedSessionName(name: string): boolean {
   return /^[ws]\d+-[a-zA-Z0-9_-]+$/.test(name);
 }
+
+/**
+ * Whether a submitted line starts a new conversation in the agent CLI: `/clear` (Claude Code,
+ * Codex, Gemini), and the `/new` and `/reset` spellings. The conversation view hides what came
+ * before it (reading-pane.js). Surrounding whitespace and the submitting line break are ignored.
+ */
+export function isConversationResetCommand(text: string): boolean {
+  return /^\/(clear|new|reset)$/i.test(text.trim());
+}

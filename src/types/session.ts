@@ -1194,6 +1194,14 @@ export interface SessionState {
    */
   lastSubmitAt?: number;
   /**
+   * Wall-clock ms of the last `/clear` (or `/new`, `/reset`) sent to this pane
+   * (Session.conversationResetAt), not restored on restart (the browser keeps its
+   * own copy). The conversation view hides
+   * every message before it, since the CLI writes its new transcript only with
+   * the next prompt.
+   */
+  conversationResetAt?: number;
+  /**
    * Wall-clock ms of the last submit that was NOT the prompt-cache keep-alive
    * (Session.lastRealPromptAt): the keep-warm cap's clock. Persisted so a restart
    * does not reopen the window, which `lastSubmitAt` cannot do since every nudge

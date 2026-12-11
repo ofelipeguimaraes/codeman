@@ -156,7 +156,7 @@ import {
 import { SessionAutoOps, type ContextReport } from './session-auto-ops.js';
 import { detectUsageLimitPause } from './usage-limit-patterns.js';
 import { InteractivePtyExitBreaker } from './session-pty-exit-breaker.js';
-import { isGeneratedSessionName, SubmittedPromptTracker } from './session-auto-name.js';
+import { isConversationResetCommand, isGeneratedSessionName, SubmittedPromptTracker } from './session-auto-name.js';
 import { parseTerminalAttachmentRequests } from './attachment-magic.js';
 import {
   sanitizeAttachmentHistory,
@@ -2506,6 +2506,7 @@ export class Session extends EventEmitter {
       paneExit: this._paneExit ?? undefined,
       attachmentHistory: this.attachmentHistory.length > 0 ? this.attachmentHistory : undefined,
       lastSubmitAt: this._lastSubmitAt || undefined,
+      conversationResetAt: this._conversationResetAt || undefined,
       lastRealPromptAt: this._lastRealPromptAt || undefined,
       // Only a chain the CLI's own hooks vouched for is persisted, and only when
       // the pane actually moved conversation. Its LAST entry is the live one, so
@@ -5338,6 +5339,10 @@ export class Session extends EventEmitter {
    */
   private _trackSubmit(data: string, options: SessionWriteOptions): string[] {
     const submitted = options.fromUser && this._acceptsPrompts ? this._submittedPromptTracker.feed(data) : [];
+    // A `/clear` Codeman itself sends (respawn cycle, auto-clear) resets the conversation too.
+    if (!options.fromUser && this._acceptsPrompts && /[\r\n]/.test(data) && isConversationResetCommand(data)) {
+      this._markConversationReset();
+    }
     const hasEnter = data.includes('\r') || data.includes('\n');
     if (options.fromUser) {
       this._lastHumanInputAt = Date.now();
@@ -5365,8 +5370,25 @@ export class Session extends EventEmitter {
 
   private _emitSubmittedPrompt(prompts: string[]): void {
     for (const prompt of prompts) {
+      if (isConversationResetCommand(prompt)) this._markConversationReset();
       this.emit('promptSubmitted', prompt);
     }
+  }
+
+  /**
+   * Wall-clock ms of the last `/clear` (or `/new`, `/reset`) sent to this pane, 0 if none.
+   * The conversation view hides what came before it at once: the CLI writes its new
+   * transcript only with the next prompt, so the reader would otherwise keep serving the old one.
+   */
+  private _conversationResetAt = 0;
+
+  get conversationResetAt(): number {
+    return this._conversationResetAt;
+  }
+
+  private _markConversationReset(): void {
+    this._conversationResetAt = Date.now();
+    this.emit('conversationReset');
   }
 
   /**

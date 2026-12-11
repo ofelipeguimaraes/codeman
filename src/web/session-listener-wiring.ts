@@ -47,6 +47,7 @@ export interface SessionListenerRefs {
   watchingChanged: () => void;
   blockedChanged: (blocked: boolean, frame: string | null) => void;
   displayModelChanged: () => void;
+  conversationReset: () => void;
   taskCreated: (task: BackgroundTask) => void;
   taskUpdated: (task: BackgroundTask) => void;
   taskCompleted: (task: BackgroundTask) => void;
@@ -317,6 +318,11 @@ export function createSessionListeners(session: Session, deps: SessionListenerDe
       deps.persistSessionState(session);
     },
 
+    /** A `/clear` went to the pane: the conversation view hides what came before it at once. */
+    conversationReset: () => {
+      deps.broadcast(SseEvent.SessionUpdated, deps.getSessionStateWithRespawn(session));
+    },
+
     // ─── Background Task Events ──────────────────────────────
 
     /** Broadcasts `task:created` — new background task discovered */
@@ -552,6 +558,7 @@ export function attachSessionListeners(session: Session, refs: SessionListenerRe
   session.on('watchingChanged', refs.watchingChanged);
   session.on('blockedChanged', refs.blockedChanged);
   session.on('displayModelChanged', refs.displayModelChanged);
+  session.on('conversationReset', refs.conversationReset);
   session.on('taskCreated', refs.taskCreated);
   session.on('taskUpdated', refs.taskUpdated);
   session.on('taskCompleted', refs.taskCompleted);
@@ -591,6 +598,7 @@ export function detachSessionListeners(session: Session, refs: SessionListenerRe
   session.off('watchingChanged', refs.watchingChanged);
   session.off('blockedChanged', refs.blockedChanged);
   session.off('displayModelChanged', refs.displayModelChanged);
+  session.off('conversationReset', refs.conversationReset);
   session.off('taskCreated', refs.taskCreated);
   session.off('taskUpdated', refs.taskUpdated);
   session.off('taskCompleted', refs.taskCompleted);
