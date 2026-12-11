@@ -8,13 +8,9 @@
 //! slots filled from a palette, and AppKit draws SVG itself (NSImage), so
 //! nothing is rasterized ahead of time.
 //!
-//! `setApplicationIconImage` changes the icon of the RUNNING app only: the
-//! bundle is never touched (its code signature stays valid). So that the icon
-//! kept in the Dock is the chosen one while the app is closed too,
-//! `scripts/bundle-macos.sh` bakes it into `Codeman.icns` at build time: it runs
-//! this binary with `RENDER_ARG` (`render_main`), which draws the choice saved
-//! in `desktop.json` (or `DOCK_ICON`, or Codeman's own icon) into a
-//! 1024-pixel PNG.
+//! AppKit applies the icon to the running app and sets the Finder custom icon
+//! on the app bundle, which macOS can display in the Dock after quit. The
+//! bundled Codeman.icns stays the fallback when the custom icon is cleared.
 
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -178,34 +174,40 @@ fn render_png(_choice: Option<&DockIcon>) -> Option<Vec<u8>> {
     None
 }
 
-/// Puts `choice` on the Dock, or the app's own icon for None. False when the
-/// image could not be drawn (macOS older than 13 has no SVG in NSImage); the
-/// Dock is then left as it was. Main thread only.
+#[derive(Debug)]
+pub enum ApplyError {
+    Draw,
+    /// The running app changed, but the bundle's custom icon could not be set.
+    Persist,
+}
+
+/// Applies a Dock icon or restores the bundle default. Main thread only.
 #[cfg(target_os = "macos")]
-pub fn apply(choice: Option<&DockIcon>) -> bool {
+pub fn apply(choice: Option<&DockIcon>) -> Result<(), ApplyError> {
     match choice {
         None => imp::set_dock_image(None),
-        Some(choice) => match resolve(choice) {
-            Some((icon, palette)) => imp::set_dock_image(Some(&svg(icon, palette, true))),
-            None => false,
-        },
+        Some(choice) => {
+            let (icon, palette) = resolve(choice).ok_or(ApplyError::Draw)?;
+            imp::set_dock_image(Some(&svg(icon, palette, true)))
+        }
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn apply(_choice: Option<&DockIcon>) -> bool {
-    false
+pub fn apply(_choice: Option<&DockIcon>) -> Result<(), ApplyError> {
+    Err(ApplyError::Draw)
 }
 
 #[cfg(target_os = "macos")]
 mod imp {
+    use super::ApplyError;
     use objc2::rc::Retained;
     use objc2::AllocAnyThread;
     use objc2_app_kit::{
         NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSCompositingOperation, NSDeviceRGBColorSpace,
-        NSGraphicsContext, NSImage,
+        NSGraphicsContext, NSImage, NSWorkspace, NSWorkspaceIconCreationOptions,
     };
-    use objc2_foundation::{MainThreadMarker, NSData, NSDictionary, NSPoint, NSRect, NSSize};
+    use objc2_foundation::{MainThreadMarker, NSBundle, NSData, NSDictionary, NSPoint, NSRect, NSSize};
 
     /// The side of the rendered bundle icon, in pixels.
     const SIDE: f64 = 1024.0;
@@ -267,26 +269,29 @@ mod imp {
         Some(png.to_vec())
     }
 
-    pub(super) fn set_dock_image(svg: Option<&str>) -> bool {
-        let Some(mtm) = MainThreadMarker::new() else {
-            return false;
-        };
-        let image = match svg {
-            None => None,
-            Some(svg) => match image(svg) {
-                Some(image) => {
-                    // Drawn from vectors at the size the Dock asks for; this is
-                    // only the nominal size.
-                    image.setSize(NSSize::new(1024.0, 1024.0));
-                    Some(image)
-                }
-                None => return false,
-            },
-        };
+    pub(super) fn set_dock_image(svg: Option<&str>) -> Result<(), ApplyError> {
+        let mtm = MainThreadMarker::new().ok_or(ApplyError::Draw)?;
+        let image = svg.map(|svg| image(svg).ok_or(ApplyError::Draw)).transpose()?;
+        if let Some(image) = &image {
+            image.setSize(NSSize::new(SIDE, SIDE));
+        }
+        // A binary run directly from cargo has no app bundle to customize.
+        let bundle = NSBundle::mainBundle();
+        let path = bundle.bundlePath();
+        let persisted = !path.to_string().ends_with(".app")
+            || NSWorkspace::sharedWorkspace().setIcon_forFile_options(
+                image.as_deref(),
+                &path,
+                NSWorkspaceIconCreationOptions::empty(),
+            );
         let app = NSApplication::sharedApplication(mtm);
         // SAFETY: on the main thread (checked above); nil restores the bundle's icon.
         unsafe { app.setApplicationIconImage(image.as_deref()) };
-        true
+        if persisted {
+            Ok(())
+        } else {
+            Err(ApplyError::Persist)
+        }
     }
 }
 

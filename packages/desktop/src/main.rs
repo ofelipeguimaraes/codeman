@@ -3673,17 +3673,15 @@ impl App {
         }
     }
 
-    /// Puts the Dock icon the config names on the Dock, at launch. One that
-    /// cannot be drawn (macOS before 13 has no SVG in NSImage) leaves the
-    /// app's own icon and says so on stderr.
+    /// Reapplies the stored choice, including after the app bundle is replaced.
     fn apply_saved_dock_icon(&mut self) {
-        if self.config.dock_icon.is_some() && !dock_icon::apply(self.config.dock_icon.as_ref()) {
-            eprintln!("codeman-desktop: could not draw the chosen Dock icon; showing Codeman's own");
+        if let Some(choice) = &self.config.dock_icon {
+            if let Err(error) = dock_icon::apply(Some(choice)) {
+                eprintln!("codeman-desktop: could not apply the chosen Dock icon: {error:?}");
+            }
         }
     }
 
-    /// View > Dock Icon: Codeman Icon (None), or an icon or a colour of the
-    /// catalogue, the other half kept from the current choice.
     /// View > Appearance: the app's light or dark look. Every web view's
     /// `prefers-color-scheme` follows it at once, so Codeman's system-tracking
     /// skins and the app's own pages switch without a reload.
@@ -3699,18 +3697,25 @@ impl App {
         }
     }
 
+    /// View > Dock Icon: restore the bundle default or apply a catalogue choice.
     fn set_dock_icon(&mut self, choice: Option<DockIcon>) {
-        let changed = self.config.dock_icon != choice;
-        if dock_icon::apply(choice.as_ref()) {
-            self.config.dock_icon = choice;
-            if changed {
-                self.config_dirty = true;
+        match dock_icon::apply(choice.as_ref()) {
+            Err(dock_icon::ApplyError::Draw) => macos_message(
+                "Could not draw the Dock icon",
+                "This version of macOS may not support drawing the selected icon.",
+            ),
+            result => {
+                if self.config.dock_icon != choice {
+                    self.config.dock_icon = choice;
+                    self.config_dirty = true;
+                }
+                if let Err(dock_icon::ApplyError::Persist) = result {
+                    macos_message(
+                        "Could not save the Dock icon",
+                        "macOS could not set the icon on Codeman.app. The change only applies while Codeman is open.",
+                    );
+                }
             }
-        } else {
-            macos_message(
-                "Could not change the Dock icon",
-                "This version of macOS cannot draw the icon. Codeman's own icon stays on the Dock.",
-            );
         }
         // muda flips a check item on every click, so the mark is set again
         // from the config whatever happened.

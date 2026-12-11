@@ -4,7 +4,7 @@
 #   packages/desktop/scripts/bundle-macos.sh            # this Mac's architecture
 #   packages/desktop/scripts/bundle-macos.sh --universal --dmg
 #   SIGN_IDENTITY="Developer ID Application: ..." packages/desktop/scripts/bundle-macos.sh --dmg
-#   DOCK_ICON=codeman packages/desktop/scripts/bundle-macos.sh   # Codeman's own icon, not the one chosen here
+#   DOCK_ICON=code:snow packages/desktop/scripts/bundle-macos.sh  # alternate bundled icon
 #   SIGN_IDENTITY="Developer ID Application: ..." NOTARY_PROFILE=<profile> \
 #     packages/desktop/scripts/bundle-macos.sh --universal --notarize
 #
@@ -97,23 +97,9 @@ sed "s/__VERSION__/$VERSION/g" macos/Info.plist > "$APP/Contents/Info.plist"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 
-# The bundle icon is the Dock icon chosen in the app (View > Dock Icon, kept as
-# dockIcon in desktop.json), so the Dock shows it while the app is closed too
-# (drawn by src/dock_icon.rs). DOCK_ICON
-# overrides it: <icon>:<color> from assets/favicons.json, or codeman for
-# Codeman's own icon (use that for a build meant for other people). No choice:
-# Codeman's own icon (assets/icon.png, 1024x1024 on Apple's icon grid).
+# Ship the default icon for the app and for resetting its custom Dock icon.
+# DOCK_ICON can override the bundle default with <icon>:<color> from assets/favicons.json.
 # The binary just built draws it (it runs on the building Mac, universal too).
-if [ -z "${DOCK_ICON:-}" ]; then
-  DESKTOP_JSON="$HOME/Library/Application Support/Codeman/desktop.json"
-  if [ -f "$DESKTOP_JSON" ]; then
-    CHOSEN_ICON=$(plutil -extract dockIcon.icon raw -o - "$DESKTOP_JSON" 2>/dev/null || true)
-    CHOSEN_COLOR=$(plutil -extract dockIcon.color raw -o - "$DESKTOP_JSON" 2>/dev/null || true)
-    if [ -n "$CHOSEN_ICON" ] && [ -n "$CHOSEN_COLOR" ]; then
-      DOCK_ICON="$CHOSEN_ICON:$CHOSEN_COLOR"
-    fi
-  fi
-fi
 DOCK_ICON=${DOCK_ICON:-codeman}
 ICON_PNG="$WORK/icon.png"
 "$BIN" --render-dock-icon "$ICON_PNG" "$DOCK_ICON"
