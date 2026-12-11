@@ -314,9 +314,8 @@
   // Codex composer-row signature, measured against codex-cli 0.147.0
   // (docs/predictive-echo-plan.md): the composer's cursor row starts with
   // "› " (U+203A + space) when empty (placeholder text), while typing, and
-  // while the slash picker filters. Modal rows ("Press enter to continue")
-  // and wrapped continuation rows (2-space indent) do NOT match — that is
-  // the ghost eliminator: no prediction is ever painted there.
+  // while the slash picker filters. The selected row of a numbered menu can
+  // share that prefix, so check the menu footer in that case.
   const CODEX_COMPOSER_ROW_RE = /^› /;
   const CLAUDE_COMPOSER_RULE_RE = /^\s*[─━═]{12,}\s*$/;
 
@@ -341,8 +340,8 @@
   function isCodexComposerRow(terminal) {
     try {
       const buf = terminal.buffer.active;
-      const line = buf.getLine(buf.baseY + buf.cursorY);
-      return !!line && CODEX_COMPOSER_ROW_RE.test(line.translateToString(true));
+      const row = buf.getLine(buf.baseY + buf.cursorY)?.translateToString(true) || '';
+      return CODEX_COMPOSER_ROW_RE.test(row) && (!CODEX_MENU_OPTION_RE.test(row) || !isCodexSelectionMenu(terminal));
     } catch {
       return false;
     }

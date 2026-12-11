@@ -206,7 +206,10 @@ beforeAll(async () => {
   untrustedWorkdir = mkdtempSync(resolve(ROOT, 'tmp', 'codexlab-untrusted-'));
   mkdirSync(codexHome, { recursive: true });
   writeFileSync(resolve(codexHome, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'sk-test-123' }));
-  writeFileSync(resolve(codexHome, 'config.toml'), `[projects."${trustedWorkdir}"]\ntrust_level = "trusted"\n`);
+  writeFileSync(
+    resolve(codexHome, 'config.toml'),
+    `check_for_update_on_startup = false\n\n[projects."${trustedWorkdir}"]\ntrust_level = "trusted"\n`
+  );
 
   // Child env: strip the vitest markers so the lab server runs REAL tmux/codex
   const env: Record<string, string | undefined> = { ...process.env };
@@ -406,18 +409,19 @@ d('codex predictive echo E2E (real codex TUI)', () => {
     try {
       await page.evaluate((sid) => (window as any).app.selectSession(sid), modalSession);
       // Wait for the trust dialog (the pane may not exist for the first second)
+      const trustDialog = /Press enter to continue|Trust this folder\?/;
       const deadline = Date.now() + 25000;
       let pane = '';
       while (Date.now() < deadline) {
         try {
           pane = capturePaneFor(untrustedWorkdir);
-          if (pane.includes('Press enter to continue')) break;
+          if (trustDialog.test(pane)) break;
         } catch {
           /* session still spawning */
         }
         await new Promise((r) => setTimeout(r, 300));
       }
-      expect(pane).toContain('Press enter to continue');
+      expect(pane).toMatch(trustDialog);
       await page.waitForFunction(() => (window as any).app._localEchoPolicy === 'predict');
       await page.locator('#terminalContainer').click({ position: { x: 200, y: 200 } });
       await page.keyboard.type('x', { delay: 30 });

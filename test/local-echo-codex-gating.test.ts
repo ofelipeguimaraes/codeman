@@ -319,6 +319,24 @@ describe('CodemanTerminalInput.isCodexComposerRow', () => {
     expect(isCodexComposerRow(terminalWithCursorRow('› x'))).toBe(true);
   });
 
+  it('distinguishes a selected numbered choice from a numbered draft', () => {
+    const screen = ['  Folder access', '› 1. Trust and continue', '  2. Back', '  enter continue · esc back'];
+    const terminal = {
+      rows: screen.length,
+      buffer: {
+        active: {
+          baseY: 0,
+          cursorY: 1,
+          getLine: (y: number) => ({ translateToString: () => screen[y] }),
+        },
+      },
+    };
+    expect(isCodexComposerRow(terminal)).toBe(false);
+    screen[1] = '› 1. Summarize the text';
+    screen[3] = '  ? for shortcuts';
+    expect(isCodexComposerRow(terminal)).toBe(true);
+  });
+
   it('returns false when the row is missing or getLine throws', () => {
     expect(isCodexComposerRow(terminalWithCursorRow(null))).toBe(false);
     const hostile = {
