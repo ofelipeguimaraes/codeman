@@ -52,7 +52,7 @@ type AppInstance = {
   insertTerminalText(text: string): void;
 };
 
-function loadContext() {
+function loadContext(isTouchDevice = true) {
   const read = (f: string) => readFileSync(resolve(import.meta.dirname, `../src/web/public/${f}`), 'utf8');
   const windowStub: Record<string, unknown> = {
     addEventListener: vi.fn(),
@@ -79,7 +79,7 @@ function loadContext() {
     },
     window: windowStub,
     MobileDetection: {
-      isTouchDevice: () => true,
+      isTouchDevice: () => isTouchDevice,
       isHandheldDevice: () => false,
       getDeviceType: () => 'desktop',
     },
@@ -252,6 +252,7 @@ function makePredictor(): PredictorStub {
 
 const classifyPredictInput = terminalInput.classifyPredictInput as (data: string) => string;
 const isCodexComposerRow = terminalInput.isCodexComposerRow as (t: unknown) => boolean;
+const isClaudeComposerRow = terminalInput.isClaudeComposerRow as (t: unknown) => boolean;
 
 describe('CodemanTerminalInput.classifyPredictInput', () => {
   it.each([
@@ -335,7 +336,54 @@ describe('CodemanTerminalInput.isCodexComposerRow', () => {
   });
 });
 
+describe('CodemanTerminalInput.isClaudeComposerRow', () => {
+  const rule = '─'.repeat(60);
+
+  function claudeScreen(lines: string[], cursorY: number, cursorX = 2) {
+    const baseY = 7;
+    return {
+      rows: lines.length,
+      buffer: {
+        active: {
+          baseY,
+          cursorY,
+          cursorX,
+          getLine: (y: number) => ({
+            translateToString: (_trim: boolean, start?: number, end?: number) => lines[y - baseY]?.slice(start, end),
+          }),
+        },
+      },
+    };
+  }
+
+  it.each(['❯ ', '❯ /mo', '❯ open @REA'])('recognizes the active editor at %j', (prompt) => {
+    expect(isClaudeComposerRow(claudeScreen(['  ❯ /model', rule, prompt, rule, '  ? for shortcuts'], 2))).toBe(true);
+  });
+
+  it('leaves choices, wrapped input and a cursor outside the editor to the CLI', () => {
+    expect(isClaudeComposerRow(claudeScreen(['Allow this?', '❯ 1. Yes', '  2. No', rule], 1))).toBe(false);
+    expect(isClaudeComposerRow(claudeScreen([rule, '❯ a long prompt', '  continuation', rule], 2))).toBe(false);
+    expect(isClaudeComposerRow(claudeScreen([rule, '❯ draft', rule], 1, 0))).toBe(false);
+  });
+});
+
 describe('_updateLocalEchoState echo policy', () => {
+  it.each([
+    ['claude', undefined, 'predict'],
+    ['codex', undefined, 'predict'],
+    ['claude', false, 'off'],
+    ['codex', false, 'off'],
+    ['gemini', undefined, 'off'],
+    ['gemini', true, 'buffer'],
+    ['shell', true, 'off'],
+  ])('uses desktop policy %s with preference %j → %s', (mode, localEchoEnabled, policy) => {
+    const { CodemanApp: DesktopApp } = loadContext(false);
+    const app = Object.assign(Object.create(DesktopApp.prototype) as PredictiveApp, makeApp(mode));
+    app.loadAppSettingsFromStorage = () => ({ localEchoEnabled });
+    app._updateLocalEchoState();
+    expect(app._localEchoPolicy).toBe(policy);
+    expect(app._localEchoEnabled).toBe(policy === 'buffer');
+  });
   it("codex + setting ON -> policy 'predict' while _localEchoEnabled stays false", () => {
     const app = makeApp('codex') as PredictiveApp;
     app._predictiveEcho = makePredictor();

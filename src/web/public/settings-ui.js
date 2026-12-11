@@ -676,7 +676,9 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsPromptCacheKeepWarmMaxHours').value = settings.promptCacheKeepWarmMaxHours ?? 2;
     document.getElementById('appSettingsTunnelEnabled').checked = settings.tunnelEnabled ?? false;
     this.loadTunnelStatus();
-    document.getElementById('appSettingsLocalEcho').checked = settings.localEchoEnabled ?? MobileDetection.isTouchDevice();
+    const localEcho = document.getElementById('appSettingsLocalEcho');
+    localEcho.defaultChecked = this._defaultLocalEchoEnabled();
+    localEcho.checked = settings.localEchoEnabled ?? localEcho.defaultChecked;
     // Default ON, so an absent key reads as enabled rather than as off.
     document.getElementById('appSettingsKeyboardHoldsRows').checked = settings.keyboardHoldsRows !== false;
     // Auto Copy (copy-on-select): per-device, default OFF everywhere. It quietly
@@ -3250,6 +3252,7 @@ Object.assign(CodemanApp.prototype, {
     // Gesture overlay is injected at page render (server-side), so a change to it
     // only takes effect on reload — remember the prior value to decide below.
     const _prev = this.loadAppSettingsFromStorage();
+    const localEcho = document.getElementById('appSettingsLocalEcho');
     const showDesktopPlanUsageSettings = MobileDetection.getDeviceType() === 'desktop' && autoSkinFamily(_prev.skin);
     const hasUserProfile = this._userPreferences && typeof this._userPreferences === 'object';
     const formBaseline = this._settingsFormBaseline ?? _prev;
@@ -3361,7 +3364,11 @@ Object.assign(CodemanApp.prototype, {
         // Clamped to the schema's range: one value outside it fails the whole save.
         Math.min(24, Math.max(0.5, parseFloat(document.getElementById('appSettingsPromptCacheKeepWarmMaxHours').value) || 2)),
       tunnelEnabled: document.getElementById('appSettingsTunnelEnabled').checked,
-      localEchoEnabled: document.getElementById('appSettingsLocalEcho').checked,
+      // An untouched checkbox keeps the default dependent on the session mode.
+      localEchoEnabled:
+        _prev.localEchoEnabled !== undefined || localEcho.checked !== localEcho.defaultChecked
+          ? localEcho.checked
+          : undefined,
       keyboardHoldsRows: document.getElementById('appSettingsKeyboardHoldsRows').checked,
       autoCopySelection: document.getElementById('appSettingsAutoCopySelection').checked,
       copyStripMargin: document.getElementById('appSettingsCopyStripMargin').checked,
