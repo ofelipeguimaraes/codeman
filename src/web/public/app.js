@@ -7355,7 +7355,6 @@ class CodemanApp {
     const grid = document.getElementById('appSettingsSwitchLoader');
     if (!grid) return;
     const current = this._switchLoaderKind();
-    const t = (text) => globalThis.CodemanI18n?.t?.(text) ?? text;
     grid.replaceChildren();
     for (const kind of SESSION_SWITCH_LOADER_KINDS) {
       const btn = document.createElement('button');
@@ -7371,7 +7370,7 @@ class CodemanApp {
       this._paintSwitchLoaderArt(art, kind);
       const label = document.createElement('span');
       label.className = 'ssl-option-label';
-      label.textContent = t(SESSION_SWITCH_LOADER_LABELS[kind]);
+      label.textContent = SESSION_SWITCH_LOADER_LABELS[kind];
       btn.append(art, label);
       btn.addEventListener('click', () => {
         this.setSwitchLoaderKind(kind);

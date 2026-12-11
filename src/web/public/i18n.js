@@ -580,6 +580,7 @@
     Pop: '弹出',
     Soft: '柔和',
     'None (tiles just appear)': '无（窗格直接出现）',
+    device: '设备',
     'Session Switch': '切换会话',
     'What shows while a session you switch to loads. Applied on the next switch.':
       '切换到的会话加载时显示的内容。下次切换时生效。',

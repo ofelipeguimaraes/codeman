@@ -292,6 +292,7 @@ window.CodemanPtBr = Object.freeze({
   'Browse…': 'Navegar…',
   'Buffers output after screen clears to reduce Ink UI flickering. Adds ~50ms latency.':
     'A saída dos buffers após a tela desobstrui para reduzir o brilho da interface de tinta. Adiciona a latência de ~50ms.',
+  Buddy: 'Amiguinho',
   'Build it once with': 'Compile uma vez com',
   'Building the Codeman agent image (first Docker case, a few minutes)...':
     'Construindo a imagem do agente Codeman (primeiro caso Docker, alguns minutos)…',
@@ -356,6 +357,7 @@ window.CodemanPtBr = Object.freeze({
   'Choose what to run': 'Escolha o que executar',
   'CJK Input': 'Entrada CJK',
   'CJK input (Enter = send, Esc = clear)': 'Entrada CJK (Enter = enviar, Esc = limpar)',
+  Classic: 'Clássico',
   'Classic (default)': 'Clássico (padrão)',
   Claude: 'Claude',
   'In inspired themes, shows the branch, uncommitted files and worktrees beside the case picker. Click to view repository details. Off by default.':
@@ -818,6 +820,7 @@ window.CodemanPtBr = Object.freeze({
   'Extra keys: Tab, Esc, arrows, Ctrl+O': 'Teclas extras: Tab, Esc, setas, Ctrl+O',
   'Extra phone keys: Tab, Shift+Tab, Esc, arrows, Ctrl+O.':
     'Teclas extra do telefone: Tab, Shift+Tab, Esc, setas, Ctrl+O.',
+  Eyes: 'Olhos',
   Fable: 'Fable',
   'Fable 5': 'Fable 5',
   'Fable 5 (1M context)': 'Fable 5 (contexto de 1 milhão)',
@@ -1858,6 +1861,7 @@ window.CodemanPtBr = Object.freeze({
   'Review Tasks': 'Tarefas de Revisão',
   'Right-click': 'Clique com o botão direito',
   'Right-click: choose 2, 4 or 6 tiles': 'Clique com o botão direito para escolher 2, 4 ou 6 painéis',
+  Robot: 'Robô',
   'Rosé Pine Dawn': 'Rosé Pine Dawn',
   Run: 'Executar',
   'Run a coding model on the Mac that Codeman runs on. No account and no API key.':
@@ -2011,6 +2015,7 @@ window.CodemanPtBr = Object.freeze({
   'Session not found': 'Sessão não encontrada',
   'Session option sections': 'Seções da opção de sessão',
   'Session Options': 'Opções da Sessão',
+  'Session Switch': 'Troca de sessão',
   'Session tabs': 'Abas de sessão',
   'Session unavailable': 'Sessão indisponível',
   'session(s):': 'sessões:',
@@ -2610,6 +2615,8 @@ window.CodemanPtBr = Object.freeze({
   'What reaches you, and on which channel.': 'Escolha o que receber e por qual canal.',
   "What the case box beside Run shows: the case's name, or its folder, written from ~ when it is inside your home folder (~/projects/codeman) and in full otherwise. Name by default.":
     'O seletor de casos ao lado de Executar pode mostrar o nome do caso ou o caminho da pasta. Dentro da sua pasta pessoal, o caminho começa com ~ (ex.: ~/projetos/codeman). Fora dela, o caminho é exibido por inteiro.',
+  'What shows while a session you switch to loads. Applied on the next switch.':
+    'Animação exibida enquanto a sessão selecionada carrega. A escolha vale a partir da próxima troca.',
   'What the Run-menu picker applies for this endpoint. Discover models first.':
     'O que o seletor de menu de execução aplica para este ponto final. Descubra os modelos primeiro.',
   'What this session has done: respawns, errors, idle stretches.':
