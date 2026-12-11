@@ -110,6 +110,10 @@ function urlBase64ToUint8Array(base64String) {
 // Default terminal scrollback (can be changed via settings)
 const DEFAULT_SCROLLBACK = 50000;
 
+function defaultLocalEchoEnabled(mode = 'claude', isTouchDevice = false) {
+  return mode === 'claude' || mode === 'codex' || isTouchDevice;
+}
+
 // Timing constants
 const STUCK_THRESHOLD_DEFAULT_MS = 600000;  // 10 minutes - default for stuck detection
 const GROUPING_TIMEOUT_MS = 5000;           // 5 seconds - notification grouping window

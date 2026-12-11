@@ -4640,10 +4640,6 @@ Object.assign(CodemanApp.prototype, {
     this._scheduleTerminalWriteFlush();
   },
 
-  _defaultLocalEchoEnabled(mode = this.sessions?.get(this.activeSessionId)?.mode ?? this.runMode ?? 'claude') {
-    return mode === 'codex' || mode === 'claude' || MobileDetection.isTouchDevice();
-  },
-
   _updateLocalEchoState() {
     if (this._mobileImePreviewSessionId !== this.activeSessionId) {
       this._mobileImePreviewSessionId = this.activeSessionId;
@@ -4656,12 +4652,13 @@ Object.assign(CodemanApp.prototype, {
     }
     const settings = this.loadAppSettingsFromStorage();
     const session = this.activeSessionId ? this.sessions.get(this.activeSessionId) : null;
-    const echoEnabled = settings.localEchoEnabled ?? this._defaultLocalEchoEnabled(session?.mode);
+    const touch = MobileDetection.isTouchDevice();
+    const echoEnabled = settings.localEchoEnabled ?? defaultLocalEchoEnabled(session?.mode, touch);
     // Keep the touch editor's buffered echo. Desktop Claude and Codex show
     // predictions while keeping the CLI's per-keystroke input live.
     let policy = 'off';
     if (session && echoEnabled && session.mode !== 'shell') {
-      const predict = session.mode === 'codex' || (session.mode === 'claude' && !MobileDetection.isTouchDevice());
+      const predict = session.mode === 'codex' || (session.mode === 'claude' && !touch);
       policy = predict ? 'predict' : 'buffer';
     }
     const shouldEnable = policy === 'buffer';

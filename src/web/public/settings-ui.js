@@ -677,7 +677,8 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsTunnelEnabled').checked = settings.tunnelEnabled ?? false;
     this.loadTunnelStatus();
     const localEcho = document.getElementById('appSettingsLocalEcho');
-    localEcho.defaultChecked = this._defaultLocalEchoEnabled();
+    const echoMode = this.sessions?.get(this.activeSessionId)?.mode ?? this.runMode;
+    localEcho.defaultChecked = defaultLocalEchoEnabled(echoMode, MobileDetection.isTouchDevice());
     localEcho.checked = settings.localEchoEnabled ?? localEcho.defaultChecked;
     // Default ON, so an absent key reads as enabled rather than as off.
     document.getElementById('appSettingsKeyboardHoldsRows').checked = settings.keyboardHoldsRows !== false;
