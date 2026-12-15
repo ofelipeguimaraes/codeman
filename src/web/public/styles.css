@@ -331,6 +331,11 @@ html[data-skin="rose-pine-dawn"] {
 /* ===== Skins: ChatGPT-like and Claude-like =====
    The conversation view adds its blue message and send accents to the neutral
    ChatGPT-like shell. Each skin sets its UI and terminal palette. */
+html[data-skin^='chatgpt-like-'] {
+  --ui-font: 'Manrope', system-ui, sans-serif;
+  --ui-font-weight: 500;
+}
+
 html[data-skin="chatgpt-like-dark"] {
   --bg-dark: #181818; --bg-card: #212121; --bg-input: #303030; --bg-hover: #2f2f2f;
   --border: #383838; --border-light: #4a4a4a;
@@ -354,7 +359,6 @@ html[data-skin="chatgpt-like-dark"] {
   --session-red: #ff6764; --session-orange: #fb6a22; --session-yellow: #ffd240;
   --session-green: #40c977; --session-blue: #339cff; --session-purple: #be95fa; --session-pink: #f472b6;
   --btn-radius: 10px;
-  --ui-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -382,7 +386,6 @@ html[data-skin="chatgpt-like-light"] {
   --session-red: #ba2623; --session-orange: #b9480d; --session-yellow: #7a5d00;
   --session-green: #007a30; --session-blue: #0067c7; --session-purple: #6b3ab4; --session-pink: #b02a75;
   --btn-radius: 10px;
-  --ui-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
@@ -690,6 +693,7 @@ textarea:focus-visible {
 
 body {
   font-family: var(--ui-font);
+  font-weight: var(--ui-font-weight, normal);
   background: var(--bg-dark);
   color: var(--text);
   height: 100vh;
@@ -26361,6 +26365,7 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
   background: transparent;
   color: var(--text);
   font-family: var(--ui-font);
+  font-weight: var(--ui-font-weight, normal);
   font-size: 16px;
   flex: none;
   line-height: 24px;
