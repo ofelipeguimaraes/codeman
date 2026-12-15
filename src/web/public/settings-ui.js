@@ -550,11 +550,8 @@ Object.assign(CodemanApp.prototype, {
     // one entry the picker now has for it (resolveCodemanSkin, constants.js).
     const storedSkin = settings.skin ?? defaults.skin ?? 'daylight-blue';
     document.getElementById('appSettingsSkin').value = autoSkinFamily(storedSkin) || storedSkin;
-    // Entrance animations. Deliberately NOT part of the settings payload: the
-    // styles persist to their own localStorage keys via setAnimTheme(), which
-    // keeps them per-device without touching the .strict() SettingsUpdateSchema.
+    // Animation pickers save to the browser preference profile as they are changed.
     this._syncEntranceAnimSetting?.();
-    // Session switch loader: per-device too, its own localStorage key.
     this._syncSwitchLoaderSetting?.();
     // WebGL renderer (desktop only — mobile always uses the DOM renderer, so hide
     // the toggle there so it can't promise something that won't apply).
@@ -4714,6 +4711,10 @@ Object.assign(CodemanApp.prototype, {
       };
     } catch {
       // A broken or inaccessible local cache should never block a server profile.
+    }
+    if (!profile.animations?.switchLoader) {
+      const switchLoader = this._storedSwitchLoaderKind?.();
+      if (switchLoader) seed.animations = { ...seed.animations, switchLoader };
     }
 
     if (profile.settings) {

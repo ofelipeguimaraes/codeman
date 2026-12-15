@@ -1447,7 +1447,7 @@ html[data-tab-logos='off'] .session-tab-group .tab-group-logos {
    above the chat view (20) and its switch (21), inside .terminal-wrap's own
    stacking context. The art and the name fade in after a beat, so a switch that
    paints at once (a cached session) shows only a blink of background.
-   The art is one of SESSION_SWITCH_LOADERS (constants.js), picked per device in
+   The art is one of SESSION_SWITCH_LOADERS (constants.js), picked in
    App Settings → Animations → Loading, where each kind also previews live in
    .ssl-option. Muted lines and the skin's accent (Buddy and Code use the install's
    icon colours); transform and opacity only. */

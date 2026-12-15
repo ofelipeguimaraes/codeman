@@ -7316,18 +7316,30 @@ class CodemanApp {
   }
 
   // ── Session switch loader art (App Settings → Animations → Loading) ───────
-  // Per-device like the entrance animations: its own localStorage key, applied
-  // as it is picked, never part of the .strict() settings payload.
+
+  _storedSwitchLoaderKind() {
+    // The old key predates account profiles and can only be attributed in single-user mode.
+    if (window.__codemanPreferenceOwner) return null;
+    try {
+      const kind = localStorage.getItem(SESSION_SWITCH_LOADER_KEY);
+      return SESSION_SWITCH_LOADER_KINDS.includes(kind) ? kind : null;
+    } catch {
+      return null;
+    }
+  }
 
   _switchLoaderKind() {
-    let kind = null;
-    try { kind = localStorage.getItem(SESSION_SWITCH_LOADER_KEY); } catch { /* storage blocked */ }
-    return SESSION_SWITCH_LOADER_KINDS.includes(kind) ? kind : SESSION_SWITCH_LOADER_KINDS[0];
+    return this._switchLoaderSelection ?? this._userPreferences?.animations?.switchLoader ??
+      this._storedSwitchLoaderKind() ?? SESSION_SWITCH_LOADER_KINDS[0];
   }
 
   setSwitchLoaderKind(kind) {
     if (!SESSION_SWITCH_LOADER_KINDS.includes(kind)) return;
-    try { localStorage.setItem(SESSION_SWITCH_LOADER_KEY, kind); } catch { /* storage blocked */ }
+    this._switchLoaderSelection = kind;
+    if (!window.__codemanPreferenceOwner) {
+      try { localStorage.setItem(SESSION_SWITCH_LOADER_KEY, kind); } catch { /* storage blocked */ }
+    }
+    void this._persistUserPreferences?.({ animations: { switchLoader: kind } });
   }
 
   /**

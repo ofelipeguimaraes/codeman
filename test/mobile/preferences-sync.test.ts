@@ -23,6 +23,45 @@ afterAll(async () => {
   await rm(workDir, { recursive: true, force: true });
 });
 
+it('migrates the saved session switch icon and shares later changes across devices', async () => {
+  const desktop = await (await getBrowser()).newContext();
+  const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
+  try {
+    const first = await desktop.newPage();
+    await first.route('**/sw.js*', (route) => route.abort());
+    await first.addInitScript(() => localStorage.setItem('codeman:switchLoader', 'code'));
+    const seed = first.waitForResponse((response) =>
+      response.url().endsWith('/api/settings/preferences') &&
+      response.request().postDataJSON()?.animations?.switchLoader === 'code'
+    );
+    await first.goto(url, { waitUntil: 'domcontentloaded' });
+    expect((await seed).ok()).toBe(true);
+
+    const second = await phone.newPage();
+    await second.route('**/sw.js*', (route) => route.abort());
+    await second.addInitScript(() => localStorage.setItem('codeman:switchLoader', 'classic'));
+    await second.goto(url, { waitUntil: 'domcontentloaded' });
+    expect(await second.evaluate('app._switchLoaderKind()')).toBe('code');
+
+    await second.evaluate('app.openAppSettings()');
+    const picker = second.locator('#appSettingsSwitchLoader');
+    expect(await picker.locator('[aria-checked="true"]').getAttribute('data-kind')).toBe('code');
+    const saved = second.waitForResponse((response) =>
+      response.url().endsWith('/api/settings/preferences') &&
+      response.request().postDataJSON()?.animations?.switchLoader === 'eyes'
+    );
+    const eyes = picker.locator('button[data-kind="eyes"]');
+    await eyes.evaluate((button: HTMLButtonElement) => button.click());
+    expect((await saved).ok()).toBe(true);
+
+    await first.reload({ waitUntil: 'domcontentloaded' });
+    expect(await first.evaluate('app._switchLoaderKind()')).toBe('eyes');
+  } finally {
+    await desktop.close();
+    await phone.close();
+  }
+});
+
 it('restores a saved session, appearance and Git settings on another device', async () => {
   const desktop = await (await getBrowser()).newContext({ colorScheme: 'dark' });
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');

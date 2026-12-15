@@ -132,6 +132,7 @@ const preferences = z
         tile: z.string().max(40),
         tileOrder: z.string().max(40),
         termSwitch: z.enum(['0', '1']),
+        switchLoader: z.enum(['robot', 'buddy', 'eyes', 'classic', 'code']),
         stagger: z.string().max(10),
         speed: z.string().max(10),
       })
