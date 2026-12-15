@@ -292,8 +292,6 @@ window.CodemanPtBr = Object.freeze({
     'A saída dos buffers após a tela desobstrui para reduzir o brilho da interface de tinta. Adiciona a latência de ~50ms.',
   Buddy: 'Amiguinho',
   'Build it once with': 'Compile uma vez com',
-  '. Includes Node.js, tmux and the stock agent CLIs.':
-    '. Inclui Node.js, tmux e as CLIs de agentes do catálogo padrão.',
   'Building the Codeman agent image (first Docker case, a few minutes)...':
     'Construindo a imagem do agente Codeman (primeiro caso Docker, alguns minutos)…',
   'Building…': 'Edifício…',
