@@ -146,7 +146,15 @@ async function boot(who: Who, stored: Settings, server: Settings | null) {
        };
        var KeyboardHandler = {}, SwipeHandler = {}, DeepgramProvider = {}, NotificationManager = function () {};
        var KeyboardAccessoryBar = { setMode() {} };
-       var VoiceInput = { SILENCE_TIMEOUT_SECONDS: [0, 3, 6, 15, 30], _getDeepgramConfig: () => ({}), _saveDeepgramConfig() {}, refreshClaudeStatus: () => Promise.resolve(), refreshGroqStatus: () => Promise.resolve() };
+       var VoiceInput = {
+         SILENCE_TIMEOUT_SECONDS: [0, 3, 6, 15, 30],
+         _getDeepgramConfig: () => JSON.parse(localStorage.getItem('codeman-voice-settings') || '{}'),
+         _saveDeepgramConfig(config) {
+           if (config) localStorage.setItem('codeman-voice-settings', JSON.stringify(config));
+         },
+         refreshClaudeStatus: () => Promise.resolve(),
+         refreshGroqStatus: () => Promise.resolve(),
+       };
        var FocusTrap = function () { this.activate = () => {}; this.deactivate = () => {}; };
        var DEFAULT_VOICE_KEYTERMS = '';`,
       ...SCRIPTS,
@@ -181,6 +189,31 @@ async function boot(who: Who, stored: Settings, server: Settings | null) {
 
 // What the server already holds for this instance: an admin has saved App Settings before.
 const SERVER: Settings = { autoNameSessions: false, workspaceHooksEnabled: true, claudeMode: 'auto' };
+
+describe('synced Deepgram credentials', () => {
+  const storageKey = 'codeman-voice-settings';
+  const localVoice = { provider: 'deepgram', apiKey: 'old-key', language: 'pt-BR', silenceTimeout: 15 };
+
+  it('refreshes the server key on a device that has a previous key', async () => {
+    const { app, win } = await boot('admin', {}, null);
+    win.localStorage.setItem(storageKey, JSON.stringify(localVoice));
+
+    await app.loadAppSettingsFromServer(
+      Promise.resolve({ voiceSettings: { provider: 'auto', apiKey: 'rotated-key', language: 'en' } })
+    );
+
+    expect(JSON.parse(win.localStorage.getItem(storageKey)!)).toEqual({ ...localVoice, apiKey: 'rotated-key' });
+  });
+
+  it('keeps a device key when the server redacts its credential', async () => {
+    const { app, win } = await boot('non-admin', {}, null);
+    win.localStorage.setItem(storageKey, JSON.stringify(localVoice));
+
+    await app.loadAppSettingsFromServer(Promise.resolve({ voiceSettings: { provider: 'deepgram', language: 'en' } }));
+
+    expect(JSON.parse(win.localStorage.getItem(storageKey)!)).toEqual(localVoice);
+  });
+});
 
 describe('the per-device History Reload Button setting', () => {
   it.each(['non-admin', 'admin', 'single-user'] as const)(

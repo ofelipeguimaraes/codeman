@@ -5802,11 +5802,14 @@ Object.assign(CodemanApp.prototype, {
           }
         }
 
-        // Sync voice settings from server (seed localStorage if no local API key)
+        // Refresh a rotated server key without touching this device's voice choices.
+        // A response without the key (for example, for a non-admin) keeps any local key.
         if (voiceSettings) {
-          const localVoice = localStorage.getItem('codeman-voice-settings');
-          if (!localVoice || !JSON.parse(localVoice).apiKey) {
+          const localVoice = VoiceInput._getDeepgramConfig();
+          if (!localVoice.apiKey) {
             VoiceInput._saveDeepgramConfig({ ...voiceSettings, ...this._userPreferences?.voiceSettings });
+          } else if (voiceSettings.apiKey && voiceSettings.apiKey !== localVoice.apiKey) {
+            VoiceInput._saveDeepgramConfig({ ...localVoice, apiKey: voiceSettings.apiKey });
           }
         }
 
