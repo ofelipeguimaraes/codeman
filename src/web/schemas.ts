@@ -1877,7 +1877,7 @@ export const SettingsUpdateSchema = z
       .optional(),
     readAloudSettings: z
       .object({
-        provider: z.enum(['browser', 'edge', 'off']),
+        provider: z.enum(['browser', 'edge', 'xai', 'off']),
         language: z.string().max(35),
         voice: z.string().max(200),
       })

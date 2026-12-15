@@ -36,6 +36,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { trustedProxySecretFilePath, trustedProxySecretFileRealPath } from '../config/trusted-proxy.js';
 
+export function isXaiTtsCredentialPath(absPath: string): boolean {
+  return /(?:^|[/\\])xai-tts-credentials(?:[/\\]|$)/i.test(absPath);
+}
+
 const SENSITIVE_PATTERNS: RegExp[] = [
   // System account databases.
   /^\/etc\/shadow$/,
@@ -178,6 +182,7 @@ function isTrustedProxySecretFile(absPath: string): boolean {
 export function isSensitivePath(absPath: string, opts: { allowDotenv?: boolean } = {}): boolean {
   if (!opts.allowDotenv && DOTENV_PATTERNS.some((pattern) => pattern.test(absPath))) return true;
   if (SENSITIVE_PATTERNS.some((pattern) => pattern.test(absPath))) return true;
+  if (isXaiTtsCredentialPath(absPath)) return true;
   if (isTrustedProxySecretFile(absPath)) return true;
   const home = homedir();
   return HOME_SENSITIVE_MEMBERS.some((member) => absPath === join(home, member));

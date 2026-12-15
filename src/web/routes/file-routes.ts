@@ -84,7 +84,7 @@ import {
 } from '../../remote-files.js';
 import { downloadTooLargeMessage, exceedsDownloadLimit } from '../../config/buffer-limits.js';
 import { parseByteRange } from '../http-range.js';
-import { isSensitivePath } from '../sensitive-path.js';
+import { isSensitivePath, isXaiTtsCredentialPath } from '../sensitive-path.js';
 import { SseEvent } from '../sse-events.js';
 import type { ConfigPort, EventPort, SessionPort } from '../ports/index.js';
 import {
@@ -695,7 +695,7 @@ async function withGuardedOutsideWorktree<T extends { liveWorktree?: LiveWorktre
 async function resolveFileTarget(scope: SessionFileScope, filePath: string): Promise<FileTargetResolution> {
   if (!scope.remote) {
     const validated = validateLocalSessionFilePath(await withGuardedOutsideWorktree(scope), filePath);
-    if (!validated) {
+    if (!validated || isXaiTtsCredentialPath(validated.resolvedPath)) {
       return {
         ok: false,
         reason: 'not-found',
@@ -751,7 +751,7 @@ async function resolveFileTarget(scope: SessionFileScope, filePath: string): Pro
   }
 
   const root = rootProbe?.realPath ?? resolve(scope.workingDir);
-  if (!isPathWithinRoot(root, fileProbe.realPath)) {
+  if (!isPathWithinRoot(root, fileProbe.realPath) || isXaiTtsCredentialPath(fileProbe.realPath)) {
     return {
       ok: false,
       reason: 'not-found',
