@@ -189,12 +189,16 @@ let cache: LoadResult | null = null;
 
 /** Host-level omissions also apply to saved overrides of the same id. */
 export function excludedCliIds(): ReadonlySet<string> {
-  return new Set(
+  const excluded = new Set(
     (process.env.CODEMAN_EXCLUDED_CLIS ?? '')
       .split(',')
       .map((id) => id.trim())
-      .filter((id) => id && id !== 'shell')
+      .filter(Boolean)
   );
+  for (const entry of STOCK_CLIS) {
+    if (entry.kind === 'shell') excluded.delete(entry.id);
+  }
+  return excluded;
 }
 
 /**
