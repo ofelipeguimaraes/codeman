@@ -18,23 +18,22 @@ afterAll(async () => {
   await stopTestServer(server);
 });
 
-async function openConversation(context: BrowserContext, provider: 'edge' | 'browser') {
+async function openConversation(context: BrowserContext, provider: 'edge' | 'browser', skin = 'claude-like-dark') {
   const response = await context.request.post(`${baseUrl}/api/sessions`, {
     data: { mode: 'claude', name: 'Audio player test' },
   });
   const result = await response.json();
   expect(result.success).toBe(true);
   const id = result.data.session.id;
-  await context.addInitScript(
-    ({ id, provider }) => {
-      localStorage.setItem('codeman-active-session', id);
-      const settings = JSON.stringify({ skin: 'claude-like-dark', language: 'en' });
-      localStorage.setItem('codeman-app-settings-mobile', settings);
-      localStorage.setItem('codeman-app-settings', settings);
-      localStorage.setItem('codeman:readAloud', JSON.stringify({ provider, language: 'en-US', voice: '' }));
+  // The single-user profile is shared by every browser context in this suite.
+  const preferences = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+    data: {
+      settings: { skin, language: 'en' },
+      activeSessionId: id,
+      readAloudSettings: { provider, language: 'en-US', voice: '' },
     },
-    { id, provider }
-  );
+  });
+  expect(preferences.ok()).toBe(true);
   await context.route('**/sw.js*', (route) => route.abort());
   await context.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
   await context.route((url) => url.pathname === `/api/sessions/${id}/last-response`, (route) =>
@@ -102,7 +101,7 @@ it.each(['chromium', 'webkit'] as const)('controls and seeks decoded audio on a 
       await page.locator('#readingPaneBody').evaluate((el) => el.getBoundingClientRect().top)
     );
     expect(await player.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect.poll(() => timer.textContent()).not.toBe('00:00');
+    await expect.poll(() => timer.textContent(), { timeout: 5_000 }).not.toBe('00:00');
     await player.getByRole('button', { name: 'Pause reading' }).tap();
     const seconds = async () => Number((await timer.textContent())?.split(':').at(-1));
     const pausedAt = await seconds();
@@ -127,6 +126,52 @@ it.each(['chromium', 'webkit'] as const)('controls and seeks decoded audio on a 
     await player.getByRole('button', { name: 'Close audio player' }).tap();
     await player.waitFor({ state: 'hidden' });
     expect(await read.getAttribute('data-read-aloud-state')).toBe('idle');
+  } finally {
+    if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+    await context.close();
+  }
+});
+
+it.each(['claude', 'chatgpt', 'gemini'])('configures and plays an xAI voice in the %s theme', async (theme) => {
+  const context = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
+  const path = '**/api/voice/read-aloud/xai';
+  const languages = ['en', 'pt-BR', 'pt-PT'];
+  const voices = [{ id: 'eve', name: 'Eve' }];
+  let sessionId: string | undefined;
+  try {
+    await context.route(`${path}/voices`, (route) =>
+      route.fulfill({ json: { success: true, data: { configured: false, languages, voices: [] } } })
+    );
+    await context.route(`${path}/key`, (route) => {
+      expect(route.request().postDataJSON()).toEqual({ apiKey: 'private-test-key' });
+      return route.fulfill({ json: { success: true, data: { configured: true, languages, voices } } });
+    });
+    await context.route(`${path}/synthesize`, (route) =>
+      route.fulfill({ body: silentWav(4), contentType: 'audio/wav' })
+    );
+    const { page, id } = await openConversation(context, 'browser', `${theme}-like-dark`);
+    sessionId = id;
+    page.setDefaultTimeout(7_000);
+    await page.evaluate(() => {
+      const { app } = window as unknown as { app: { openAppSettings(): void; switchSettingsTab(id: string): void } };
+      app.openAppSettings();
+      app.switchSettingsTab('settings-voice');
+    });
+    await page.locator('#readAloudProvider').selectOption('xai');
+    const field = page.locator('#readAloudXaiKey');
+    await expect.poll(() => field.getAttribute('type')).toBe('password');
+    await field.fill('private-test-key');
+    await page.locator('#readAloudXaiSaveKey').click();
+    await expect.poll(() => field.inputValue()).toBe('');
+    await page.locator('#readAloudLanguage').selectOption('pt-BR');
+    await page.locator('#readAloudVoice').selectOption('eve');
+    await page.locator('#appSettingsModal button[onclick="app.saveAppSettings()"]:visible').first().click();
+    await page.locator('#appSettingsModal').waitFor({ state: 'hidden' });
+    const synthesis = page.waitForRequest((request) => request.url().endsWith('/xai/synthesize'));
+    await page.locator('[data-read-aloud]').click();
+    expect((await synthesis).postDataJSON()).toMatchObject({ language: 'pt-BR', voice: 'eve' });
+    await page.getByRole('group', { name: 'Read-aloud player' }).getByRole('button', { name: 'Pause reading' }).waitFor();
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('private-test-key');
   } finally {
     if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
     await context.close();
