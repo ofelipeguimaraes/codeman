@@ -9,6 +9,21 @@
   font-weight: 400 800;
   src: url('fonts/manrope-variable.woff2') format('woff2');
 }
+/* Nunito's rounded text faces, bundled from Google Fonts (fonts/LICENSE-nunito.txt). */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 800;
+  src: url('fonts/nunito-latin-variable.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400 800;
+  src: url('fonts/nunito-latin-italic-variable.woff2') format('woff2');
+}
 /* The declared range is what the browser will synthesize from, NOT what the
    file carries: the woff2 behind this has a `wght` axis of 100 to 800, and a
    narrower descriptor clamps it — at `400 700`, requesting 100, 200 or 300
@@ -332,8 +347,8 @@ html[data-skin="rose-pine-dawn"] {
    The conversation view adds its blue message and send accents to the neutral
    ChatGPT-like shell. Each skin sets its UI and terminal palette. */
 html[data-skin^='chatgpt-like-'] {
-  --ui-font: 'Manrope', system-ui, sans-serif;
-  --ui-font-weight: 500;
+  --ui-font: 'Nunito', system-ui, sans-serif;
+  --ui-font-weight: 550;
 }
 
 html[data-skin="chatgpt-like-dark"] {
