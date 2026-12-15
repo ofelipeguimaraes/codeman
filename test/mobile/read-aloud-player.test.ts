@@ -178,6 +178,45 @@ it.each(['claude', 'chatgpt', 'gemini'])('configures and plays an xAI voice in t
   }
 });
 
+it('opens Settings with a saved xAI provider without saving or closing the form', async () => {
+  const browser = await getBrowser();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    const preferences = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+      data: {
+        settings: { skin: 'chatgpt-like', language: 'pt-BR' },
+        readAloudSettings: { provider: 'xai', language: 'pt-BR', voice: 'eve' },
+      },
+    });
+    expect(preferences.ok()).toBe(true);
+    await context.route('**/api/voice/read-aloud/xai/voices', (route) =>
+      route.fulfill({
+        json: {
+          success: true,
+          data: { configured: true, languages: ['pt-BR'], voices: [{ id: 'eve', name: 'Eve' }] },
+        },
+      })
+    );
+    const page = await context.newPage();
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    await page.locator('body.app-loaded').waitFor();
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+      if (request.method() === 'PUT' && /^\/api\/(?:settings|voice\/read-aloud\/xai\/key)/.test(pathname)) {
+        writes.push(pathname);
+      }
+    });
+    await page.locator('.btn-settings').click();
+    await expect.poll(() => page.locator('#readAloudXaiKeyStatus').textContent()).toBe('Chave da API salva');
+    expect(await page.locator('#appSettingsModal').isVisible()).toBe(true);
+    expect(await page.locator('#readAloudVoice').inputValue()).toBe('eve');
+    expect(writes).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 it('restarts browser speech at the chosen rate and stops when leaving the conversation', async () => {
   const browser = await getBrowser();
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 } });

@@ -3245,7 +3245,6 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async saveAppSettings() {
-    if (document.getElementById('readAloudProvider')?.value === 'xai' && !(await this._saveReadAloudXaiKey?.())) return;
     const keepOpen = this._keepSettingsOpenOnce === true;
     this._keepSettingsOpenOnce = false;
     // Gesture overlay is injected at page render (server-side), so a change to it
@@ -3440,6 +3439,10 @@ Object.assign(CodemanApp.prototype, {
       document.getElementById('appSettingsCodexModel')?.focus();
       return;
     }
+
+    // Opening Settings reads the form synchronously above. Only an explicit
+    // Save or Apply can wait for a credential write.
+    if (document.getElementById('readAloudProvider')?.value === 'xai' && !(await this._saveReadAloudXaiKey?.())) return;
 
     // The "Token Count" / "Show Cost ($)" header toggles were removed from the
     // UI, but their features still read settings.showTokenCount / settings.showCost
