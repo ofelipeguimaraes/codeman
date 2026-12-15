@@ -187,6 +187,16 @@ export function resolveRegistry(stock: CliEntry[], file: CliRegistryFile | null,
 
 let cache: LoadResult | null = null;
 
+/** Host-level omissions also apply to saved overrides of the same id. */
+export function excludedCliIds(): ReadonlySet<string> {
+  return new Set(
+    (process.env.CODEMAN_EXCLUDED_CLIS ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter((id) => id && id !== 'shell')
+  );
+}
+
 /**
  * Load the effective registry (stock + user overrides). Memoized for the process lifetime;
  * `reloadCliRegistry()` invalidates.
@@ -195,7 +205,12 @@ export function loadCliRegistry(): LoadResult {
   if (cache) return cache;
   const warnings: string[] = [];
   const existing = readRegistryFile(filePath(), warnings);
-  cache = resolveRegistry(STOCK_CLIS, existing, warnings);
+  const excluded = excludedCliIds();
+  const stock = STOCK_CLIS.filter((entry) => !excluded.has(entry.id));
+  const allowed = existing
+    ? { ...existing, clis: Object.fromEntries(Object.entries(existing.clis ?? {}).filter(([id]) => !excluded.has(id))) }
+    : null;
+  cache = resolveRegistry(stock, allowed, warnings);
   // Once per process (the result is memoized): silence here is what made a 0644 file look
   // like "the override feature does nothing".
   for (const warning of warnings) console.warn(`[cli-registry] ${warning}`);

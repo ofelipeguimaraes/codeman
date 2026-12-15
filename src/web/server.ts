@@ -84,7 +84,7 @@ import { workflowRunWatcher, summarizeRun } from '../workflow-run-watcher.js';
 import { attachmentRegistry, buildFileThumbnailRoute, registerExternalAttachment } from '../attachment-registry.js';
 import { folderAllowedForUser, folderGrants } from '../folder-listing.js';
 import { isOutsideWorktreeRootRefused, loadAttachmentGuardConfig } from '../config/attachment-guard.js';
-import { getCli, enabledClis, listClis } from '../config/cli-registry/registry.js';
+import { excludedCliIds, getCli, enabledClis, listClis } from '../config/cli-registry/registry.js';
 import { isCliEntryInstalled, probeStockCliAvailability } from '../utils/cli-installed-probes.js';
 import { readCustomModelHosts, resolveCustomModelContextLength } from '../custom-model-hosts.js';
 import {
@@ -2071,6 +2071,10 @@ export class WebServer extends EventEmitter {
       '<title>Codeman</title>',
       `<title>${escapeHtmlText(this.windowTitle)}</title>`
     );
+    const excluded = excludedCliIds();
+    html = html.replace(/^[ \t]*<[^>]+ data-requires-cli="([^"]+)"[^>]*>.*\r?\n/gm, (line, id: string) =>
+      excluded.has(id) ? '' : line
+    );
     // Reverse-proxy sub-path support. The template ships `<base href="/">` and all
     // static asset refs are RELATIVE, so pointing the base at the mount prefix
     // rewrites every asset URL for free. `window.__CODEMAN_BASE__` gives the
@@ -3640,6 +3644,7 @@ export class WebServer extends EventEmitter {
   }
 
   private refreshAntigravityPlanUsage(): Promise<boolean> {
+    if (excludedCliIds().has('antigravity')) return Promise.resolve(false);
     return this.pollPlanUsage('antigravity', async () => {
       const usage = await readAntigravityPlanUsage();
       if (usage || getLatestPlanUsage()?.antigravity) {
@@ -3896,10 +3901,12 @@ export class WebServer extends EventEmitter {
       this.cleanup.setInterval(() => void this.refreshCopilotPlanUsage(), COPILOT_USAGE_POLL_INTERVAL_MS, {
         description: 'Copilot plan-usage refresh',
       });
-      void this.refreshAntigravityPlanUsage();
-      this.cleanup.setInterval(() => void this.refreshAntigravityPlanUsage(), ANTIGRAVITY_USAGE_POLL_INTERVAL_MS, {
-        description: 'Antigravity plan-usage refresh',
-      });
+      if (!excludedCliIds().has('antigravity')) {
+        void this.refreshAntigravityPlanUsage();
+        this.cleanup.setInterval(() => void this.refreshAntigravityPlanUsage(), ANTIGRAVITY_USAGE_POLL_INTERVAL_MS, {
+          description: 'Antigravity plan-usage refresh',
+        });
+      }
     }
 
     // Custom Model Endpoint Profiles (docs/custom-model-endpoints-plan.md): keeps

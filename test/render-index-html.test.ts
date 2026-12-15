@@ -1,7 +1,7 @@
 /**
  * WebServer.renderIndexHtml — server-side gating of the index shell:
  *  - multi-monitor button reveal (stable class-marker, not brittle copy match)
- *  - solo (/session/:id) global injection + escaping, and settings skipped
+ *  - solo (/session/:id) global injection + escaping without applying shared display settings
  *  - gesture overlay availability vs. enablement (CODEMAN_GESTURE + setting)
  *  - settings read FRESH so a post-save reload doesn't render stale state
  *
@@ -27,8 +27,8 @@ import { isGitAvailable } from '../src/git-clone.js';
 import { enabledClis, reloadCliRegistry } from '../src/config/cli-registry/registry.js';
 import { STOCK_CLIS } from '../src/config/cli-registry/stock.js';
 import { dataPath } from '../src/config/instance.js';
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 // renderIndexHtml probes the real PATH for every CLI, which would make the
 // assertions below depend on whatever happens to be installed on the machine
@@ -124,9 +124,28 @@ const ORIG_GESTURE = process.env.CODEMAN_GESTURE;
 afterEach(() => {
   if (ORIG_GESTURE === undefined) delete process.env.CODEMAN_GESTURE;
   else process.env.CODEMAN_GESTURE = ORIG_GESTURE;
+  vi.unstubAllEnvs();
+  reloadCliRegistry();
 });
 
 describe('WebServer.renderIndexHtml', () => {
+  it('omits excluded CLIs from the server catalogue and the static launch controls', async () => {
+    vi.stubEnv('CODEMAN_EXCLUDED_CLIS', 'gemini, antigravity');
+    reloadCliRegistry();
+    const { server } = makeServer();
+    const template = readFileSync(resolve(import.meta.dirname, '../src/web/public/index.html'), 'utf8');
+    Object.assign(server, { indexHtmlTemplate: template });
+    const html = await render(server);
+    const catalog = JSON.parse(html.match(/window\.__codemanCliCatalog=(.*?);<\/script>/)![1]);
+    const ids = catalog.map((cli: { id: string }) => cli.id);
+    expect(ids).toContain('codex');
+    expect(ids).not.toContain('gemini');
+    expect(ids).not.toContain('antigravity');
+    expect(html).not.toContain('value="antigravityGemini"');
+    expect(html).not.toContain('value="antigravity"');
+    expect(html).not.toContain('value="gemini"');
+  });
+
   it('titles the page with the configured name only, without ":hostname"', async () => {
     const { server } = makeServer({ displayName: 'VPS' });
     expect(await render(server)).toContain('<title>VPS</title>');
@@ -149,12 +168,11 @@ describe('WebServer.renderIndexHtml', () => {
     expect(html).toContain('btn-multimonitor"'); // class list still present, only the marker stripped
   });
 
-  it('injects the solo global and skips settings for a /session/:id window', async () => {
+  it('injects the solo global and skips shared display settings for a /session/:id window', async () => {
     const { server, readSettings } = makeServer({ showMultiMonitorButton: true });
     const html = await render(server, 'sess-123');
     expect(html).toContain('window.__CODEMAN_SOLO__="sess-123"');
-    expect(readSettings).not.toHaveBeenCalled();
-    // Solo skips settings, so the button is NOT revealed even though the setting is on.
+    expect(readSettings).toHaveBeenCalledWith(true); // Browser preferences still use the saved profile.
     expect(html).toContain('btn-multimonitor--hidden');
   });
 

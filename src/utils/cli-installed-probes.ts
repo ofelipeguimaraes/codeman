@@ -11,6 +11,7 @@
  */
 
 import type { CliEntry } from '../config/cli-registry/types.js';
+import { excludedCliIds } from '../config/cli-registry/registry.js';
 import { isCliAvailable as isRegistryCliAvailable } from './cli-resolver.js';
 
 /**
@@ -20,6 +21,7 @@ import { isCliAvailable as isRegistryCliAvailable } from './cli-resolver.js';
  * offer a Run button that spawns a pane which dies on arrival.
  */
 export async function probeStockCliAvailability(): Promise<Record<string, boolean>> {
+  const excluded = excludedCliIds();
   const [
     { isClaudeAvailable },
     { isOpenCodeAvailable },
@@ -47,8 +49,8 @@ export async function probeStockCliAvailability(): Promise<Record<string, boolea
     claude: isClaudeAvailable(),
     opencode: isOpenCodeAvailable(),
     codex: isCodexAvailable(),
-    gemini: isGeminiAvailable(),
-    antigravity: isAntigravityAvailable(),
+    ...(!excluded.has('gemini') ? { gemini: isGeminiAvailable() } : {}),
+    ...(!excluded.has('antigravity') ? { antigravity: isAntigravityAvailable() } : {}),
     pi: isPiAvailable(),
     grok: isGrokAvailable(),
     deepseek: isDeepSeekRunnable(),

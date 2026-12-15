@@ -71,7 +71,7 @@ import {
   type PaneExit,
   type StatusLineExporter,
 } from './types.js';
-import { getCli } from './config/cli-registry/registry.js';
+import { excludedCliIds, getCli } from './config/cli-registry/registry.js';
 import { missingCliMessage, resolveCliBinDir } from './utils/cli-resolver.js';
 import {
   buildSpawnCommandFromRegistry,
@@ -1345,6 +1345,7 @@ export function buildSpawnCommand(options: {
   // config/cli-registry/argv.ts for why config can never contain shell text. A `shell`-kind
   // entry (or an unregistered mode) renders `undefined` and falls through to the local
   // login-shell resolution below, which cannot be templated because it varies per user.
+  if (excludedCliIds().has(options.mode)) throw new Error(`CLI "${options.mode}" is excluded on this server`);
   const entry = getCli(options.mode);
   if (entry) {
     const rendered = buildSpawnCommandFromRegistry(entry, options);
@@ -1455,6 +1456,7 @@ export function buildRemoteLaunchCommand(options: {
   resumeSessionId?: string;
 }): string {
   const { mode, remote, sessionId, claudeMode, allowedTools, ompConfig, resumeSessionId } = options;
+  if (excludedCliIds().has(mode)) throw new Error(`CLI "${mode}" is excluded on this server`);
   // §6.3: honor the session's EFFECTIVE claude permission mode on remote instead of
   // hardcoding --dangerously-skip-permissions, so a non-granted multi-user user's
   // downgraded 'auto' actually reaches the remote agent (the default command otherwise
@@ -1723,6 +1725,7 @@ export interface DockerLaunchOptions {
  */
 export function buildDockerLaunchCommand(opts: DockerLaunchOptions): string {
   const { mode, docker, sessionId, resumeSessionId, createContext, execEnv, execEnvNames, seedCopies } = opts;
+  if (excludedCliIds().has(mode)) throw new Error(`CLI "${mode}" is excluded on this server`);
   const base = buildDockerBaseArgs(docker).join(' ');
   // ADOPTED container (docker.owned === false): the user built it and runs it, so
   // this chain may only LOOK and then exec. No image check (the image is theirs),

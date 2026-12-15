@@ -104,6 +104,27 @@ describe('GET /api/clis', () => {
     delete process.env.CODEMAN_MULTIUSER;
   });
 
+  it('keeps excluded stock CLIs out of the catalogue, session schema and installer', async () => {
+    vi.stubEnv('CODEMAN_EXCLUDED_CLIS', 'gemini,antigravity');
+    reloadCliRegistry();
+    try {
+      enableCliManagement();
+      const { app } = await createRouteTestHarness(registerCliRegistryRoutes);
+      const res = await app.inject({ method: 'GET', url: '/api/clis' });
+      const ids = (res.json().data as CliListItem[]).map((cli) => cli.id);
+      for (const mode of ['gemini', 'antigravity']) {
+        expect(ids).not.toContain(mode);
+        expect(CreateSessionSchema.safeParse({ mode, workingDir: '/tmp' }).success).toBe(false);
+        const install = await app.inject({ method: 'POST', url: `/api/clis/${mode}/install` });
+        expect(install.json()).toMatchObject({ success: false, errorCode: 'NOT_FOUND' });
+      }
+    } finally {
+      disableCliManagement();
+      vi.unstubAllEnvs();
+      reloadCliRegistry();
+    }
+  });
+
   it('single-user mode: returns every registry entry, disabled stock CLIs included', async () => {
     const { app } = await createRouteTestHarness(registerCliRegistryRoutes);
     const res = await app.inject({ method: 'GET', url: '/api/clis' });

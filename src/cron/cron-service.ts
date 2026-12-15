@@ -10,7 +10,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { readFile } from 'node:fs/promises';
 import { statSync, realpathSync } from 'node:fs';
-import { getCli } from '../config/cli-registry/registry.js';
+import { excludedCliIds, getCli } from '../config/cli-registry/registry.js';
 import { resolveCliLaunchError } from '../utils/cli-launcher.js';
 import { Session } from '../session.js';
 import { applyWorkspaceHooks } from '../hooks-config.js';
@@ -419,6 +419,10 @@ export class CronService {
     // owner's CURRENT space (complements the create/update gate). No-op in single-user / unset owner.
     if (!(await isWorkingDirAllowedForUsername(job.owner, job.workingDir))) {
       return this.failRun(job, run, 'workingDir is outside the owner workspace');
+    }
+
+    if (excludedCliIds().has(job.agentType)) {
+      return this.failRun(job, run, `CLI "${job.agentType}" is excluded on this server`);
     }
 
     // Recurring jobs: close the still-open session created by this job's

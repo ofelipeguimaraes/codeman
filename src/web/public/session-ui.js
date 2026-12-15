@@ -1494,7 +1494,8 @@ Object.assign(CodemanApp.prototype, {
   // Object.assign (it copies values, not accessor descriptors).
 
   setRunMode(mode) {
-    this._runMode = mode;
+    this.runMode = mode;
+    mode = this.runMode;
     try { localStorage.setItem('codeman_runMode', mode); } catch {}
     this._applyRunMode();
     // Sync to server for cross-device persistence. Not for a non-admin in multi-user mode,
@@ -3364,6 +3365,7 @@ Object.assign(CodemanApp.prototype, {
    */
   async _runCliMode(mode, options = {}) {
     const catalogEntry = registryCliById(mode);
+    if (!catalogEntry && registryCliCatalog().length) throw new Error(`Unknown run mode: ${mode}`);
     const entry = RUN_MODE_LAUNCH[mode] ||
       (catalogEntry && {
         label: catalogEntry.label,
@@ -7051,14 +7053,14 @@ Object.defineProperty(CodemanApp.prototype, 'runMode', {
     return this._runMode || 'claude';
   },
   set(mode) {
-    const entry = registryCliById(mode);
-    if ((entry && entry.enabled) || (!entry && BUILT_IN_RUN_MODES.has(mode))) {
+    const catalog = registryCliCatalog();
+    const entry = catalog.find((cli) => cli.id === mode);
+    if (entry?.enabled || (catalog.length === 0 && BUILT_IN_RUN_MODES.has(mode))) {
       this._runMode = mode;
       return;
     }
     // A disabled (or unknown) mode falls back to the first ENABLED catalogue entry, never a
     // hardcoded 'claude': claude can be disabled too, and the server rejects a disabled mode.
-    const catalog = registryCliCatalog();
     const firstEnabled = catalog.find((cli) => cli.enabled && cli.kind === 'agent') || catalog.find((cli) => cli.enabled);
     this._runMode = firstEnabled ? firstEnabled.id : 'claude';
   },

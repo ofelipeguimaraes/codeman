@@ -33,7 +33,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiErrorCode, createErrorResponse, type ApiResponse } from '../../types.js';
 import { getAuthUser, isAdmin, parseBody, readJsonConfig, SETTINGS_PATH } from '../route-helpers.js';
 import { isMultiUserMode } from '../../config/multiuser.js';
-import { listClis, resolveInstallCommandForPlatform } from '../../config/cli-registry/registry.js';
+import { excludedCliIds, listClis, resolveInstallCommandForPlatform } from '../../config/cli-registry/registry.js';
 import { mutateRegistryFile, RegistryWriteRefusedError } from '../../config/cli-registry/registry-writer.js';
 import { CliEntrySchema } from '../../config/cli-registry/schema.js';
 import { STOCK_CLIS } from '../../config/cli-registry/stock.js';
@@ -340,6 +340,9 @@ export function registerCliRegistryRoutes(app: FastifyInstance): void {
       return denied;
     }
     const body = parseBody(CliCustomEntrySchema, req.body);
+    if (excludedCliIds().has(body.id)) {
+      return createErrorResponse(ApiErrorCode.INVALID_INPUT, `CLI "${body.id}" is excluded on this server`);
+    }
     if (STOCK_IDS.has(body.id)) {
       return createErrorResponse(
         ApiErrorCode.ALREADY_EXISTS,
@@ -387,6 +390,7 @@ export function registerCliRegistryRoutes(app: FastifyInstance): void {
       return denied;
     }
     const { id } = req.params as { id: string };
+    if (excludedCliIds().has(id)) return createErrorResponse(ApiErrorCode.NOT_FOUND, `No custom CLI "${id}"`);
     if (STOCK_IDS.has(id)) {
       return createErrorResponse(ApiErrorCode.INVALID_INPUT, `"${id}" is a stock CLI; use PUT /api/clis/${id} instead`);
     }

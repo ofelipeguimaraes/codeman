@@ -13,6 +13,7 @@ import { totalmem, freemem, loadavg, cpus } from 'node:os';
 import { execSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { dataPath } from '../../config/instance.js';
+import { excludedCliIds } from '../../config/cli-registry/registry.js';
 import { readHostSensors } from '../../host-sensors.js';
 import { createCpuUsageMeter } from '../../cpu-usage.js';
 import { ApiErrorCode, createErrorResponse, getErrorMessage, type NiceConfig } from '../../types.js';
@@ -554,23 +555,22 @@ export function registerSystemRoutes(
 
   // ========== Gemini ==========
 
-  app.get('/api/gemini/status', async () => {
-    const { isGeminiAvailable, resolveGeminiDir } = await import('../../utils/gemini-cli-resolver.js');
-    return {
-      available: isGeminiAvailable(),
-      path: resolveGeminiDir(),
-    };
-  });
+  const excluded = excludedCliIds();
+  if (!excluded.has('gemini')) {
+    app.get('/api/gemini/status', async () => {
+      const { isGeminiAvailable, resolveGeminiDir } = await import('../../utils/gemini-cli-resolver.js');
+      return { available: isGeminiAvailable(), path: resolveGeminiDir() };
+    });
+  }
 
   // ========== Antigravity ==========
 
-  app.get('/api/antigravity/status', async () => {
-    const { isAntigravityAvailable, resolveAntigravityDir } = await import('../../utils/antigravity-cli-resolver.js');
-    return {
-      available: isAntigravityAvailable(),
-      path: resolveAntigravityDir(),
-    };
-  });
+  if (!excluded.has('antigravity')) {
+    app.get('/api/antigravity/status', async () => {
+      const { isAntigravityAvailable, resolveAntigravityDir } = await import('../../utils/antigravity-cli-resolver.js');
+      return { available: isAntigravityAvailable(), path: resolveAntigravityDir() };
+    });
+  }
 
   // ========== Pi ==========
 

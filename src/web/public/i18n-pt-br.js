@@ -8,10 +8,8 @@
 window.CodemanPtBr = Object.freeze({
   '"Needs attention" skips the routine "response complete" message.':
     '"Precisa de atenção" ignora a mensagem de rotina "resposta completa".',
-  "(overwritten by each sync). A config dir moved by the CLI's own env var (":
-    '(subscrita por cada sincronização). Uma dir de configuração movida pelo próprio env var do CLI (',
-  ") is followed as Codeman's server sees it; a per-session override is not.":
-    ') é seguido como o servidor de Codeman vê-lo; um sobreposição por sessão não é.',
+  "(overwritten by each sync). If a CLI uses a different config directory, Codeman reads the directory configured in the server's environment.":
+    '(substituído a cada sincronização). Se uma CLI usa outro diretório de configuração, o Codeman lê o diretório configurado no ambiente do servidor.',
   '+ Add endpoint': '+ Adicionar ponto de avaliação',
   '+ New Job': '+ Nova tarefa',
   '-- MHz': '-- MHz',
@@ -294,6 +292,7 @@ window.CodemanPtBr = Object.freeze({
     'A saída dos buffers após a tela desobstrui para reduzir o brilho da interface de tinta. Adiciona a latência de ~50ms.',
   Buddy: 'Amiguinho',
   'Build it once with': 'Compile uma vez com',
+  '. Includes Node.js, tmux and the stock agent CLIs.': '. Inclui Node.js, tmux e as CLIs de agentes do catálogo padrão.',
   'Building the Codeman agent image (first Docker case, a few minutes)...':
     'Construindo a imagem do agente Codeman (primeiro caso Docker, alguns minutos)…',
   'Building…': 'Edifício…',
@@ -491,8 +490,8 @@ window.CodemanPtBr = Object.freeze({
   'Copied (fallback)': 'Copiado (fallback)',
   'Copied response as Markdown': 'Resposta copiada como Markdown',
   'Copied to clipboard': 'Copiado para a área de transferência',
-  "Copies each installed, enabled CLI's MCP servers (and GitHub Copilot CLI's) into the others. Only adds missing servers; never edits, removes or copies a server you switched off. Env values and headers are copied too, so a file that receives them is left readable by you only. The previous file is kept as":
-    'Copia cada um instalado, habilita os servidores MCP do CLI (e os do GitHub Copilot CLI) para os outros. Somente adiciona os servidores em falta; nunca edita, remove ou copia um servidor que você desligou. Os valores e cabeçalhos do Env também são copiados, de modo que um arquivo que os recebe é legível somente por você. O arquivo anterior é mantido como',
+  "Copies each installed, enabled CLI's MCP servers into the others. Only adds missing servers; never edits, removes or copies a server you switched off. Env values and headers are copied too, so a file that receives them is left readable by you only. The previous file is kept as":
+    'Copia os servidores MCP entre as CLIs instaladas e habilitadas. Adiciona os servidores que faltam e respeita os servidores desativados. Os valores de ambiente e os cabeçalhos também são copiados, com acesso ao arquivo restrito ao seu usuário. O arquivo anterior é mantido como',
   Copy: 'Copiar',
   'Copy code': 'Copiar código',
   'Copy content': 'Copiar o conteúdo',
