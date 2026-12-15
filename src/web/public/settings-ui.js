@@ -3245,6 +3245,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   async saveAppSettings() {
+    if (document.getElementById('readAloudProvider')?.value === 'xai' && !(await this._saveReadAloudXaiKey?.())) return;
     const keepOpen = this._keepSettingsOpenOnce === true;
     this._keepSettingsOpenOnce = false;
     // Gesture overlay is injected at page render (server-side), so a change to it

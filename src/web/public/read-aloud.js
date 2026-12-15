@@ -1,6 +1,7 @@
 /** Speech playback and voice preferences for the conversation view. */
 const READ_ALOUD_KEY = 'codeman:readAloud';
 const READ_ALOUD_PATH = '/api/voice/read-aloud';
+const READ_ALOUD_XAI_PATH = `${READ_ALOUD_PATH}/xai`;
 const READ_ALOUD_PLAY_ICON = 'M5 3.5 20 12 5 20.5z';
 const READ_ALOUD_RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
 const READ_ALOUD_SKIP = 15;
@@ -100,8 +101,19 @@ Object.assign(CodemanApp.prototype, {
     const voice = document.getElementById('readAloudVoice');
     if (!provider || !language || !voice) return;
     provider.value = config.provider;
+    this._xaiReadAloudCatalog = null;
+    this._setReadAloudXaiKeyControls(false, '');
+    const key = document.getElementById('readAloudXaiKey');
+    const save = document.getElementById('readAloudXaiSaveKey');
+    key.value = '';
+    save.disabled = true;
+    key.oninput = () => {
+      save.disabled = !key.value.trim() || this._savingReadAloudXaiKey;
+    };
+    save.onclick = () => this._saveReadAloudXaiKey();
+    document.getElementById('readAloudXaiRemoveKey').onclick = () => this._saveReadAloudXaiKey(true);
     provider.onchange = () => this._renderReadAloudChoices(language.value, '');
-    language.onchange = () => this._renderReadAloudChoices(language.value, '');
+    language.onchange = () => this._renderReadAloudChoices(language.value, provider.value === 'xai' ? voice.value : '');
     if (!this._readAloudVoicesListener && window.speechSynthesis) {
       this._readAloudVoicesListener = () => {
         if (provider.value === 'browser' && provider.closest('#appSettingsModal')?.classList.contains('active')) {
@@ -113,6 +125,50 @@ Object.assign(CodemanApp.prototype, {
     this._renderReadAloudChoices(config.language, config.voice);
   },
 
+  _setReadAloudXaiKeyControls(configured, message) {
+    document.getElementById('readAloudXaiRemoveKey').hidden = !configured;
+    document.getElementById('readAloudXaiKeyStatus').textContent = this._rpT(message);
+  },
+
+  _readAloudXaiError(status, fallback) {
+    if (status === 422) return 'xAI rejected the API key.';
+    if (status === 429) return 'xAI rate limit reached. Try again shortly.';
+    if (status === 409) return 'Add an xAI API key in Read aloud settings.';
+    return fallback;
+  },
+
+  async _saveReadAloudXaiKey(remove = false) {
+    if (this._savingReadAloudXaiKey) return false;
+    const input = document.getElementById('readAloudXaiKey');
+    if (!input || (!remove && !input.value.trim())) return true;
+    const save = document.getElementById('readAloudXaiSaveKey');
+    const removeButton = document.getElementById('readAloudXaiRemoveKey');
+    this._savingReadAloudXaiKey = input.disabled = save.disabled = removeButton.disabled = true;
+    try {
+      const response = await this._apiPut(`${READ_ALOUD_XAI_PATH}/key`, { apiKey: remove ? null : input.value.trim() });
+      if (!response?.ok) {
+        this.showToast(
+          this._rpT(this._readAloudXaiError(response?.status, 'Could not save the xAI API key.')),
+          'error'
+        );
+        return false;
+      }
+      const { data } = await response.json();
+      input.value = '';
+      this._xaiReadAloudCatalog = Promise.resolve(data);
+      const language = document.getElementById('readAloudLanguage').value;
+      const voice = document.getElementById('readAloudVoice').value;
+      await this._renderReadAloudChoices(language, voice);
+      return true;
+    } catch {
+      this.showToast(this._rpT('Could not save the xAI API key.'), 'error');
+      return false;
+    } finally {
+      this._savingReadAloudXaiKey = input.disabled = removeButton.disabled = false;
+      save.disabled = !input.value.trim();
+    }
+  },
+
   async _renderReadAloudChoices(selectedLanguage, selectedVoice) {
     const revision = (this._readAloudChoicesRevision || 0) + 1;
     this._readAloudChoicesRevision = revision;
@@ -120,16 +176,19 @@ Object.assign(CodemanApp.prototype, {
     const language = document.getElementById('readAloudLanguage');
     const voice = document.getElementById('readAloudVoice');
     const status = document.getElementById('readAloudVoiceStatus');
+    const isXai = provider === 'xai';
+    document.getElementById('readAloudXaiSettings').hidden = !isXai;
     const describe = new Intl.DisplayNames([window.CodemanI18n?.language || 'en'], { type: 'language' });
     const languageName = (code) => {
+      if (code === 'auto') return this._rpT('Detect language automatically');
       try {
         return describe.of(code) || code;
       } catch {
         return code;
       }
     };
-    const defaultLanguage = new Option('Use interface language', '');
-    const defaultVoice = new Option('Default voice', '');
+    const defaultLanguage = new Option(this._rpT('Use interface language'), '');
+    const defaultVoice = new Option(this._rpT('Default voice'), '');
     language.replaceChildren(
       defaultLanguage,
       ...(selectedLanguage ? [new Option(languageName(selectedLanguage), selectedLanguage)] : [])
@@ -138,32 +197,59 @@ Object.assign(CodemanApp.prototype, {
     language.value = selectedLanguage;
     voice.value = selectedVoice;
     language.disabled = voice.disabled = true;
-    status.textContent = provider === 'edge' ? 'Loading voices…' : '';
+    status.textContent = provider === 'edge' || isXai ? this._rpT('Loading voices…') : '';
     if (provider === 'off') return;
 
     try {
-      const voices = await this._readAloudVoices(provider);
+      let catalog;
+      if (isXai) {
+        this._xaiReadAloudCatalog ||= this._api(`${READ_ALOUD_XAI_PATH}/voices`).then(async (response) => {
+          if (!response?.ok) throw new Error(this._readAloudXaiError(response?.status, 'Could not load voices'));
+          return (await response.json()).data;
+        });
+        catalog = await this._xaiReadAloudCatalog;
+      }
+      const voices = catalog?.voices ?? (await this._readAloudVoices(provider));
       if (revision !== this._readAloudChoicesRevision) return;
-      const languages = [...new Set(voices.map((item) => item.language).filter(Boolean))];
+      const languages = catalog
+        ? ['auto', ...catalog.languages]
+        : [...new Set(voices.map((item) => item.language).filter(Boolean))];
       if (selectedLanguage && !languages.includes(selectedLanguage)) languages.push(selectedLanguage);
       const options = languages.map((code) => new Option(languageName(code), code));
       options.sort((a, b) => a.text.localeCompare(b.text));
       language.replaceChildren(defaultLanguage, ...options);
       language.value = selectedLanguage;
       const locale = this._readAloudLanguage({ language: selectedLanguage });
-      const matching = voices.filter((item) => item.language === locale);
+      const matching = isXai ? [...voices] : voices.filter((item) => item.language === locale);
       matching.sort((a, b) => a.name.localeCompare(b.name));
       voice.replaceChildren(defaultVoice, ...matching.map((item) => new Option(item.name, item.id)));
       voice.value = matching.some((item) => item.id === selectedVoice) ? selectedVoice : '';
+      if (isXai && !matching.length && selectedVoice) {
+        voice.add(new Option(selectedVoice, selectedVoice));
+        voice.value = selectedVoice;
+      }
       language.disabled = !languages.length;
       voice.disabled = !matching.length;
-      status.textContent = !voices.length
-        ? 'No voices available'
-        : !matching.length
-          ? 'No voices for this language'
-          : '';
-    } catch {
-      if (revision === this._readAloudChoicesRevision) status.textContent = 'Could not load voices';
+      status.textContent = this._rpT(
+        !voices.length && catalog?.configured !== false
+          ? 'No voices available'
+          : voices.length && !matching.length
+            ? 'No voices for this language'
+            : ''
+      );
+      if (catalog) {
+        this._setReadAloudXaiKeyControls(
+          catalog.configured,
+          catalog.configured ? 'API key saved' : 'Add an xAI API key to load voices.'
+        );
+      }
+    } catch (error) {
+      if (revision !== this._readAloudChoicesRevision) return;
+      if (isXai) {
+        this._xaiReadAloudCatalog = null;
+        this._setReadAloudXaiKeyControls(true, '');
+      }
+      status.textContent = this._rpT(isXai ? error.message : 'Could not load voices');
     }
   },
 
@@ -362,10 +448,10 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  _readingPaneSpeechFailed(playback) {
+  _readingPaneSpeechFailed(playback, message = 'Could not read the response aloud') {
     if (this._readingPaneSpeech !== playback) return;
     this._stopReadingPaneSpeech();
-    this.showToast(this._rpT('Could not read the response aloud'), 'error');
+    this.showToast(this._rpT(message), 'error');
   },
 
   _readAloudText(parts) {
@@ -405,7 +491,7 @@ Object.assign(CodemanApp.prototype, {
     this._updateReadAloudControls();
     playback.startTimer = setTimeout(
       () => this._readingPaneSpeechFailed(playback),
-      config.provider === 'edge' ? 20_000 : 6_000
+      { browser: 6_000, edge: 20_000, xai: 27_000 }[config.provider]
     );
     try {
       const text = this._readAloudText(answer.parts);
@@ -422,20 +508,27 @@ Object.assign(CodemanApp.prototype, {
       }
 
       const language = this._readAloudLanguage(config);
-      if (config.provider === 'edge') {
+      if (config.provider !== 'browser') {
         const Audio = window.AudioContext || window.webkitAudioContext;
         playback.context = new Audio();
         // Unlock Web Audio synchronously in the click, while the voice list loads.
-        const [voices] = await Promise.all([this._readAloudVoices('edge'), playback.context.resume()]);
+        const [voices] = await Promise.all([
+          config.provider === 'edge' ? this._readAloudVoices('edge') : [],
+          playback.context.resume(),
+        ]);
         if (playback.controller.signal.aborted) return;
         const matching = voices.filter((item) => item.language === language);
         const voice = matching.find((item) => item.id === config.voice) || matching[0];
-        if (!voice) {
+        if (config.provider === 'edge' && !voice) {
           this.showToast(this._rpT('No voices for this language'), 'error');
           this._stopReadingPaneSpeech();
           return;
         }
-        await this._playEdgeReading(text, voice.id, playback);
+        const request =
+          config.provider === 'xai'
+            ? { path: READ_ALOUD_XAI_PATH, body: { language, voice: config.voice || undefined } }
+            : { path: READ_ALOUD_PATH, body: { voice: voice.id } };
+        await this._playServerReading(text, request, playback);
         if (this._readingPaneSpeech === playback) this._stopReadingPaneSpeech();
       } else {
         const voices = this._readAloudVoices('browser');
@@ -513,7 +606,7 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  async _playEdgeReading(text, voice, playback) {
+  async _playServerReading(text, request, playback) {
     const {
       context,
       controller: { signal },
@@ -537,13 +630,17 @@ Object.assign(CodemanApp.prototype, {
       }
       let buffer = buffers.get(part);
       if (!buffer) {
-        const response = await fetch(`${READ_ALOUD_PATH}/synthesize`, {
+        const response = await fetch(`${request.path}/synthesize`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: part.text, voice }),
+          body: JSON.stringify({ text: part.text, ...request.body }),
           signal,
         });
-        if (!response.ok) throw new Error('Speech synthesis failed');
+        if (!response.ok) {
+          const message = playback.provider === 'xai' ? this._readAloudXaiError(response.status) : undefined;
+          this._readingPaneSpeechFailed(playback, message);
+          return;
+        }
         buffer = await context.decodeAudioData(await response.arrayBuffer());
         if (signal.aborted) return;
         part.duration = buffer.duration;

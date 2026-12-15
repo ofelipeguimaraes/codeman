@@ -511,6 +511,22 @@ window.CodemanPtBr = Object.freeze({
   'Playback provider': 'Provedor de leitura',
   'Microsoft Edge receives the text of each reply you choose to play.':
     'O Microsoft Edge recebe o texto de cada resposta que você escolher ouvir.',
+  'Microsoft Edge and xAI receive the text of replies you play with their voices.':
+    'O Microsoft Edge e a xAI recebem o texto das respostas que você ouvir com as vozes de cada provedor.',
+  'xAI API key': 'Chave da API da xAI',
+  'Saved on the server for your devices. xAI bills for generated audio.':
+    'A chave fica salva no servidor para seus dispositivos. A xAI cobra pelo áudio gerado.',
+  'Save API key': 'Salvar chave da API',
+  'Remove API key': 'Remover chave da API',
+  'API key saved': 'Chave da API salva',
+  'Add an xAI API key to load voices.': 'Adicione uma chave da API da xAI para carregar as vozes.',
+  'Add an xAI API key in Read aloud settings.':
+    'Adicione uma chave da API da xAI nas configurações de leitura em voz alta.',
+  'Could not save the xAI API key.': 'Não foi possível salvar a chave da API da xAI.',
+  'xAI rejected the API key.': 'A xAI rejeitou a chave da API.',
+  'xAI rate limit reached. Try again shortly.':
+    'O limite de requisições da xAI foi atingido. Tente novamente em instantes.',
+  'Detect language automatically': 'Detectar idioma automaticamente',
   'Use interface language': 'Usar idioma da interface',
   'Default voice': 'Voz padrão',
   'Loading voices…': 'Carregando vozes…',

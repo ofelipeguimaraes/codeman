@@ -3835,16 +3835,31 @@
               <div class="set-group">
                 <div class="set-group-head"><h4>Read aloud</h4></div>
                 <div class="set-group-body">
-                  <div class="set-row has-field" data-search="read aloud tts text to speech edge browser voice">
+                  <div class="set-row has-field" data-search="read aloud tts text to speech xai grok edge browser voice">
                     <div class="set-row-text">
                       <label class="set-row-label" for="readAloudProvider">Playback provider</label>
-                      <span class="set-row-desc">Microsoft Edge receives the text of each reply you choose to play.</span>
+                      <span class="set-row-desc">Microsoft Edge and xAI receive the text of replies you play with their voices.</span>
                     </div>
                     <select id="readAloudProvider" class="set-select">
                       <option value="browser">Browser (Web Speech)</option>
                       <option value="edge">Microsoft Edge</option>
+                      <option value="xai">xAI (Grok)</option>
                       <option value="off">Off</option>
                     </select>
+                  </div>
+                  <div id="readAloudXaiSettings" hidden>
+                    <div class="set-row has-field" data-search="read aloud xai grok api key">
+                      <div class="set-row-text">
+                        <label class="set-row-label" for="readAloudXaiKey">xAI API key</label>
+                        <span class="set-row-desc">Saved on the server for your devices. xAI bills for generated audio.</span>
+                      </div>
+                      <input id="readAloudXaiKey" class="set-input" type="password" autocomplete="new-password" maxlength="512" spellcheck="false">
+                    </div>
+                    <div class="set-row">
+                      <div class="set-row-text" id="readAloudXaiKeyStatus" role="status"></div>
+                      <button type="button" id="readAloudXaiSaveKey" class="btn btn-secondary" disabled>Save API key</button>
+                      <button type="button" id="readAloudXaiRemoveKey" class="btn btn-secondary" hidden>Remove API key</button>
+                    </div>
                   </div>
                   <div class="set-row has-field" data-search="read aloud language">
                     <div class="set-row-text"><label class="set-row-label" for="readAloudLanguage">Language</label></div>
