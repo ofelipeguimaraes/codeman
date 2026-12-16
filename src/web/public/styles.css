@@ -19005,6 +19005,12 @@ html[data-tab-orientation='vertical'] .home-sessions {
 }
 
 /* ── groups ───────────────────────────────────────────────────────────── */
+#telegramAlertsGroup[hidden],
+#telegramAlertsRemove[hidden],
+#telegramAlertsResult[hidden] {
+  display: none;
+}
+
 :is(#appSettingsModal, #sessionOptionsModal, #createCaseModal) .set-group + .set-group {
   margin-top: 11px;
 }

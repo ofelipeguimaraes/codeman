@@ -270,6 +270,8 @@ window.CodemanPtBr = Object.freeze({
   Blue: 'Azul',
   'Bold font weight': 'Peso da fonte negrito',
   'Bot token': 'Token do bot',
+  'Bot token removed.': 'Token do bot removido.',
+  'Bot token saved.': 'Token do bot salvo.',
   'Bot token from the Developer Portal': 'Token do bot no portal do desenvolvedor',
   'Bottom bar': 'Barra inferior',
   Brain: 'Cérebro',
@@ -2572,6 +2574,17 @@ window.CodemanPtBr = Object.freeze({
   'You have saved voice recordings.': 'Você tem gravações de voz salvas.',
   'Waiting for transcription': 'Aguardando transcrição',
   'Transcript ready to review': 'Transcrição pronta para revisão',
+  'Could not save Telegram settings.': 'Não foi possível salvar as configurações do Telegram.',
+  'Get alerts in Portuguese for Codex and Claude Code, even when Codeman is closed on your devices.':
+    'Receba alertas em português do Codex e do Claude Code, mesmo com as abas do Codeman fechadas.',
+  'Last Telegram delivery succeeded.': 'O último alerta foi entregue ao Telegram.',
+  'Remove the saved Telegram bot token and turn off alerts?':
+    'Remover o token do bot do Telegram e desligar os alertas?',
+  'Send session errors to Telegram': 'Enviar erros de sessão para o Telegram',
+  'Start the bot in Telegram before sending a test.':
+    'Abra a conversa com o bot no Telegram e toque em Iniciar antes do teste.',
+  'Telegram chat ID': 'ID do chat do Telegram',
+  'Test sent. Check Telegram.': 'Teste enviado. Confira o Telegram.',
   'Transcribing voice input': 'Transcrevendo áudio',
   'Download audio': 'Baixar áudio',
   'Copy transcript': 'Copiar transcrição',

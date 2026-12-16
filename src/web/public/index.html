@@ -3661,6 +3661,41 @@
                   <div id="webhookResult" class="set-note" style="display:none" data-i18n-skip></div>
                 </div>
               </div>
+              <div class="set-group" id="telegramAlertsGroup" hidden>
+                <div class="set-group-head"><h4>Telegram</h4><span class="set-scope">server</span></div>
+                <div class="set-group-body">
+                  <div class="set-row" data-search="telegram bot chat alerts api session errors notificações falhas">
+                    <div class="set-row-text">
+                      <label class="set-row-label" for="telegramAlertsEnabled">Send session errors to Telegram</label>
+                      <span class="set-row-desc">Get alerts in Portuguese for Codex and Claude Code, even when Codeman is closed on your devices.</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="telegramAlertsEnabled"><span class="slider"></span></label>
+                  </div>
+                  <div class="set-row has-field">
+                    <div class="set-row-text">
+                      <label class="set-row-label" for="telegramAlertsToken">Bot token</label>
+                      <span class="set-row-desc" id="telegramAlertsTokenHint">Nothing saved yet.</span>
+                    </div>
+                    <input type="password" id="telegramAlertsToken" class="set-input" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="set-row has-field">
+                    <div class="set-row-text">
+                      <label class="set-row-label" for="telegramAlertsChat">Telegram chat ID</label>
+                      <span class="set-row-desc">Start the bot in Telegram before sending a test.</span>
+                    </div>
+                    <input type="text" id="telegramAlertsChat" class="set-input" autocomplete="off" spellcheck="false" inputmode="numeric">
+                  </div>
+                  <div class="set-row">
+                    <div class="set-row-text"><span class="set-row-label">Save and test</span></div>
+                    <span>
+                      <button type="button" class="btn-toolbar btn-sm btn-primary" onclick="app.saveTelegramAlerts()">Save</button>
+                      <button type="button" class="btn-toolbar btn-sm" id="telegramAlertsTest" onclick="app.testTelegramAlerts()">Send test</button>
+                      <button type="button" class="btn-toolbar btn-sm" id="telegramAlertsRemove" onclick="app.removeTelegramAlerts()" hidden>Remove token</button>
+                    </span>
+                  </div>
+                  <div id="telegramAlertsResult" class="set-note" role="status" hidden data-i18n-skip></div>
+                </div>
+              </div>
               <div class="set-group" id="discordGroup" style="display:none">
                 <div class="set-group-head"><h4>Discord (two-way, one thread per tab)</h4><span class="set-scope">server</span></div>
                 <div class="set-group-body">

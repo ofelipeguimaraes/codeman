@@ -602,6 +602,7 @@ Object.assign(CodemanApp.prototype, {
     this._applyDoctorAdminGate();
     this.loadWebhook();
     this.loadDiscord();
+    this.loadTelegramAlerts();
     // Read My Mind: synced, default OFF (opt-in; capture + prediction cost real tokens).
     document.getElementById('appSettingsReadMyMind').checked = settings.readMyMindEnabled === true;
     document.getElementById('appSettingsUltracodeFloatingWindows').checked =
@@ -1794,6 +1795,77 @@ Object.assign(CodemanApp.prototype, {
     } finally {
       if (btn) btn.disabled = false;
     }
+  },
+
+  async loadTelegramAlerts() {
+    const group = document.getElementById('telegramAlertsGroup');
+    if (!group) return;
+    this._telegramAlertsLoaded = null;
+    const data = await this._apiJson('/api/telegram-alerts');
+    group.hidden = !data;
+    if (!data) return;
+    this._fillTelegramAlerts(data);
+    this._telegramAlertsStatus(data.lastResult?.ok ? 'Last Telegram delivery succeeded.' : data.lastResult?.error, !!data.lastResult && !data.lastResult.ok);
+  },
+
+  _fillTelegramAlerts(data) {
+    document.getElementById('telegramAlertsEnabled').checked = data.enabled;
+    document.getElementById('telegramAlertsChat').value = data.chatId;
+    document.getElementById('telegramAlertsToken').value = '';
+    document.getElementById('telegramAlertsTokenHint').textContent = data.hasToken ? 'Bot token saved.' : 'Nothing saved yet.';
+    document.getElementById('telegramAlertsRemove').hidden = !data.hasToken;
+    this._telegramAlertsLoaded = { enabled: data.enabled, chatId: data.chatId };
+  },
+
+  _telegramAlertsStatus(message, failed = false) {
+    const result = document.getElementById('telegramAlertsResult');
+    result.hidden = !message;
+    result.textContent = message ? (window.codemanT?.(message) || message) : '';
+    result.style.color = failed ? 'var(--danger, #e5534b)' : '';
+  },
+
+  async saveTelegramAlerts({ clear = false } = {}) {
+    const baseline = this._telegramAlertsLoaded;
+    if (!baseline) return false;
+    const enabled = document.getElementById('telegramAlertsEnabled').checked;
+    const chatId = document.getElementById('telegramAlertsChat').value.trim();
+    const token = document.getElementById('telegramAlertsToken').value.trim();
+    const patch = {};
+    if (enabled !== baseline.enabled) patch.enabled = enabled;
+    if (chatId !== baseline.chatId) patch.chatId = chatId;
+    if (token) patch.token = token;
+    if (clear) Object.assign(patch, { token: '', enabled: false });
+    if (!Object.keys(patch).length) return true;
+
+    const response = await this._apiPut('/api/telegram-alerts', patch);
+    const body = await response?.json().catch(() => null);
+    if (!response?.ok || !body?.success) {
+      this._telegramAlertsStatus(body?.error || 'Could not save Telegram settings.', true);
+      return false;
+    }
+    this._fillTelegramAlerts(body.data);
+    this._telegramAlertsStatus(clear ? 'Bot token removed.' : 'Saved.');
+    return true;
+  },
+
+  async testTelegramAlerts() {
+    const button = document.getElementById('telegramAlertsTest');
+    button.disabled = true;
+    try {
+      if (!(await this.saveTelegramAlerts())) return;
+      this._telegramAlertsStatus('Sending…');
+      const response = await this._apiPost('/api/telegram-alerts/test', {});
+      const body = await response?.json().catch(() => null);
+      const sent = response?.ok && body?.data?.ok;
+      this._telegramAlertsStatus(sent ? 'Test sent. Check Telegram.' : body?.data?.error || body?.error || 'Could not send the test.', !sent);
+    } finally {
+      button.disabled = false;
+    }
+  },
+
+  removeTelegramAlerts() {
+    const message = 'Remove the saved Telegram bot token and turn off alerts?';
+    if (confirm(window.codemanT?.(message) || message)) return this.saveTelegramAlerts({ clear: true });
   },
 
   /**
@@ -3646,6 +3718,7 @@ Object.assign(CodemanApp.prototype, {
       ...serverSettings
     } = settings;
     let webhookError = '';
+    let telegramSaved = true;
     let saveError = '';
     let serverSaved = false;
     try {
@@ -3742,10 +3815,14 @@ Object.assign(CodemanApp.prototype, {
       // it. Only when the group was edited: an untouched group must not re-PUT. A refusal (bad URL,
       // enabled with no URL) keeps the modal open below, with the pasted URL still in the box.
       webhookError = this._webhookPending() ? await this.saveWebhook() : '';
+      telegramSaved = !this._telegramAlertsLoaded || await this.saveTelegramAlerts();
       if (saveError) {
         this.showToast(`Saved on this device, not on the server: ${saveError}`, 'warning', { duration: 0 });
       } else if (webhookError) {
         this.showToast(`Settings saved, but not the webhook: ${webhookError}`, 'warning');
+      } else if (!telegramSaved) {
+        const message = 'Could not save Telegram settings.';
+        this.showToast(window.codemanT?.(message) || message, 'warning');
       } else if (syncedChangeRefused || modelConfigRefused || refusedAsNonAdmin) {
         // ONE toast for the whole save, and only when the user really changed a server-wide
         // setting: a non-admin saving a font size hears "Settings saved" as everyone does.
@@ -3773,6 +3850,8 @@ Object.assign(CodemanApp.prototype, {
     // A failed settings PUT keeps the modal open too, with the form as the user left it.
     if (webhookError) {
       document.getElementById('webhookGroup')?.scrollIntoView({ block: 'center' });
+    } else if (!telegramSaved) {
+      document.getElementById('telegramAlertsGroup')?.scrollIntoView({ block: 'center' });
     } else if (!keepOpen && !saveError) {
       this.closeAppSettings();
     }
