@@ -48,6 +48,8 @@ import { looksLikeHostReboot, newestPersistedActivity, planRebootRestore } from 
 import { rebootRestoreRegistry } from './reboot-restore-registry.js';
 import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
 import { WebhookNotifier, readWebhookConfig } from '../webhook-notify.js';
+import { TelegramAlerts } from '../telegram-alerts.js';
+import { registerTelegramRoutes } from './routes/telegram-routes.js';
 import { DiscordBridge, screenTail } from '../discord-bridge.js';
 import { isExternalCliTranscriptMode } from './response-viewer-transcript.js';
 import { stopHostSensors } from '../host-sensors.js';
@@ -611,6 +613,10 @@ export class WebServer extends EventEmitter {
   private pushStore: PushSubscriptionStore = new PushSubscriptionStore();
   /** ntfy / Slack / Discord / generic webhook for the push events; config in webhook.json (0600). */
   private webhookNotifier = new WebhookNotifier(() => readWebhookConfig(getDataDir()), webviewFetch);
+  private telegramAlerts = new TelegramAlerts(getDataDir(), webviewFetch, async () => {
+    const { displayName } = await this.readSettings();
+    return (typeof displayName === 'string' && displayName.trim()) || 'codeman';
+  });
   /** Two-way Discord bridge (thread per tab); config in discord.json (0600). Idle until enabled in Settings. */
   /** Set by the session routes when they register (see SessionPort). */
   lastResponseFor?: (session: Session, context?: string) => Promise<{ text: string; timestamp?: string }>;
@@ -1523,6 +1529,8 @@ export class WebServer extends EventEmitter {
       configDir: getDataDir(),
       hostTitle: () => this.windowTitle,
     });
+    registerTelegramRoutes(this.app, this.telegramAlerts);
+    await this.telegramAlerts.load().catch(() => console.warn('[Telegram] Could not load alert settings.'));
     registerDiscordRoutes(this.app, {
       bridge: this.discordBridge,
       configDir: getDataDir(),
@@ -1600,6 +1608,11 @@ export class WebServer extends EventEmitter {
 
       watcher.on('transcript:error', (error: Error) => {
         console.error(`[Transcript] Error for session ${sessionId}:`, error.message);
+      });
+
+      watcher.on('transcript:provider_error', (code: string) => {
+        const session = this.sessions.get(sessionId);
+        if (session) this.telegramAlerts.notifyClaudeApiError(session, code);
       });
 
       watcher.on('transcript:user_prompt', (text: string) => {
@@ -1832,6 +1845,7 @@ export class WebServer extends EventEmitter {
   ): Promise<void> {
     const session = this.sessions.get(sessionId);
     this.keepWarmService.remove(sessionId);
+    this.telegramAlerts.forget(sessionId);
     // A closed session takes its place in the fetch schedule with it: otherwise a detached-and-forgotten id
     // would still count as tracked, and its next run would land on a session that no longer exists.
     this.gitFetchScheduler.remove(sessionId);
@@ -2445,6 +2459,12 @@ export class WebServer extends EventEmitter {
     return {
       broadcast: this.broadcast.bind(this),
       keepWarmSchedule: (id: string) => void this.keepWarmService.schedule(id),
+      observeProviderOutput: (session: Session, data: string) =>
+        this.telegramAlerts.observe(session, data, () => {
+          const muxName = session.muxName;
+          return (muxName && this.mux.capturePaneText?.(muxName)) || session.terminalBuffer.slice(-8192);
+        }),
+      notifyUsageLimit: (session: Session) => this.telegramAlerts.notifyUsageLimit(session),
       batchTerminalData: this.batchTerminalData.bind(this),
       batchTaskUpdate: this.batchTaskUpdate.bind(this),
       broadcastSessionStateDebounced: this.broadcastSessionStateDebounced.bind(this),
@@ -2464,6 +2484,7 @@ export class WebServer extends EventEmitter {
         }
       },
       removeSessionListenerRefs: (id: string) => {
+        this.telegramAlerts.forget(id);
         const refs = this.sessionListenerRefs.get(id);
         const sess = this.sessions.get(id);
         if (refs && sess) {
@@ -3364,6 +3385,10 @@ export class WebServer extends EventEmitter {
 
     const sessionName = (data.sessionName as string) || '';
     const sessionId = (data.sessionId as string) || '';
+    if (event === SseEvent.SessionError && typeof data.error === 'string') {
+      const session = this.sessions.get(sessionId);
+      if (session) this.telegramAlerts.notifySessionError(session, data.error);
+    }
     const body = WebServer.pushBodyText(event, data, sessionName);
 
     // Webhook channel (ntfy / Slack / Discord / generic): independent of Web Push, so it runs BEFORE
@@ -4899,6 +4924,7 @@ export class WebServer extends EventEmitter {
 
   async stop(): Promise<void> {
     getLifecycleLog().log({ event: 'server_stopped', sessionId: '*' });
+    this.telegramAlerts.stop();
     // Set stopping flag to prevent new timer creation during shutdown
     this.sse.setStopping();
 

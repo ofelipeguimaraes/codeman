@@ -30,10 +30,13 @@ interface TranscriptEntry {
   };
   total_cost_usd?: number;
   duration_ms?: number;
-  error?: {
-    type: string;
-    message: string;
-  };
+  isApiErrorMessage?: boolean;
+  error?:
+    | string
+    | {
+        type: string;
+        message: string;
+      };
 }
 
 interface TranscriptContentBlock {
@@ -333,6 +336,9 @@ export class TranscriptWatcher extends EventEmitter {
     // Handle based on entry type
     switch (entry.type) {
       case 'assistant':
+        if (entry.isApiErrorMessage === true) {
+          this.emit('transcript:provider_error', typeof entry.error === 'string' ? entry.error : '');
+        }
         this.handleAssistantEntry(entry);
         break;
       case 'result':
@@ -423,7 +429,8 @@ export class TranscriptWatcher extends EventEmitter {
 
     if (entry.error) {
       this.state.hasError = true;
-      this.state.errorMessage = entry.error.message?.slice(0, 200) || 'Unknown error';
+      this.state.errorMessage =
+        (typeof entry.error === 'string' ? entry.error : entry.error.message)?.slice(0, 200) || 'Unknown error';
     }
 
     this.emit('transcript:complete', this.getState());

@@ -100,6 +100,8 @@ interface SessionListenerDeps {
    * recovered pane is attached, so the restored report can arm its timer.
    */
   keepWarmSchedule?(sessionId: string): void;
+  observeProviderOutput?(session: Session, data: string): void;
+  notifyUsageLimit?(session: Session): void;
 }
 
 /**
@@ -118,6 +120,7 @@ export function createSessionListeners(session: Session, deps: SessionListenerDe
       // when nothing is waiting, which is the case on virtually every chunk.
       sessionWaits.notifyOutput(session.id, data);
       deps.batchTerminalData(session.id, data);
+      deps.observeProviderOutput?.(session, data);
     },
 
     /** Broadcasts `session:clearTerminal` — tells clients to wipe their xterm buffer (after mux attach) */
@@ -369,6 +372,7 @@ export function createSessionListeners(session: Session, deps: SessionListenerDe
     /** Broadcasts `session:limitPauseScheduled` — usage-limit pause detected, auto-resume armed.
      *  Persisted so a pending schedule survives a Codeman restart. */
     limitPauseScheduled: (data: { resetAt: number; resumeAt: number; matched: string }) => {
+      deps.notifyUsageLimit?.(session);
       deps.broadcast(SseEvent.SessionLimitPauseScheduled, { sessionId: session.id, ...data });
       deps.broadcastSessionStateDebounced(session.id);
       deps.persistSessionState(session);

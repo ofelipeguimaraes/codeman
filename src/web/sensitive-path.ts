@@ -124,6 +124,7 @@ const SENSITIVE_PATTERNS: RegExp[] = [
   // (a bearer secret), the custom endpoints' API keys, and the generated per-session
   // configs, some of which carry that key inline.
   /\/\.codeman[^/]*\/discord\.json$/,
+  /(?:^|\/)telegram-alerts\.json(?:\.[^/]+\.tmp)?$/i,
   /\/\.codeman[^/]*\/webhook\.json$/,
   /\/\.codeman[^/]*\/custom-model-hosts\.json$/,
   /\/\.codeman[^/]*\/custom-model-configs\//,

@@ -1,0 +1,97 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import Fastify from 'fastify';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { providerFailure, TelegramAlerts, telegramFailureText } from '../src/telegram-alerts.js';
+import { registerTelegramRoutes } from '../src/web/routes/telegram-routes.js';
+import { isSensitivePath } from '../src/web/sensitive-path.js';
+
+const token = '12345:fixture_bot_credentials_only';
+const chatId = '123456789';
+const session = { id: 's1', name: 'w1-project: Ajuste de faturamento', mode: 'codex', lastSubmitAt: 42 };
+let dir: string;
+
+beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'codeman-telegram-')); });
+afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+describe('Telegram alerts', () => {
+  it.each([
+    ['codex', '■ unexpected status 401 Unauthorized: invalid API key', 'auth'],
+    ['codex', '■ rate limit exceeded: 429', 'limit'],
+    ['codex', '■ stream disconnected before completion', 'unavailable'],
+    ['codex', '■ unexpected status 400 Bad Request', 'api'],
+    ['codex', '■ unexpected status 503\n• Reconnecting… 2/5', null],
+    ['claude', '  ⎿  API Error: 401 Unauthorized', 'auth'],
+    ['claude', "  ⎿  You've hit your limit · resets 6pm", 'limit'],
+    ['claude', '  ⎿  API Error: 529 Overloaded', 'unavailable'],
+    ['claude', '  ⎿  API Error: 529 Overloaded · Retrying in 2s', null],
+    ['claude', '● The test mocked an API Error: 503', null],
+    ['shell', '■ unexpected status 503', null],
+  ])('recognizes the CLI failure for %s and %s', (mode, line, kind) => {
+    expect(providerFailure(mode, line)).toBe(kind);
+  });
+
+  it('uses the description alone, with the name as fallback', () => {
+    const description = telegramFailureText(session, 'VPS Linux', 'unavailable');
+    expect(description).toContain('Computador: VPS Linux\nSessão: Ajuste de faturamento\nErro: A API');
+    expect(description).not.toContain('w1-project');
+    expect(telegramFailureText({ mode: 'claude', name: 'w2-project' }, 'Mac', 'auth')).toContain('Sessão: w2-project');
+  });
+
+  it('stores server settings, keeps the token write-only, and sends a test through the Bot API', async () => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
+    const app = Fastify();
+    const alerts = new TelegramAlerts(dir, fetch, async () => 'Mac');
+    registerTelegramRoutes(app, alerts);
+    try {
+      const path = '/api/telegram-alerts';
+      const put = (payload: object) => app.inject({ method: 'PUT', url: path, payload });
+      expect((await put({ enabled: true })).statusCode).toBe(400);
+      expect((await put({ token: '../bogus', chatId, enabled: true })).statusCode).toBe(400);
+      const saved = await put({ token, chatId, enabled: true });
+      expect(saved.statusCode).toBe(200);
+      expect(saved.body).not.toContain(token);
+      const config = join(dir, 'telegram-alerts.json');
+      expect((await stat(config)).mode & 0o777).toBe(0o600);
+      expect(isSensitivePath(config)).toBe(true);
+      const otherDevice = await app.inject({ method: 'GET', url: path });
+      expect(otherDevice.json().data).toMatchObject({ enabled: true, hasToken: true, chatId });
+      expect(otherDevice.body).not.toContain(token);
+      expect(await new TelegramAlerts(dir, fetch, async () => 'Mac').status()).toMatchObject({ enabled: true, chatId });
+
+      const test = await app.inject({ method: 'POST', url: `${path}/test`, payload: {} });
+      expect(test.json().data.ok).toBe(true);
+      expect(fetch).toHaveBeenCalledOnce();
+      const [url, init] = fetch.mock.calls[0];
+      expect(url.href).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
+      expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: Number(chatId), text: 'Teste de alertas do Codeman\nComputador: Mac' });
+      await put({ enabled: false, token: '' });
+      expect((await app.inject({ method: 'GET', url: path })).json().data.hasToken).toBe(false);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('deduplicates a Codex pane repaint and a Claude error, and hides raw API details', async () => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
+    const alerts = new TelegramAlerts(dir, fetch, async () => 'VPS Linux');
+    await alerts.update({ token, chatId, enabled: true });
+    try {
+      const readPane = () => '■ unexpected status 503: private provider text\n›';
+      alerts.observe(session, '■', readPane);
+      alerts.observe(session, '■', readPane);
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      const claude = { ...session, id: 's2', mode: 'claude', name: 'w2-project' };
+      alerts.notifyClaudeApiError(claude, 'authentication_failed');
+      alerts.notifySessionError(claude, 'API Error: 401 private provider text');
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      const messages = fetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)).text as string);
+      expect(messages[0]).toContain('A API do modelo está indisponível');
+      expect(messages[1]).toContain('A API recusou a autenticação');
+      expect(messages.join('\n')).not.toContain('private provider text');
+    } finally {
+      alerts.stop();
+    }
+  });
+});
