@@ -34,9 +34,17 @@ describe('Telegram alerts', () => {
 
   it('uses the description alone, with the name as fallback', () => {
     const description = telegramFailureText(session, 'VPS Linux', 'unavailable');
+    expect(description).toMatch(/^🔴 Falha na sessão \(Codex\)/);
     expect(description).toContain('Computador: VPS Linux\nSessão: Ajuste de faturamento\nErro: A API');
     expect(description).not.toContain('w1-project');
     expect(telegramFailureText({ mode: 'claude', name: 'w2-project' }, 'Mac', 'auth')).toContain('Sessão: w2-project');
+  });
+
+  it('marks usage limits in orange and all other failures in red', () => {
+    expect(telegramFailureText(session, 'Mac', 'limit')).toMatch(/^🟠 /);
+    for (const failure of ['auth', 'unavailable', 'api', 'session'] as const) {
+      expect(telegramFailureText(session, 'Mac', failure)).toMatch(/^🔴 /);
+    }
   });
 
   it('stores server settings, keeps the token write-only, and sends a test through the Bot API', async () => {
@@ -65,7 +73,7 @@ describe('Telegram alerts', () => {
       expect(fetch).toHaveBeenCalledOnce();
       const [url, init] = fetch.mock.calls[0];
       expect(url.href).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
-      expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: Number(chatId), text: 'Teste de alertas do Codeman\nComputador: Mac' });
+      expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: Number(chatId), text: '🔔 Teste de alertas do Codeman\nComputador: Mac' });
       await put({ enabled: false, token: '' });
       expect((await app.inject({ method: 'GET', url: path })).json().data.hasToken).toBe(false);
     } finally {

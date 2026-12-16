@@ -98,7 +98,8 @@ export function telegramFailureText(session: Pick<AlertSession, 'name' | 'mode'>
   // The description is the same suffix the tab shows (see parseSessionPrefix in app.js).
   const description = /^(?:w|s)\d+-[a-zA-Z0-9_-]+: (.+)$/s.exec(session.name)?.[1]?.trim();
   const harness = session.mode === 'codex' ? 'Codex' : 'Claude Code';
-  return `Falha na sessão (${harness})\nComputador: ${oneLine(host)}\nSessão: ${oneLine(description || session.name)}\nErro: ${FAILURE_TEXT[kind]}`;
+  const marker = kind === 'limit' ? '🟠' : '🔴';
+  return `${marker} Falha na sessão (${harness})\nComputador: ${oneLine(host)}\nSessão: ${oneLine(description || session.name)}\nErro: ${FAILURE_TEXT[kind]}`;
 }
 
 export class TelegramAlerts {
@@ -217,7 +218,7 @@ export class TelegramAlerts {
     const host = await this.hostTitle();
     if (!this.config.token || !this.config.chatId)
       return { ok: false, error: 'Salve o token do bot e o ID do chat primeiro.' };
-    return this.send(`Teste de alertas do Codeman\nComputador: ${oneLine(host)}`);
+    return this.send(`🔔 Teste de alertas do Codeman\nComputador: ${oneLine(host)}`);
   }
 
   private notify(session: AlertSession, kind: Failure): void {
