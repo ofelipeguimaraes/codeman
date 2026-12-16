@@ -218,7 +218,7 @@ export class TelegramAlerts {
     const host = await this.hostTitle();
     if (!this.config.token || !this.config.chatId)
       return { ok: false, error: 'Salve o token do bot e o ID do chat primeiro.' };
-    return this.send(`🔔 Teste de alertas do Codeman\nComputador: ${oneLine(host)}`);
+    return this.send(`🟢 Teste de alertas do Codeman\nComputador: ${oneLine(host)}`);
   }
 
   private notify(session: AlertSession, kind: Failure): void {

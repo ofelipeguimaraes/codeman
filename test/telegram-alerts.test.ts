@@ -73,7 +73,7 @@ describe('Telegram alerts', () => {
       expect(fetch).toHaveBeenCalledOnce();
       const [url, init] = fetch.mock.calls[0];
       expect(url.href).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
-      expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: Number(chatId), text: '🔔 Teste de alertas do Codeman\nComputador: Mac' });
+      expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: Number(chatId), text: '🟢 Teste de alertas do Codeman\nComputador: Mac' });
       await put({ enabled: false, token: '' });
       expect((await app.inject({ method: 'GET', url: path })).json().data.hasToken).toBe(false);
     } finally {
