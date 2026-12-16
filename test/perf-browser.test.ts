@@ -573,6 +573,7 @@ describe('Session options modal performance', () => {
   beforeAll(async () => {
     ({ context, page } = await freshPage());
     await navigateAndWait(page);
+    await page.evaluate(() => document.documentElement.classList.add('tabs-show-session-settings'));
 
     sessionId = await createSession(page, 'perf-options');
     await page.waitForSelector(`.session-tab[data-id="${sessionId}"]`, { timeout: 3000 });

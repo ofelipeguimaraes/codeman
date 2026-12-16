@@ -96,6 +96,7 @@ describe('Tab Navigation', () => {
     });
 
     it('active tab menu target is touch-sized and opens session options', async () => {
+      await page.evaluate(() => document.documentElement.classList.add('tabs-show-session-settings'));
       const hasActiveTab = await page.locator('.session-tab.active').count();
       if (!hasActiveTab) {
         await page.evaluate(() => {
@@ -845,13 +846,14 @@ describe('Tab Navigation', () => {
       }
     });
 
-    it('gear icon visible only on active tab', async () => {
+    it('shows the enabled gear icon only on the active tab', async () => {
       const { context, page } = await createDevicePage(standardPhone, baseUrl, 'chromium');
       try {
         await page.waitForTimeout(WAIT.PAGE_SETTLE);
 
         // Inject tabs with gear icons
         await page.evaluate(() => {
+          document.documentElement.classList.add('tabs-show-session-settings');
           const container = document.querySelector('.session-tabs') || document.getElementById('sessionTabs');
           if (!container) return;
           container.innerHTML = '';

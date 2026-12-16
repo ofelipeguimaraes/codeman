@@ -37,7 +37,7 @@ describe('tab row activation in Chromium', () => {
     );
     await page.goto('http://codeman.test/');
     await page.setContent(`<!doctype html>
-      <html data-tab-orientation="horizontal" data-tab-rail-sort="manual">
+      <html class="tabs-show-session-settings" data-tab-orientation="horizontal" data-tab-rail-sort="manual">
         <head><style>${read('styles.css')}</style></head>
         <body>
           <header class="header"><div id="sessionTabsHost"></div></header>

@@ -1711,6 +1711,8 @@ export const SettingsUpdateSchema = z
      * and the Run menus keep their logos.
      */
     showTabCliLogos: z.boolean().optional(),
+    /** Show the session options button on tabs. Synced and off by default. */
+    showSessionTabSettingsButton: z.boolean().optional(),
     tabOrientation: z.enum(['horizontal', 'vertical']).optional(),
     tabRailWidth: z.number().int().min(208).max(360).optional(),
     tabRailDetail: z.enum(['simple', 'rich']).optional(),

@@ -3649,6 +3649,10 @@ html[data-header-stats] .header-system-stats .stat-item[hidden] {
 }
 
 /* Session tab gear icon */
+html:not(.tabs-show-session-settings) .session-tab:not(.session-tab--web) .tab-gear {
+  display: none !important;
+}
+
 .session-tab .tab-gear {
   opacity: 0;
   width: 0;

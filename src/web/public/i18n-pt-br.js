@@ -2032,6 +2032,8 @@ window.CodemanPtBr = Object.freeze({
   'Session not found': 'Sessão não encontrada',
   'Session option sections': 'Seções da opção de sessão',
   'Session Options': 'Opções da Sessão',
+  'Session Options Button on Tabs': 'Botão de opções da sessão nas abas',
+  'Show the gear that opens Session Options from a tab.': 'Mostra a engrenagem que abre as opções da sessão pela aba.',
   'Session Switch': 'Troca de sessão',
   'Session tabs': 'Abas de sessão',
   'Session unavailable': 'Sessão indisponível',

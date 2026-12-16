@@ -176,6 +176,7 @@ describe('L-shaped header tab strip (real Chromium)', () => {
     // Real selection: the gear and close show only on the active tab. The first
     // tab's name is grown until it fits the room unselected but not selected.
     await p.evaluate(() => {
+      document.documentElement.classList.add('tabs-show-session-settings');
       for (const tab of document.querySelectorAll('#sessionTabs > .session-tab')) {
         tab.insertAdjacentHTML('beforeend', '<span class="tab-gear">⚙</span><span class="tab-close">×</span>');
       }

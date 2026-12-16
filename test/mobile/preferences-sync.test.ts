@@ -23,6 +23,60 @@ afterAll(async () => {
   await rm(workDir, { recursive: true, force: true });
 });
 
+it('hides the session options gear by default and syncs the switch across devices', async () => {
+  const desktop = await (await getBrowser()).newContext();
+  const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');
+  let sessionId: string | undefined;
+  try {
+    const created = await desktop.request.post(`${url}/api/sessions`, {
+      data: { mode: 'shell', name: 'Session options sync', workingDir: workDir },
+    });
+    expect(created.ok()).toBe(true);
+    sessionId = (await created.json()).data.session.id;
+    const sessionUrl = `${url}/#session=${sessionId}`;
+    const gear = `.session-tab.active[data-id="${sessionId}"] .tab-gear`;
+    const first = await desktop.newPage();
+    const second = await phone.newPage();
+    for (const page of [first, second]) {
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.route('**/api/sessions/*/shell', (route) => route.fulfill({ json: { success: true } }));
+    }
+    await first.goto(sessionUrl, { waitUntil: 'domcontentloaded' });
+    await first.locator(`.session-tab.active[data-id="${sessionId}"]`).waitFor();
+    expect(await first.locator(gear).count()).toBe(1);
+    expect(await first.locator(gear).isVisible()).toBe(false);
+
+    await first.evaluate('app.openAppSettings()');
+    const checkbox = first.locator('#appSettingsShowSessionTabSettingsButton');
+    expect(await checkbox.isChecked()).toBe(false);
+    await checkbox.evaluate((input: HTMLInputElement) => { input.checked = true; });
+    const saved = first.waitForResponse((response) =>
+      response.url().endsWith('/api/settings') && response.request().postDataJSON()?.showSessionTabSettingsButton === true
+    );
+    await first.evaluate('app.saveAppSettings()');
+    expect((await saved).ok()).toBe(true);
+    expect(await first.locator(gear).isVisible()).toBe(true);
+    await first.locator(gear).click();
+    expect(await first.locator('#sessionOptionsModal.active').isVisible()).toBe(true);
+
+    await second.goto(sessionUrl, { waitUntil: 'domcontentloaded' });
+    await second.locator(gear).waitFor();
+    await second.evaluate('app.openAppSettings()');
+    const secondCheckbox = second.locator('#appSettingsShowSessionTabSettingsButton');
+    expect(await secondCheckbox.isChecked()).toBe(true);
+    await secondCheckbox.evaluate((input: HTMLInputElement) => { input.checked = false; });
+    await second.evaluate('app.saveAppSettings()');
+    expect(await second.locator(gear).isVisible()).toBe(false);
+    await first.reload({ waitUntil: 'domcontentloaded' });
+    await first.locator(`.session-tab.active[data-id="${sessionId}"]`).waitFor();
+    expect(await first.locator(gear).isVisible()).toBe(false);
+  } finally {
+    if (sessionId) await desktop.request.delete(`${url}/api/sessions/${sessionId}`);
+    await desktop.close();
+    await phone.close();
+  }
+});
+
 it('migrates the saved session switch icon and shares later changes across devices', async () => {
   const desktop = await (await getBrowser()).newContext();
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'chromium');

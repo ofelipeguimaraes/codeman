@@ -726,6 +726,7 @@ Object.assign(CodemanApp.prototype, {
       ?? (settings.showTabDetachButton ?? defaults.showTabDetachButton ?? false);
     // The tab's "+" (applyHeaderVisibilitySettings): per-device, OFF unless switched on.
     document.getElementById('appSettingsShowTabNewButton').checked = settings.showTabNewButton === true;
+    document.getElementById('appSettingsShowSessionTabSettingsButton').checked = settings.showSessionTabSettingsButton === true;
     // Detach Tiles (tile-grid.js): per-device, OFF unless switched on. The tile
     // grid is desktop-only, so the row is hidden elsewhere, like the lineage lines.
     document.getElementById('appSettingsTileDetach').checked = settings.tileDetachEnabled === true;
@@ -3463,6 +3464,7 @@ Object.assign(CodemanApp.prototype, {
       tabStateOrder: document.getElementById('appSettingsTabStateOrder').value,
       showTabDetachButton: document.getElementById('appSettingsShowTabDetachButton').checked,
       showTabNewButton: document.getElementById('appSettingsShowTabNewButton').checked,
+      showSessionTabSettingsButton: document.getElementById('appSettingsShowSessionTabSettingsButton').checked,
       tileDetachEnabled: document.getElementById('appSettingsTileDetach').checked,
       sessionListLayout: document.getElementById('appSettingsSessionListLayout').value,
       sessionSidebarFontSize: this.resolveSessionSidebarFontSize(
@@ -4728,6 +4730,7 @@ Object.assign(CodemanApp.prototype, {
         ralphTrackerEnabled: false,
         tabTwoRows: false,
         showTabCliLogos: true,
+        showSessionTabSettingsButton: false,
         tabOrientation: 'horizontal',
         tabRailWidth: 256,
         tabRailDetail: 'rich',
@@ -5213,6 +5216,7 @@ Object.assign(CodemanApp.prototype, {
     // The tab's "+" (new session beside it): per-device and opt-in everywhere,
     // like the pop-out button. On a phone it also widens the active tab (mobile.css).
     document.documentElement.classList.toggle('tabs-show-new', settings.showTabNewButton === true);
+    document.documentElement.classList.toggle('tabs-show-session-settings', settings.showSessionTabSettingsButton === true);
     // The toolbar's instance-count stepper (default on). Off, Run starts one session
     // (_readTabCount reads the same class).
     document.documentElement.classList.toggle('toolbar-hide-instance-count', settings.showInstanceCount === false);
@@ -5875,6 +5879,7 @@ Object.assign(CodemanApp.prototype, {
         // Save would write it back. The server's one-time boot migration stores `true` for
         // installs that had saved `false` (agent-skill-default-migration.ts).
         if (!('agentSkillEnabled' in appSettings)) delete merged.agentSkillEnabled;
+        merged.showSessionTabSettingsButton = appSettings.showSessionTabSettingsButton === true;
         this.saveAppSettingsToStorage(merged);
         this._applyServerCaseSettings?.(settings);
 
