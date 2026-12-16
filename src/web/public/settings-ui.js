@@ -3815,7 +3815,9 @@ Object.assign(CodemanApp.prototype, {
       // it. Only when the group was edited: an untouched group must not re-PUT. A refusal (bad URL,
       // enabled with no URL) keeps the modal open below, with the pasted URL still in the box.
       webhookError = this._webhookPending() ? await this.saveWebhook() : '';
-      telegramSaved = !this._telegramAlertsLoaded || await this.saveTelegramAlerts();
+      if (typeof this._telegramAlertsLoaded?.enabled === 'boolean') {
+        telegramSaved = await this.saveTelegramAlerts();
+      }
       if (saveError) {
         this.showToast(`Saved on this device, not on the server: ${saveError}`, 'warning', { duration: 0 });
       } else if (webhookError) {
