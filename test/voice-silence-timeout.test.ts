@@ -6,6 +6,7 @@ import { SettingsUpdateSchema } from '../src/web/schemas.js';
 afterEach(() => vi.useRealTimers());
 
 const source = readFileSync(new URL('../src/web/public/voice-input.js', import.meta.url), 'utf8');
+const workletSource = readFileSync(new URL('../src/web/public/voice-pcm-worklet.js', import.meta.url), 'utf8');
 function load(silenceTimeout?: unknown, overrides: Record<string, unknown> = {}) {
   vi.useRealTimers();
   vi.useFakeTimers();
@@ -34,6 +35,13 @@ function load(silenceTimeout?: unknown, overrides: Record<string, unknown> = {})
 }
 
 describe('voice silence timeout', () => {
+  it('defaults to manual stop on phones and respects a saved interval', () => {
+    const device = { MobileDetection: { isHandheldDevice: () => true } };
+    const [, , voice] = load(undefined, device);
+    expect(voice.getSilenceTimeoutMs(3000)).toBe(0);
+    const [, , timedVoice] = load(15, device);
+    expect(timedVoice.getSilenceTimeoutMs(3000)).toBe(15000);
+  });
   for (const [index, name, legacy] of [
     [0, 'Deepgram', 3000],
     [1, 'Claude', 6000],
@@ -342,12 +350,18 @@ describe('Claude utterances and teardown', () => {
     provider._onResult('second phrase', false);
     voice.stop();
     provider._onResult('second phrase', true);
-    expect(voice._insertText).toHaveBeenCalledExactlyOnceWith('first phrase second phrase');
+    expect(voice._insertText).not.toHaveBeenCalled();
+    provider._onResult('last words', true);
+    provider._onEnd();
+    expect(voice._insertText).toHaveBeenCalledExactlyOnceWith('first phrase second phrase last words');
     expect(voice.isRecording).toBe(false);
   });
-  it('salvages partial text and leaves the mic idle on SSE cleanup', () => {
+  it('keeps a live stream on SSE reconnect and salvages partial text on teardown', () => {
     const { provider, voice } = claudeSession(0);
     provider._onResult('keep this partial', false);
+    voice.cleanup({ reconnect: true });
+    expect(voice.isRecording).toBe(true);
+    expect(voice._insertText).not.toHaveBeenCalled();
     voice.cleanup();
     expect(voice._insertText).toHaveBeenCalledExactlyOnceWith('keep this partial');
     expect(voice.isRecording).toBe(false);
@@ -377,6 +391,101 @@ describe('Claude utterances and teardown', () => {
     expect(voice._insertText).toHaveBeenCalledExactlyOnceWith('salvage on timeout');
     expect(voice.isRecording).toBe(false);
     expect(provider._ws).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('drains the worklet before requesting the final transcript', () => {
+    const { provider, voice } = claudeSession(0);
+    const port = { postMessage: vi.fn() };
+    const ws = provider._ws;
+    provider._workletNode = { port, disconnect: vi.fn() };
+    provider._sourceNode = { disconnect: vi.fn() };
+
+    voice.stop();
+    voice.stop();
+    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith('flush');
+    expect(ws.send).not.toHaveBeenCalled();
+    const audio = new Int16Array([1, 2]).buffer;
+    provider._sendAudio(audio);
+    provider._sendFinalize();
+    expect(ws.send.mock.calls).toEqual([[audio], [JSON.stringify({ t: 'finalize' })]]);
+  });
+});
+
+it('flushes a short PCM tail from the Claude worklet even without a full frame', () => {
+  const port = { postMessage: vi.fn(), onmessage: (event: { data: string }) => { void event; } };
+  const context = vm.createContext({
+    AudioWorkletProcessor: class { port = port; },
+    registerProcessor: vi.fn(),
+  });
+  const worklet = vm.runInContext(`${workletSource}\nnew PcmFrameProcessor()`, context);
+  worklet.process([[new Float32Array([0.5, -0.5])]]);
+  expect(port.postMessage).not.toHaveBeenCalled();
+  port.onmessage({ data: 'flush' });
+  expect(port.postMessage).toHaveBeenCalledOnce();
+  const [frame] = port.postMessage.mock.calls[0];
+  expect(frame.type).toBe('flushed');
+  expect(Array.from(new Int16Array(frame.audio))).toEqual([16383, -16384]);
+});
+
+describe('Deepgram recording completion', () => {
+  it('keeps listening through a phone pause and waits for the last audio and transcript on Stop', async () => {
+    const track = { stop: vi.fn() };
+    const stream = { getTracks: () => [track] };
+    class Socket {
+      static OPEN = 1;
+      readyState = 1;
+      send = vi.fn();
+      close = vi.fn();
+    }
+    class Recorder {
+      static isTypeSupported = () => true;
+      state = 'recording';
+      start = vi.fn();
+      stop = vi.fn(() => { this.state = 'inactive'; });
+    }
+    const [provider, , voice] = load(undefined, {
+      MobileDetection: { isHandheldDevice: () => true },
+      navigator: { mediaDevices: { getUserMedia: async () => stream } },
+      URLSearchParams,
+      WebSocket: Socket,
+      MediaRecorder: Recorder,
+    });
+    voice._getDeepgramConfig = () => ({ apiKey: 'fixture' });
+    for (const method of ['_showPreview', '_startDurationTimer', '_stopDurationTimer', '_startLevelMeter', '_stopLevelMeter', '_updateButtons', '_hidePreview', '_insertText']) {
+      voice[method] = vi.fn();
+    }
+
+    voice._startDeepgram();
+    await vi.advanceTimersByTimeAsync(0);
+    const socket = provider._ws;
+    socket.onopen();
+    const recorder = provider._mediaRecorder;
+    const result = (transcript: string, is_final: boolean) => socket.onmessage({
+      data: JSON.stringify({ type: 'Results', is_final, channel: { alternatives: [{ transcript }] } }),
+    });
+    result('first phrase', true);
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(recorder.stop).not.toHaveBeenCalled();
+    socket.send.mockClear();
+
+    voice.stop();
+    voice.stop();
+    expect(recorder.stop).toHaveBeenCalledOnce();
+    expect(voice._updateButtons).toHaveBeenLastCalledWith('transcribing');
+    expect(socket.send).not.toHaveBeenCalled();
+    expect(track.stop).not.toHaveBeenCalled();
+    const chunk = new Blob(['last audio']);
+    recorder.ondataavailable({ data: chunk });
+    recorder.onstop();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(socket.send.mock.calls).toEqual([[chunk], [JSON.stringify({ type: 'CloseStream' })]]);
+    result('last words', true);
+    expect(voice._insertText).not.toHaveBeenCalled();
+    socket.readyState = 3;
+    socket.onclose({ code: 1000 });
+    expect(voice._insertText).toHaveBeenCalledExactlyOnceWith('first phrase last words');
+    expect(voice.isRecording).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

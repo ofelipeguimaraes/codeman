@@ -30,6 +30,12 @@ class PcmFrameProcessor extends AudioWorkletProcessor {
     super();
     this._buffer = new Int16Array(FRAME_SAMPLES);
     this._offset = 0;
+    this.port.onmessage = ({ data }) => {
+      if (data !== 'flush') return;
+      const audio = this._buffer.slice(0, this._offset).buffer;
+      this._offset = 0;
+      this.port.postMessage({ type: 'flushed', audio }, [audio]);
+    };
   }
 
   process(inputs) {

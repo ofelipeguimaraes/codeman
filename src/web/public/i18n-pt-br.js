@@ -143,8 +143,6 @@ window.CodemanPtBr = Object.freeze({
   'All sessions revoked': 'Todas as sessões revogadas',
   'All tabs removed, tmux still running': 'Todas as abas foram removidas. O tmux continua em execução.',
   'Allow network access': 'Permitir o acesso à rede',
-  'Allow time to think between phrases. Manual keeps listening until you tap the mic again.':
-    'Dê tempo para pensar entre as frases. O manual continua a ouvir até voltar a tocar no microfone.',
   'Allowed Tools': 'Ferramentas permitidas',
   'Allowed Tools Only': 'Apenas Ferramentas Permitidas',
   'Allowed user IDs': 'IDs de usuário permitidos',
@@ -1679,6 +1677,8 @@ window.CodemanPtBr = Object.freeze({
   'Please enter a preset name': 'Digite um nome predefinido',
   'Please enter a repository URL': 'Digite um repositório URL',
   'Please select a preset first': 'Selecione primeiro uma predefinição',
+  'Phones listen until you tap Stop by default. Choose a duration to stop after a pause.':
+    'Por padrão, no celular, a gravação continua até você tocar em Parar. Escolha um tempo para parar após uma pausa.',
   'Point a case at a folder that already exists on this machine.':
     'Aponte um caso numa pasta que já existe nesta máquina.',
   'Point a harness at your own OpenAI-compatible server (llama.cpp, vLLM, DGX Spark, Azure AI Foundry, OpenRouter) instead of its native cloud backend. When on, the Run menu offers an extra entry per harness that supports it, per saved endpoint.':
@@ -2572,6 +2572,7 @@ window.CodemanPtBr = Object.freeze({
   'You have saved voice recordings.': 'Você tem gravações de voz salvas.',
   'Waiting for transcription': 'Aguardando transcrição',
   'Transcript ready to review': 'Transcrição pronta para revisão',
+  'Transcribing voice input': 'Transcrevendo áudio',
   'Download audio': 'Baixar áudio',
   'Copy transcript': 'Copiar transcrição',
   'Transcript copied.': 'Transcrição copiada.',

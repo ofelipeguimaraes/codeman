@@ -14,7 +14,7 @@
  *   through Codeman for transcription with the server's Groq API key.
  *
  * - VoiceInput — High-level voice input controller. Toggle mode: tap mic to start, tap
- *   again to stop. Auto-stops after configurable silence. Shows floating preview overlay with recording
+ *   again to stop. Silence-based stopping is configurable and manual by default on phones. Shows a preview with recording
  *   indicator, level meter (AnalyserNode), and elapsed timer. Two insert modes: "direct"
  *   (inject into local echo overlay or PTY) and "compose" (editable textarea overlay).
  *   Includes a temporary green Send button that replaces the settings gear icon after voice input.
@@ -55,35 +55,45 @@ const DeepgramProvider = {
   _stream: null,
   _silenceTimeout: null,
   _keepAliveInterval: null,
+  _finalizeTimeout: null,
+  _generation: 0,
   _onResult: null,
   _onError: null,
   _onEnd: null,
+  _onFinalizing: null,
 
   /**
    * Start streaming audio to Deepgram.
    * @param {object} opts - { apiKey, language, keyterms[], onResult(text, isFinal), onError(msg), onEnd(), onStream(stream) }
    */
   async start(opts) {
+    this._cleanup();
+    const generation = this._generation;
     this._onResult = opts.onResult;
     this._onError = opts.onError;
     this._onEnd = opts.onEnd;
+    this._onFinalizing = opts.onFinalizing;
 
     // 1. Get microphone access
     if (!navigator.mediaDevices?.getUserMedia) {
-      this._onError?.('Microphone requires a secure context (HTTPS). Use --https flag or access via localhost.');
-      this._cleanup();
+      this._finish('Microphone requires a secure context (HTTPS). Use --https flag or access via localhost.');
       return;
     }
     try {
-      this._stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: { noiseSuppression: true, echoCancellation: true, autoGainControl: true }
       });
+      if (generation !== this._generation) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      this._stream = stream;
     } catch (err) {
+      if (generation !== this._generation) return;
       const msg = err.name === 'NotAllowedError'
         ? 'Microphone access denied. Check browser settings.'
         : 'Microphone error: ' + err.message;
-      this._onError?.(msg);
-      this._cleanup();
+      this._finish(msg);
       return;
     }
     // Notify caller so it can set up audio level meter
@@ -123,27 +133,25 @@ const DeepgramProvider = {
     // 4. Connect WebSocket (trim API key to avoid whitespace auth failures)
     const apiKey = (opts.apiKey || '').trim();
     if (!apiKey) {
-      this._onError?.('No Deepgram API key configured. Add one in Settings > Voice.');
-      this._cleanup();
+      this._finish('No Deepgram API key configured. Add one in Settings > Voice.');
       return;
     }
     const wsUrl = `wss://api.deepgram.com/v1/listen?${params}`;
     try {
       this._ws = new WebSocket(wsUrl, ['token', apiKey]);
     } catch (err) {
-      this._onError?.('Failed to connect to Deepgram: ' + err.message);
-      this._cleanup();
+      this._finish('Failed to connect to Deepgram: ' + err.message);
       return;
     }
 
     this._ws.onopen = () => {
-      // 5. Send KeepAlive every 8s to prevent Deepgram from closing idle connections
+      // 5. Send KeepAlive every 4s to prevent Deepgram from closing idle connections
       // (covers the gap before MediaRecorder produces its first chunk)
       this._keepAliveInterval = setInterval(() => {
         if (this._ws?.readyState === WebSocket.OPEN) {
           try { this._ws.send(JSON.stringify({ type: 'KeepAlive' })); } catch (_e) { /* ignore */ }
         }
-      }, 8000);
+      }, 4000);
       // 6. Start MediaRecorder once connected
       this._startRecording();
     };
@@ -170,18 +178,16 @@ const DeepgramProvider = {
     };
 
     this._ws.onclose = (event) => {
-      clearInterval(this._keepAliveInterval);
-      this._keepAliveInterval = null;
       if (event.code === 1008) {
-        this._onError?.('Authentication failed. Check your Deepgram API key in Settings > Voice.');
+        this._finish('Authentication failed. Check your Deepgram API key in Settings > Voice.');
       } else if (event.code === 1006) {
         // 1006 = abnormal closure (no close frame). Usually auth failure, expired key, or no credits.
-        this._onError?.('Deepgram connection failed (1006). Check your API key is valid and has credits in Settings > Voice.');
+        this._finish('Deepgram connection failed (1006). Check your API key is valid and has credits in Settings > Voice.');
       } else if (event.code !== 1000) {
-        this._onError?.('Deepgram connection closed: ' + (event.reason || `code ${event.code}`));
+        this._finish('Deepgram connection closed: ' + (event.reason || `code ${event.code}`));
+      } else {
+        this._finish();
       }
-      this._stopRecording();
-      this._onEnd?.();
     };
   },
 
@@ -190,36 +196,40 @@ const DeepgramProvider = {
 
     const recorderOpts = this._selectedMime ? { mimeType: this._selectedMime } : {};
     try {
-      this._mediaRecorder = new MediaRecorder(this._stream, recorderOpts);
+      const recorder = new MediaRecorder(this._stream, recorderOpts);
+      this._mediaRecorder = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0 && this._ws?.readyState === WebSocket.OPEN) {
+          this._ws.send(event.data);
+        }
+      };
+      recorder.onstop = () => {
+        this._beginFinalization();
+        this._releaseMicrophone();
+        // MediaRecorder fires the last dataavailable before stop. Keep the
+        // socket open for all final results after Deepgram processes that chunk.
+        if (this._ws?.readyState === WebSocket.OPEN) {
+          this._ws.send(JSON.stringify({ type: 'CloseStream' }));
+        }
+      };
+      recorder.start(250);
     } catch (err) {
-      this._onError?.('MediaRecorder failed: ' + err.message);
-      this._cleanup();
+      this._finish('MediaRecorder failed: ' + err.message);
       return;
     }
 
-    this._mediaRecorder.ondataavailable = (event) => {
-      if (event.data.size > 0 && this._ws?.readyState === WebSocket.OPEN) {
-        this._ws.send(event.data);
-      }
-    };
-
-    this._mediaRecorder.start(250); // Send chunks every 250ms
     this._resetSilenceTimeout();
   },
 
-  _stopRecording() {
-    if (this._mediaRecorder && this._mediaRecorder.state !== 'inactive') {
-      try { this._mediaRecorder.stop(); } catch (_e) { /* already stopped */ }
-    }
-    // Stop all mic tracks
-    if (this._stream) {
-      this._stream.getTracks().forEach(t => t.stop());
-    }
+  _releaseMicrophone() {
+    this._stream?.getTracks().forEach(t => t.stop());
+    this._stream = null;
   },
 
   _resetSilenceTimeout() {
     clearTimeout(this._silenceTimeout);
     this._silenceTimeout = null;
+    if (this._finalizeTimeout !== null) return;
     const delay = VoiceInput.getSilenceTimeoutMs(3000);
     if (delay === 0) return;
     this._silenceTimeout = setTimeout(() => {
@@ -228,36 +238,68 @@ const DeepgramProvider = {
   },
 
   stop() {
+    const recorder = this._mediaRecorder;
+    if (!recorder) {
+      this._finish();
+      return;
+    }
+    if (!this._beginFinalization()) return;
+    if (recorder.state !== 'inactive') {
+      try { recorder.stop(); } catch (err) { this._finish('MediaRecorder failed: ' + err.message); }
+    }
+  },
+
+  _beginFinalization() {
+    if (this._finalizeTimeout !== null) return false;
     clearTimeout(this._silenceTimeout);
     this._silenceTimeout = null;
     clearInterval(this._keepAliveInterval);
     this._keepAliveInterval = null;
-    this._stopRecording();
-    // Detach WS handlers before closing to prevent stale onclose from
-    // killing a subsequent recording that starts before the close completes
+    this._finalizeTimeout = setTimeout(() => this._finish(), 10_000);
+    this._onFinalizing?.();
+    return true;
+  },
+
+  _finish(error) {
+    const onEnd = this._onEnd;
+    const onError = this._onError;
+    this._cleanup();
+    if (error) onError?.(error);
+    else onEnd?.();
+  },
+
+  _cleanup() {
+    this._generation++;
+    clearTimeout(this._finalizeTimeout);
+    this._finalizeTimeout = null;
+    clearTimeout(this._silenceTimeout);
+    this._silenceTimeout = null;
+    clearInterval(this._keepAliveInterval);
+    this._keepAliveInterval = null;
+    const recorder = this._mediaRecorder;
+    if (recorder) {
+      recorder.ondataavailable = null;
+      recorder.onstop = null;
+      if (recorder.state !== 'inactive') {
+        try { recorder.stop(); } catch (_e) { /* already stopped */ }
+      }
+      this._mediaRecorder = null;
+    }
+    this._releaseMicrophone();
     if (this._ws) {
+      this._ws.onopen = null;
       this._ws.onclose = null;
       this._ws.onmessage = null;
       this._ws.onerror = null;
-      if (this._ws.readyState === WebSocket.OPEN) {
+      if (this._ws.readyState === WebSocket.OPEN || this._ws.readyState === WebSocket.CONNECTING) {
         try { this._ws.close(1000); } catch (_e) { /* ignore */ }
       }
       this._ws = null;
     }
-    // Save onEnd before nulling — must notify VoiceInput when silence timeout
-    // triggers stop internally (VoiceInput.onEnd guards with isRecording check)
-    const onEnd = this._onEnd;
     this._onResult = null;
     this._onError = null;
     this._onEnd = null;
-    onEnd?.();
-  },
-
-  _cleanup() {
-    this.stop();
-    this._mediaRecorder = null;
-    this._stream = null;
-    this._selectedMime = null;
+    this._onFinalizing = null;
   }
 };
 
@@ -383,6 +425,7 @@ const ClaudeVoiceProvider = {
   _onResult: null,
   _onError: null,
   _onEnd: null,
+  _onFinalizing: null,
   _finalized: false,
   _finalizeTimeout: null,
   _generation: 0,
@@ -400,6 +443,7 @@ const ClaudeVoiceProvider = {
     this._onResult = opts.onResult;
     this._onError = opts.onError;
     this._onEnd = opts.onEnd;
+    this._onFinalizing = opts.onFinalizing;
     this._finalized = false;
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -514,7 +558,15 @@ const ClaudeVoiceProvider = {
       await this._audioContext.audioWorklet.addModule(this._workletUrl());
       if (generation !== this._generation || this._finalized) return;
       this._workletNode = new AudioWorkletNode(this._audioContext, 'pcm-frame-processor');
-      this._workletNode.port.onmessage = (event) => this._sendAudio(event.data);
+      this._workletNode.port.onmessage = ({ data }) => {
+        if (generation !== this._generation) return;
+        if (data?.type === 'flushed') {
+          if (data.audio.byteLength) this._sendAudio(data.audio);
+          this._sendFinalize();
+        } else {
+          this._sendAudio(data);
+        }
+      };
       this._sourceNode.connect(this._workletNode);
       // A worklet with no destination is not pulled in some engines; a zero-gain
       // sink keeps the graph running without echoing the mic to the speakers.
@@ -526,7 +578,7 @@ const ClaudeVoiceProvider = {
 
     // Fallback for engines without AudioWorklet (older Safari): deprecated, but
     // it is this or no dictation at all there.
-    this._scriptNode = this._audioContext.createScriptProcessor(4096, 1, 1);
+    this._scriptNode = this._audioContext.createScriptProcessor(1024, 1, 1);
     this._scriptNode.onaudioprocess = (event) => {
       this._sendAudio(this._pcmFromFloat32(event.inputBuffer.getChannelData(0), this._audioContext.sampleRate));
     };
@@ -544,7 +596,7 @@ const ClaudeVoiceProvider = {
    * file together**, or the browser keeps serving the old worklet.
    */
   _workletUrl() {
-    const src = document.querySelector('script[src*="voice-input.js"]')?.getAttribute('src') || '';
+    const src = document.querySelector('script[src*="voice-input."]')?.getAttribute('src') || '';
     const q = src.indexOf('?');
     return 'voice-pcm-worklet.js' + (q === -1 ? '' : src.slice(q));
   },
@@ -574,22 +626,20 @@ const ClaudeVoiceProvider = {
   _resetSilenceTimeout() {
     clearTimeout(this._silenceTimeout);
     this._silenceTimeout = null;
+    if (this._finalizeTimeout !== null) return;
     const delay = VoiceInput.getSilenceTimeoutMs(this.SILENCE_MS);
     if (delay === 0) return;
     this._silenceTimeout = setTimeout(() => this.stop(), delay);
   },
 
   /**
-   * Ask for the final transcript and let the server close the socket. Capture stops
-   * immediately, but the WebSocket stays open: the last (and usually best) transcript
-   * arrives AFTER the audio does, so closing here would throw away the utterance.
+   * Flush the worklet's last partial frame, then ask the server to finalize.
+   * The socket stays open until the transcript arrives and the server closes it.
    */
   stop() {
     clearTimeout(this._silenceTimeout);
     this._silenceTimeout = null;
-    if (this._finalized) return;
-    this._finalized = true;
-    this._stopCapture();
+    if (this._finalized || this._finalizeTimeout !== null) return;
     // Bound both manual and silence-triggered finalization on a dead connection.
     // Repeated stop requests return above, so they cannot extend this deadline.
     this._finalizeTimeout = setTimeout(() => {
@@ -597,6 +647,19 @@ const ClaudeVoiceProvider = {
       this._cleanup();
       onEnd?.();
     }, 5000);
+    this._onFinalizing?.();
+    if (this._workletNode && this._ws?.readyState === WebSocket.OPEN) {
+      this._sourceNode.disconnect();
+      this._sourceNode = null;
+      this._workletNode.port.postMessage('flush');
+      return;
+    }
+    this._sendFinalize();
+  },
+
+  _sendFinalize() {
+    this._finalized = true;
+    this._stopCapture();
     if (this._ws?.readyState === WebSocket.OPEN) {
       try {
         this._ws.send(JSON.stringify({ t: 'finalize' }));
@@ -605,7 +668,7 @@ const ClaudeVoiceProvider = {
       }
     } else {
       const onEnd = this._onEnd;
-      this._onEnd = null;
+      this._cleanup();
       onEnd?.();
     }
   },
@@ -658,13 +721,14 @@ const ClaudeVoiceProvider = {
     this._onResult = null;
     this._onError = null;
     this._onEnd = null;
+    this._onFinalizing = null;
   }
 };
 
 /**
  * VoiceInput - Speech-to-text with Claude (this server's Claude Code login),
  * Deepgram Nova-3, Groq, or the Web Speech API.
- * Toggle mode: tap mic to start, tap again to stop. Auto-stops after silence.
+ * Toggle mode: tap mic to start, tap again to stop. A silence timeout is optional.
  * Shows interim transcription in a floating preview overlay.
  * Inserts final text into the active session (user presses Enter to submit).
  */
@@ -765,10 +829,12 @@ const VoiceInput = {
     }
   },
 
-  /** Seconds in settings; zero means stop only when the user asks. */
+  /** Keep the phone mic open by default. Explicit settings apply on every device. */
   getSilenceTimeoutMs(fallback) {
     const seconds = this._getDeepgramConfig().silenceTimeout;
-    return this.SILENCE_TIMEOUT_SECONDS.includes(seconds) ? seconds * 1000 : fallback;
+    if (this.SILENCE_TIMEOUT_SECONDS.includes(seconds)) return seconds * 1000;
+    if (typeof MobileDetection !== 'undefined' && (MobileDetection.isHandheldDevice() || MobileDetection.isIOS?.())) return 0;
+    return fallback;
   },
 
   _saveDeepgramConfig(config) {
@@ -928,6 +994,7 @@ const VoiceInput = {
       language: (cfg.language || 'pt-BR').split('-')[0],
       keyterms,
       onStream: (stream) => this._startLevelMeter(stream),
+      onFinalizing: () => this._showTranscribing('claude'),
       onResult: (text, isFinal) => {
         if (!this.isRecording) return;
         this._hasReceivedResult = true;
@@ -935,8 +1002,7 @@ const VoiceInput = {
         if (isFinal) {
           this._accumulatedFinal = [this._accumulatedFinal, text].filter(Boolean).join(' ');
           this._pendingInterim = '';
-          if (ClaudeVoiceProvider._finalized) this.stop(true);
-          else this._showPreview(this._accumulatedFinal, 'claude');
+          this._showPreview(this._accumulatedFinal, 'claude');
         } else {
           this._pendingInterim = (this._accumulatedFinal ? ' ' : '') + text;
           this._showPreview(this._accumulatedFinal + this._pendingInterim, 'claude');
@@ -978,6 +1044,7 @@ const VoiceInput = {
       onStream: (stream) => {
         this._startLevelMeter(stream);
       },
+      onFinalizing: () => this._showTranscribing('deepgram'),
       onResult: (text, isFinal) => {
         if (!this.isRecording) return;
         this._hasReceivedResult = true;
@@ -993,12 +1060,12 @@ const VoiceInput = {
       },
       onError: (msg) => {
         const wasRecording = this.isRecording;
-        this.stop();
+        this.stop(true);
         if (wasRecording) app.showToast(msg, 'error');
       },
       onEnd: () => {
         if (this.isRecording) {
-          this.stop();
+          this.stop(true);
         }
       }
     });
@@ -1362,11 +1429,16 @@ const VoiceInput = {
       ClaudeVoiceProvider.stop();
       return;
     }
+    if (this._activeProvider === 'deepgram' && !providerFinished) {
+      DeepgramProvider.stop();
+      return;
+    }
     if (this._activeProvider === 'groq' && !providerFinished && GroqVoiceProvider.stop()) return;
     if (this._activeProvider === 'webspeech' && !providerFinished) {
       if (this._webSpeechStopping) return;
       this._webSpeechStopping = true;
       clearTimeout(this.silenceTimeout);
+      this._showTranscribing();
       // stop() requests a result; Android may deliver it only before onend.
       // Keep accepting results, with a backstop for engines that never end.
       this._webSpeechStopTimer = setTimeout(() => {
@@ -1396,7 +1468,7 @@ const VoiceInput = {
       // Completion received, or forced teardown: callbacks must not outlive it.
       ClaudeVoiceProvider._cleanup();
     } else if (this._activeProvider === 'deepgram') {
-      DeepgramProvider.stop();
+      DeepgramProvider._cleanup();
     } else if (this._activeProvider === 'groq') {
       clearInterval(this._groqSilenceTimer);
       this._groqSilenceTimer = null;
@@ -1447,7 +1519,7 @@ const VoiceInput = {
     if (this._retryCount > 0 && (event.error === 'aborted' || event.error === 'no-speech')) return;
 
     // Browser silence events must not override an extended/manual deadline.
-    if (event.error === 'no-speech' && this.getSilenceTimeoutMs(3000) !== 3000) return;
+    if (event.error === 'no-speech' && (this._webSpeechStopping || this.getSilenceTimeoutMs(3000) !== 3000)) return;
 
     const wasRecording = this.isRecording;
     this.stop(true);
@@ -1872,6 +1944,13 @@ const VoiceInput = {
     }
   },
 
+  _showTranscribing(provider) {
+    this._stopDurationTimer();
+    this._stopLevelMeter();
+    this._updateButtons('transcribing');
+    this._showPreview('Transcribing voice input', provider);
+  },
+
   _updateButtons(state) {
     const isRecording = state === 'recording';
     const isTranscribing = state === 'transcribing';
@@ -1928,9 +2007,9 @@ const VoiceInput = {
     if (mobileToolbarBtn) mobileToolbarBtn.style.display = '';
   },
 
-  /** Cleanup streaming recognition without interrupting local audio capture. */
+  /** An SSE reconnect is independent of the microphone and its transcription transport. */
   cleanup({ reconnect = false } = {}) {
-    if (reconnect && this._activeProvider === 'groq') return;
+    if (reconnect && this.isRecording) return;
     // Hide the Send button first: stop(true) below may insert the words it
     // salvaged and show the button again for them.
     this._hideVoiceSendBtn();

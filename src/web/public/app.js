@@ -5618,8 +5618,8 @@ class CodemanApp {
 
     if (data.version) this.checkWhatsNew?.(data.version);
 
-    // Streaming recognizers need a fresh connection. Groq records on the
-    // device and can keep the microphone open through the reconnect.
+    // A live dictation has its own connection or local capture. Resyncing the
+    // terminal must not stop it or discard a final transcript in flight.
     VoiceInput.cleanup({ reconnect: true });
 
     // A RECONNECT that lands back on the same session must not become a full
