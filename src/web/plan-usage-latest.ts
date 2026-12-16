@@ -33,9 +33,13 @@ export function setLatestPlanUsage(value: Record<string, unknown>): Record<strin
 }
 
 export function setLatestStatusLinePlanUsage(value: Record<string, unknown>): Record<string, unknown> {
-  // The statusline reports the general Claude windows. The poll owns Fable and can clear it.
-  const fableWeekly = latest?.fableWeekly;
-  return setLatestPlanUsage({ ...value, ...(fableWeekly !== undefined ? { fableWeekly } : {}) });
+  // The poll owns the Claude plan name and Fable window. Statusline reports update the general windows.
+  const { fableWeekly, planName } = latest ?? {};
+  return setLatestPlanUsage({
+    ...value,
+    ...(fableWeekly !== undefined ? { fableWeekly } : {}),
+    ...(planName !== undefined ? { planName } : {}),
+  });
 }
 
 export function setLatestCodexPlanUsage(value: object | null): Record<string, unknown> {

@@ -4099,11 +4099,8 @@ class CodemanApp {
     const remaining = settings.planUsageMode === 'remaining';
     const shown = (n) => (remaining ? Math.max(0, 100 - n) : n);
     const word = remaining ? 'left' : 'used';
-    // innerHTML here is XSS-safe ONLY because every interpolated value is a
-    // coerced finite number and the labels/classes are fixed literals. If a
-    // string field (e.g. modelDisplayName, which the route also broadcasts) is
-    // ever shown in this chip, render it via textContent — never interpolate an
-    // untrusted string into this template.
+    // Interpolated numbers are checked below. The only dynamic label in the markup is the
+    // plan name, which is escaped before interpolation.
     // `idle: true` keeps a missing window's SLOT with a dimmed em dash instead of
     // dropping it. Claude only: Claude Code documents `five_hour` as "present
     // only while the API reports it and its resets_at has not passed", so that
@@ -4130,8 +4127,7 @@ class CodemanApp {
       const unscheduled = resetAt === 0 && usage.resetScheduled === false ? ' data-reset-unscheduled' : '';
       return `<span class="pu-win"><span class="pu-ring ${cls}" style="--pu:${fill}"></span><span class="pu-label">${label}</span><span class="pu-val ${cls}">${shown(n)}%</span><span class="pu-reset" data-reset-at="${resetAt}"${unscheduled} data-i18n-skip></span><span class="pu-meter ${cls}"><i style="width:${fill}%"></i></span></span>`;
     };
-    // The provider label only earns its space when there is more than one
-    // provider to tell apart: a machine with Claude alone shows bare windows.
+    // Single-provider chips can hide the provider name when there's no plan name to show.
     const hasWindows = (usage) =>
       pct(usage?.fiveHour) !== null ||
       pct(usage?.sevenDay) !== null ||
@@ -4150,7 +4146,11 @@ class CodemanApp {
       : providers;
     const usesDesktopLayout = (MobileDetection.getDeviceType?.() ?? 'desktop') === 'desktop' && autoSkinFamily(settings.skin);
     const chipProviders = usesDesktopLayout ? desktopProviders : providers;
-    const row = ([, provider, usage, idle, short, desktopLabel], panel) => {
+    const planSuffix = (id, usage) =>
+      (id === 'claude' || id === 'codex') && typeof usage.planName === 'string' && usage.planName
+        ? ` (${usage.planName})`
+        : '';
+    const row = ([id, provider, usage, idle, short, desktopLabel], panel) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
       // A spent weekly quota caps the 5-hour window too, so its figure is noise: hide it.
       const windows = [
@@ -4161,8 +4161,10 @@ class CodemanApp {
       ].filter(Boolean);
       if (!windows.length) return '';
       // data-short is what the narrowest header densities show instead of the name (header-divider.js).
-      const label = panel || desktopLabel || chipProviders.length > 1
-        ? `<span data-short="${short}" class="pu-provider">${panel ? provider : desktopLabel || provider}</span>`
+      const suffix = planSuffix(id, usage);
+      const plan = suffix ? `<span class="pu-plan" data-i18n-skip>${escapeHtml(suffix)}</span>` : '';
+      const label = panel || desktopLabel || suffix || chipProviders.length > 1
+        ? `<span data-short="${short}" class="pu-provider">${panel ? provider : desktopLabel || provider}${plan}</span>`
         : '';
       return `<span class="pu-row">${label}<span class="pu-windows">${windows.join('<span class="pu-sep">·</span>')}</span></span>`;
     };
@@ -4203,7 +4205,7 @@ class CodemanApp {
       return lines.length ? `${provider} plan usage\n${lines.join('\n')}` : '';
     };
     chip.title =
-      chipProviders.map(([, provider, usage, idle]) => details(provider, usage, idle))
+      chipProviders.map(([id, provider, usage, idle]) => details(provider + planSuffix(id, usage), usage, idle))
         .filter(Boolean)
         .join('\n\n') ||
       'Plan usage limits';

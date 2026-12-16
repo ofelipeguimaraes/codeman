@@ -11,31 +11,16 @@
  *     same tool Claude Code uses, so no permission dialog appears)
  *
  * It never refreshes or rewrites the login: an expired token just skips the poll until Claude
- * Code renews it. Only normalized quota windows reach the plan-usage chip.
+ * Code renews it. Only normalized quota windows and the plan name reach the chip.
  */
 
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { claudeCredentialsPath, parseClaudeCredentials, type ClaudeOAuthCredentials } from './claude-credentials.js';
 import type { StatusTelemetry, UsageWindow } from './usage-telemetry.js';
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 const KEYCHAIN_SERVICE = 'Claude Code-credentials';
-
-interface OAuthLogin {
-  accessToken?: string;
-  expiresAt?: number;
-}
-
-function loginFrom(raw: string): OAuthLogin | null {
-  try {
-    const parsed = JSON.parse(raw) as { claudeAiOauth?: OAuthLogin };
-    return parsed?.claudeAiOauth ?? null;
-  } catch {
-    return null;
-  }
-}
 
 function readKeychain(): Promise<string | null> {
   return new Promise((resolve) => {
@@ -48,23 +33,37 @@ function readKeychain(): Promise<string | null> {
   });
 }
 
-/** The OAuth access token Claude Code keeps on this host, or null (absent or expired). */
-export async function readClaudeAccessToken(platform: NodeJS.Platform = process.platform): Promise<string | null> {
-  const configDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
-  let login: OAuthLogin | null = null;
+async function readClaudeLogin(): Promise<ClaudeOAuthCredentials | null> {
+  let login: ClaudeOAuthCredentials | null = null;
   try {
-    login = loginFrom(await readFile(join(configDir, '.credentials.json'), 'utf8'));
+    login = parseClaudeCredentials(await readFile(claudeCredentialsPath(), 'utf8'), Date.now());
   } catch {
     login = null;
   }
-  if (!login?.accessToken && platform === 'darwin') {
+  if ((!login || login.status === 'malformed') && process.platform === 'darwin') {
     const raw = await readKeychain();
-    login = raw ? loginFrom(raw) : null;
+    login = raw ? parseClaudeCredentials(raw, Date.now()) : null;
   }
-  if (!login?.accessToken) return null;
-  // A minute of margin: an about-to-expire token would only earn a 401.
-  if (typeof login.expiresAt === 'number' && login.expiresAt - 60_000 < Date.now()) return null;
-  return login.accessToken;
+  return login;
+}
+
+function claudePlanName({ subscriptionType, rateLimitTier }: ClaudeOAuthCredentials): string | undefined {
+  switch (subscriptionType) {
+    case 'max':
+      if (rateLimitTier === 'default_claude_max_5x') return 'Max 5x';
+      if (rateLimitTier === 'default_claude_max_20x') return 'Max 20x';
+      return 'Max';
+    case 'pro':
+      return 'Pro';
+    case 'team':
+      return 'Team';
+    case 'enterprise':
+      return 'Enterprise';
+    case 'free':
+      return 'Free';
+    default:
+      return undefined;
+  }
 }
 
 interface RawUsageWindow {
@@ -125,15 +124,18 @@ export function parseClaudeUsage(body: unknown): StatusTelemetry | null {
 
 /** Current Claude plan usage of the login on this host, or null when it cannot be read. */
 export async function readClaudePlanUsage(fetchImpl: typeof fetch = fetch): Promise<StatusTelemetry | null> {
-  const token = await readClaudeAccessToken();
-  if (!token) return null;
+  const login = await readClaudeLogin();
+  if (!login?.accessToken) return null;
   try {
     const res = await fetchImpl(USAGE_URL, {
-      headers: { Authorization: `Bearer ${token}`, 'anthropic-beta': 'oauth-2025-04-20' },
+      headers: { Authorization: `Bearer ${login.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' },
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) return null;
-    return parseClaudeUsage(await res.json());
+    const usage = parseClaudeUsage(await res.json());
+    const planName = claudePlanName(login);
+    if (usage && planName) usage.planName = planName;
+    return usage;
   } catch {
     return null;
   }

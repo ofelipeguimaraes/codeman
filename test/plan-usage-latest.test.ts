@@ -18,6 +18,15 @@ it('preserves the Codex row when a later Claude status-line sample arrives', () 
   });
 });
 
+it('retains the polled Claude plan across status-line updates until the next account poll', () => {
+  const quota = { sevenDay: { usedPercentage: 40, resetAt: 3000 } };
+  latestModule.setLatestPlanUsage({ ...quota, planName: 'Max 5x' });
+
+  expect(latestModule.setLatestStatusLinePlanUsage(quota)).toMatchObject({ ...quota, planName: 'Max 5x' });
+  latestModule.setLatestPlanUsage(quota);
+  expect(latestModule.setLatestStatusLinePlanUsage(quota)).not.toHaveProperty('planName');
+});
+
 it('advances freshness for identical successful readings and retains it when a provider is unavailable', () => {
   const clock = vi.spyOn(Date, 'now');
   try {

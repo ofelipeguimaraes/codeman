@@ -13,6 +13,7 @@ import * as codexResolverModule from '../src/utils/codex-cli-resolver.js';
 const REAL_RESPONSE = {
   rateLimits: {
     limitId: 'codex',
+    planType: 'plus',
     primary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: 1788306836 },
     secondary: null,
   },
@@ -20,11 +21,13 @@ const REAL_RESPONSE = {
     codex_bengalfox: {
       limitId: 'codex_bengalfox',
       limitName: 'GPT-5.3-Codex-Spark',
+      planType: 'pro',
       primary: { usedPercent: 12, windowDurationMins: 300, resetsAt: 1787750984 },
       secondary: { usedPercent: 23, windowDurationMins: 10080, resetsAt: 1788337784 },
     },
     codex: {
       limitId: 'codex',
+      planType: 'prolite',
       primary: { usedPercent: 40, windowDurationMins: 10080, resetsAt: 1788306836 },
       secondary: null,
     },
@@ -45,6 +48,7 @@ function parser(): ParseCodexRateLimits {
 describe('parseCodexRateLimitsResponse', () => {
   it('uses only the main codex bucket and maps its duration-tagged weekly window', () => {
     expect(parser()(REAL_RESPONSE)).toEqual({
+      planName: 'Pro 100',
       sevenDay: { usedPercentage: 40, resetAt: 1788306836 * 1000 },
     });
   });
@@ -103,6 +107,7 @@ describe('readCodexPlanUsage', () => {
     const request = vi.fn(async () => REAL_RESPONSE);
 
     await expect((candidate as CodexRequest)('/opt/codex', '1.23.0', request)).resolves.toEqual({
+      planName: 'Pro 100',
       sevenDay: { usedPercentage: 40, resetAt: 1788306836 * 1000 },
     });
     expect(request).toHaveBeenCalledWith('/opt/codex', '1.23.0');

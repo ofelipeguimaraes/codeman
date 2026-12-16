@@ -34,6 +34,8 @@ export interface ClaudeOAuthCredentials {
   expiresAt?: number;
   /** e.g. 'max', 'pro'. Display-only, safe to surface. */
   subscriptionType?: string;
+  /** Claude Code's rate-limit tier, used to distinguish the Max subscriptions. */
+  rateLimitTier?: string;
 }
 
 /** Skew applied to the stored expiry so a token that dies mid-stream is refused up front. */
@@ -71,13 +73,14 @@ export function parseClaudeCredentials(raw: string, now: number): ClaudeOAuthCre
 
   const expiresAt = typeof record.expiresAt === 'number' ? record.expiresAt : undefined;
   const subscriptionType = typeof record.subscriptionType === 'string' ? record.subscriptionType : undefined;
+  const rateLimitTier = typeof record.rateLimitTier === 'string' ? record.rateLimitTier : undefined;
 
   // An expired token is a real state (the CLI refreshes on its next run), not a
   // malformed store: report it separately so the UI can say something useful.
   if (expiresAt !== undefined && expiresAt - EXPIRY_SKEW_MS <= now) {
     return { status: 'expired', expiresAt, subscriptionType };
   }
-  return { status: 'ok', accessToken, expiresAt, subscriptionType };
+  return { status: 'ok', accessToken, expiresAt, subscriptionType, rateLimitTier };
 }
 
 /** Path of the credentials file, honoring CLAUDE_CONFIG_DIR like the CLI does. */

@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { parseClaudeUsage, readClaudeAccessToken, readClaudePlanUsage } from '../src/claude-plan-usage.js';
+import { parseClaudeUsage, readClaudePlanUsage } from '../src/claude-plan-usage.js';
 
 const ORIG = process.env.CLAUDE_CONFIG_DIR;
 let dir: string | null = null;
 
-function login(accessToken: string, expiresAt: number) {
+function login(accessToken: string, expiresAt: number, plan: { subscriptionType?: string; rateLimitTier?: string } = {}) {
   dir = mkdtempSync(join(tmpdir(), 'claude-usage-'));
-  writeFileSync(join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken, expiresAt } }));
+  writeFileSync(join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken, expiresAt, ...plan } }));
   process.env.CLAUDE_CONFIG_DIR = dir;
 }
 
@@ -65,21 +65,26 @@ describe('Claude plan usage', () => {
     expect(parseClaudeUsage(null)).toBeNull();
   });
 
-  it('reads the token from the credentials file and skips an expired one', async () => {
-    login('tok-ok', Date.now() + 3_600_000);
-    expect(await readClaudeAccessToken('linux')).toBe('tok-ok');
-    rmSync(dir as string, { recursive: true, force: true });
+  it('skips the usage request when the credentials have expired', async () => {
     login('tok-old', Date.now() - 1000);
-    expect(await readClaudeAccessToken('linux')).toBeNull();
+    const fetchUsage = vi.fn<typeof fetch>();
+    expect(await readClaudePlanUsage(fetchUsage)).toBeNull();
+    expect(fetchUsage).not.toHaveBeenCalled();
   });
 
   it('asks the usage endpoint with the token and gives up quietly on an error', async () => {
-    login('tok-ok', Date.now() + 3_600_000);
+    login('tok-ok', Date.now() + 3_600_000, {
+      subscriptionType: 'max',
+      rateLimitTier: 'default_claude_max_5x',
+    });
     const ok = vi.fn(
       async () => new Response(JSON.stringify({ five_hour: { utilization: 42, resets_at: '2026-11-30T08:00:00Z' } }))
     );
     const usage = await readClaudePlanUsage(ok as unknown as typeof fetch);
-    expect(usage?.fiveHour?.usedPercentage).toBe(42);
+    expect(usage).toEqual({
+      planName: 'Max 5x',
+      fiveHour: { usedPercentage: 42, resetAt: Date.parse('2026-11-30T08:00:00Z') },
+    });
     const init = (ok.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-ok');
     const bad = vi.fn(async () => new Response('nope', { status: 401 }));

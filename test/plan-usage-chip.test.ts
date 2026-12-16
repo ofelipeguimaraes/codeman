@@ -151,6 +151,30 @@ describe('header plan usage chip', () => {
     expect(chip.title).toContain('Codex plan usage');
   });
 
+  it('shows plan names in the chip and popover, including when only one provider has limits', () => {
+    const { CodemanApp, chip, mobile } = loadCodemanAppClass();
+    const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp;
+    const quota = { sevenDay: { usedPercentage: 40, resetAt: 3000 } };
+
+    app.updatePlanUsageChip({
+      ...quota,
+      planName: 'Max 5x',
+      codex: { ...quota, planName: 'Pro 100' },
+      copilot: { monthly: quota.sevenDay, planName: 'Ignored' },
+    });
+
+    for (const { innerHTML } of [chip, mobile]) {
+      expect(innerHTML).toContain('>Claude<span class="pu-plan" data-i18n-skip> (Max 5x)</span>');
+      expect(innerHTML).toContain('>Codex<span class="pu-plan" data-i18n-skip> (Pro 100)</span>');
+      expect(innerHTML).not.toContain('Ignored');
+    }
+    expect(chip.title).toContain('Claude (Max 5x) plan usage');
+    expect(chip.title).toContain('Codex (Pro 100) plan usage');
+
+    app.updatePlanUsageChip({ codex: { ...quota, planName: '<unsafe>' } });
+    expect(chip.innerHTML).toContain('>Codex<span class="pu-plan" data-i18n-skip> (&lt;unsafe&gt;)</span>');
+  });
+
   it('shows Fable alongside Claude limits with the same display mode and its own reset', () => {
     const { CodemanApp, chip } = loadCodemanAppClass();
     const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp & {

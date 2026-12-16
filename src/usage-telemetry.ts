@@ -52,6 +52,8 @@ export interface UsageWindow {
 
 /** Normalized telemetry Codeman broadcasts to the UI. */
 export interface StatusTelemetry {
+  /** Display name of the subscription reported by the host's account poll. */
+  planName?: string;
   fiveHour?: UsageWindow;
   sevenDay?: UsageWindow;
   /** The model-scoped weekly Fable limit reported by the Claude account poll. */
@@ -107,6 +109,7 @@ interface RawCodexRateLimitWindow {
 }
 
 interface RawCodexRateLimitSnapshot {
+  planType?: unknown;
   primary?: RawCodexRateLimitWindow | null;
   secondary?: RawCodexRateLimitWindow | null;
 }
@@ -190,7 +193,29 @@ export function parsePromptCache(data: RawStatuslinePayload | undefined): Prompt
   return s;
 }
 
-/** Normalize the main Codex app-server bucket into the chip's two known windows. */
+// Keep these names aligned with the Codex CLI's account status display.
+const CODEX_PLAN_NAMES = new Map([
+  ['free', 'Free'],
+  ['go', 'Go'],
+  ['plus', 'Plus'],
+  ['prolite', 'Pro 100'],
+  ['pro', 'Pro 200'],
+  ['promax', 'Pro 500'],
+  ['team', 'Business'],
+  ['self_serve_business_usage_based', 'Business'],
+  ['self_serve_business_prolite', 'Business Premium'],
+  ['business', 'Enterprise'],
+  ['enterprise', 'Enterprise'],
+  ['enterprise_cbp_usage_based', 'Enterprise'],
+  ['enterprise_cbp_automation', 'Enterprise (Automation)'],
+  ['edu', 'Edu'],
+  ['edu_plus', 'Edu Plus'],
+  ['edu_pro', 'Edu Pro'],
+  ['sci', 'Academic Researchers'],
+  ['sci_plus', 'Academic Researchers Plus'],
+]);
+
+/** Normalize the main Codex app-server bucket into a plan name and the chip's two known windows. */
 export function parseCodexRateLimitsResponse(value: unknown): StatusTelemetry | null {
   if (!value || typeof value !== 'object') return null;
   const response = value as RawCodexRateLimitsResponse;
@@ -198,6 +223,8 @@ export function parseCodexRateLimitsResponse(value: unknown): StatusTelemetry | 
   if (!snapshot || typeof snapshot !== 'object') return null;
 
   const telemetry: StatusTelemetry = {};
+  const planName = typeof snapshot.planType === 'string' ? CODEX_PLAN_NAMES.get(snapshot.planType) : undefined;
+  if (planName) telemetry.planName = planName;
   for (const window of [snapshot.primary, snapshot.secondary]) {
     if (!window || typeof window.usedPercent !== 'number' || !Number.isFinite(window.usedPercent)) continue;
     if (window.windowDurationMins !== 300 && window.windowDurationMins !== 10_080) continue;
