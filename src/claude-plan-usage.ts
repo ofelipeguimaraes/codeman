@@ -122,21 +122,22 @@ export function parseClaudeUsage(body: unknown): StatusTelemetry | null {
   return t;
 }
 
-/** Current Claude plan usage of the login on this host, or null when it cannot be read. */
-export async function readClaudePlanUsage(fetchImpl: typeof fetch = fetch): Promise<StatusTelemetry | null> {
+/** Read the plan from Claude's login even when its usage endpoint is temporarily unavailable. */
+export async function readClaudePlanUsage(
+  fetchImpl: typeof fetch = fetch
+): Promise<{ planName: string | undefined; usage: StatusTelemetry | null }> {
   const login = await readClaudeLogin();
-  if (!login?.accessToken) return null;
+  const planName = login ? claudePlanName(login) : undefined;
+  let usage: StatusTelemetry | null = null;
+  if (!login?.accessToken) return { planName, usage };
   try {
     const res = await fetchImpl(USAGE_URL, {
       headers: { Authorization: `Bearer ${login.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' },
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) return null;
-    const usage = parseClaudeUsage(await res.json());
-    const planName = claudePlanName(login);
-    if (usage && planName) usage.planName = planName;
-    return usage;
+    if (res.ok) usage = parseClaudeUsage(await res.json());
   } catch {
-    return null;
+    // An existing quota can still be updated by the statusline or the next account poll.
   }
+  return { planName, usage };
 }

@@ -42,6 +42,13 @@ export function setLatestStatusLinePlanUsage(value: Record<string, unknown>): Re
   });
 }
 
+/** Update the Claude plan on its own without replacing quotas or advancing their freshness. */
+export function setLatestClaudePlanName(planName: string | undefined): PlanUsageSnapshot | null {
+  if (latest?.planName === planName) return null;
+  latest = { ...latest, planName };
+  return latest;
+}
+
 export function setLatestCodexPlanUsage(value: object | null): Record<string, unknown> {
   return setLatestProviderUsage('codex', value);
 }

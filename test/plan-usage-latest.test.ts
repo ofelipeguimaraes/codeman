@@ -27,6 +27,14 @@ it('retains the polled Claude plan across status-line updates until the next acc
   expect(latestModule.setLatestStatusLinePlanUsage(quota)).not.toHaveProperty('planName');
 });
 
+it('updates the Claude plan without advancing the freshness of existing quotas', () => {
+  const quota = { sevenDay: { usedPercentage: 40, resetAt: 3000 } };
+  const { updatedAt } = latestModule.setLatestPlanUsage(quota);
+  expect(latestModule.setLatestClaudePlanName('Pro')).toMatchObject({ ...quota, updatedAt, planName: 'Pro' });
+  expect(latestModule.setLatestClaudePlanName('Pro')).toBeNull();
+  expect(latestModule.setLatestClaudePlanName(undefined)).toMatchObject({ ...quota, updatedAt, planName: undefined });
+});
+
 it('advances freshness for identical successful readings and retains it when a provider is unavailable', () => {
   const clock = vi.spyOn(Date, 'now');
   try {

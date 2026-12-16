@@ -175,6 +175,19 @@ describe('header plan usage chip', () => {
     expect(chip.innerHTML).toContain('>Codex<span class="pu-plan" data-i18n-skip> (&lt;unsafe&gt;)</span>');
   });
 
+  it('shows the Claude plan when quota windows are temporarily unavailable', () => {
+    const { CodemanApp, chip, mobile } = loadCodemanAppClass();
+    const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp;
+
+    app.updatePlanUsageChip({ planName: 'Max 5x' });
+
+    for (const { innerHTML } of [chip, mobile]) {
+      expect(innerHTML).toContain('>Claude<span class="pu-plan" data-i18n-skip> (Max 5x)</span>');
+      expect(innerHTML).not.toContain('pu-win');
+    }
+    expect(chip.title).toBe('Claude (Max 5x) plan usage');
+  });
+
   it('shows Fable alongside Claude limits with the same display mode and its own reset', () => {
     const { CodemanApp, chip } = loadCodemanAppClass();
     const app = Object.create((CodemanApp as { prototype: object }).prototype) as UsageApp & {

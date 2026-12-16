@@ -4133,6 +4133,10 @@ class CodemanApp {
       pct(usage?.sevenDay) !== null ||
       pct(usage?.fableWeekly) !== null ||
       pct(usage?.monthly) !== null;
+    const planSuffix = (id, usage) =>
+      (id === 'claude' || id === 'codex') && typeof usage?.planName === 'string' && usage.planName
+        ? ` (${usage.planName})`
+        : '';
     const weeklySpent = (usage) => (pct(usage?.sevenDay) ?? 0) >= 100;
     const providers = [
       ['claude', 'Claude', data, true, 'CL'],
@@ -4140,33 +4144,32 @@ class CodemanApp {
       ['copilot', 'Copilot', data.copilot, false, 'CP'],
       ['antigravityGemini', 'Antigravity · Gemini', data.antigravity?.gemini, false, 'AG', 'Antigravity'],
       ['antigravityThirdParty', 'Antigravity · Claude/GPT', data.antigravity?.thirdParty, false, 'AG-C', 'AG Claude/GPT'],
-    ].filter(([, , usage]) => hasWindows(usage));
+    ].filter(([id, , usage]) => hasWindows(usage) || planSuffix(id, usage));
     const desktopProviders = Array.isArray(settings.desktopPlanUsageProviders)
       ? providers.filter(([id]) => settings.desktopPlanUsageProviders.includes(id))
       : providers;
     const usesDesktopLayout = (MobileDetection.getDeviceType?.() ?? 'desktop') === 'desktop' && autoSkinFamily(settings.skin);
     const chipProviders = usesDesktopLayout ? desktopProviders : providers;
-    const planSuffix = (id, usage) =>
-      (id === 'claude' || id === 'codex') && typeof usage.planName === 'string' && usage.planName
-        ? ` (${usage.planName})`
-        : '';
     const row = ([id, provider, usage, idle, short, desktopLabel], panel) => {
       // `mo` is Copilot's calendar-month premium-request quota; it is the only window that provider has.
       // A spent weekly quota caps the 5-hour window too, so its figure is noise: hide it.
+      const showIdle = idle && hasWindows(usage);
       const windows = [
-        weeklySpent(usage) ? '' : seg('5h', usage?.fiveHour, idle),
-        seg('7d', usage?.sevenDay, idle),
+        weeklySpent(usage) ? '' : seg('5h', usage?.fiveHour, showIdle),
+        seg('7d', usage?.sevenDay, showIdle),
         seg('Fable', usage?.fableWeekly, false),
         seg('mo', usage?.monthly, false),
       ].filter(Boolean);
-      if (!windows.length) return '';
       // data-short is what the narrowest header densities show instead of the name (header-divider.js).
       const suffix = planSuffix(id, usage);
       const plan = suffix ? `<span class="pu-plan" data-i18n-skip>${escapeHtml(suffix)}</span>` : '';
       const label = panel || desktopLabel || suffix || chipProviders.length > 1
         ? `<span data-short="${short}" class="pu-provider">${panel ? provider : desktopLabel || provider}${plan}</span>`
         : '';
-      return `<span class="pu-row">${label}<span class="pu-windows">${windows.join('<span class="pu-sep">·</span>')}</span></span>`;
+      const windowsHtml = windows.length
+        ? `<span class="pu-windows">${windows.join('<span class="pu-sep">·</span>')}</span>`
+        : '';
+      return `<span class="pu-row">${label}${windowsHtml}</span>`;
     };
     chip.innerHTML = chipProviders.map((provider) => row(provider, false)).join('') || '—';
     const panelRows = document.getElementById('mobilePlanUsageRows');
@@ -4181,7 +4184,7 @@ class CodemanApp {
       const key = w.resetScheduled === false ? 'No reset scheduled' : 'Reset time unavailable';
       return i18n?.t(key) ?? key;
     };
-    const details = (provider, usage, idle) => {
+    const details = (id, provider, usage, idle) => {
       const lines = [];
       const five = pct(usage?.fiveHour);
       const seven = pct(usage?.sevenDay);
@@ -4202,12 +4205,11 @@ class CodemanApp {
           Number.isFinite(m.used) && Number.isFinite(m.limit) ? `${Math.round(m.used)} of ${Math.round(m.limit)} requests, ` : '';
         lines.push(`Premium requests this month: ${shown(month)}% ${word} (${counts}${resetStr(m)})`);
       }
-      return lines.length ? `${provider} plan usage\n${lines.join('\n')}` : '';
+      const title = `${provider}${planSuffix(id, usage)} plan usage`;
+      return lines.length ? `${title}\n${lines.join('\n')}` : title;
     };
     chip.title =
-      chipProviders.map(([id, provider, usage, idle]) => details(provider + planSuffix(id, usage), usage, idle))
-        .filter(Boolean)
-        .join('\n\n') ||
+      chipProviders.map(([id, provider, usage, idle]) => details(id, provider, usage, idle)).join('\n\n') ||
       'Plan usage limits';
   }
 

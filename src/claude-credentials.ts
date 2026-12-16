@@ -78,7 +78,7 @@ export function parseClaudeCredentials(raw: string, now: number): ClaudeOAuthCre
   // An expired token is a real state (the CLI refreshes on its next run), not a
   // malformed store: report it separately so the UI can say something useful.
   if (expiresAt !== undefined && expiresAt - EXPIRY_SKEW_MS <= now) {
-    return { status: 'expired', expiresAt, subscriptionType };
+    return { status: 'expired', expiresAt, subscriptionType, rateLimitTier };
   }
   return { status: 'ok', accessToken, expiresAt, subscriptionType, rateLimitTier };
 }

@@ -66,13 +66,13 @@ describe('Claude plan usage', () => {
   });
 
   it('skips the usage request when the credentials have expired', async () => {
-    login('tok-old', Date.now() - 1000);
+    login('tok-old', Date.now() - 1000, { subscriptionType: 'pro' });
     const fetchUsage = vi.fn<typeof fetch>();
-    expect(await readClaudePlanUsage(fetchUsage)).toBeNull();
+    expect(await readClaudePlanUsage(fetchUsage)).toEqual({ planName: 'Pro', usage: null });
     expect(fetchUsage).not.toHaveBeenCalled();
   });
 
-  it('asks the usage endpoint with the token and gives up quietly on an error', async () => {
+  it('keeps the plan from the login when the usage endpoint is rate-limited', async () => {
     login('tok-ok', Date.now() + 3_600_000, {
       subscriptionType: 'max',
       rateLimitTier: 'default_claude_max_5x',
@@ -83,11 +83,11 @@ describe('Claude plan usage', () => {
     const usage = await readClaudePlanUsage(ok as unknown as typeof fetch);
     expect(usage).toEqual({
       planName: 'Max 5x',
-      fiveHour: { usedPercentage: 42, resetAt: Date.parse('2026-11-30T08:00:00Z') },
+      usage: { fiveHour: { usedPercentage: 42, resetAt: Date.parse('2026-11-30T08:00:00Z') } },
     });
     const init = (ok.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-ok');
-    const bad = vi.fn(async () => new Response('nope', { status: 401 }));
-    expect(await readClaudePlanUsage(bad as unknown as typeof fetch)).toBeNull();
+    const bad = vi.fn(async () => new Response(null, { status: 429 }));
+    expect(await readClaudePlanUsage(bad as unknown as typeof fetch)).toEqual({ planName: 'Max 5x', usage: null });
   });
 });

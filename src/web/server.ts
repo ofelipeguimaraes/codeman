@@ -208,6 +208,7 @@ import {
   getLatestPlanUsage,
   setLatestAntigravityPlanUsage,
   setLatestCodexPlanUsage,
+  setLatestClaudePlanName,
   setLatestCopilotPlanUsage,
   setLatestPlanUsage,
 } from './plan-usage-latest.js';
@@ -3628,10 +3629,10 @@ export class WebServer extends EventEmitter {
    */
   private refreshClaudePlanUsage(): Promise<boolean> {
     return this.pollPlanUsage('claude', async () => {
-      const usage = await readClaudePlanUsage();
-      if (!usage) return false;
-      this.publishPlanUsage(setLatestPlanUsage({ ...usage }));
-      return true;
+      const { usage, planName } = await readClaudePlanUsage();
+      const snapshot = usage ? setLatestPlanUsage({ ...usage, planName }) : setLatestClaudePlanName(planName);
+      if (snapshot) this.publishPlanUsage(snapshot);
+      return usage !== null;
     });
   }
 
