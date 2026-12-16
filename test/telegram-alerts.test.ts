@@ -94,4 +94,22 @@ describe('Telegram alerts', () => {
       alerts.stop();
     }
   });
+
+  it('queues alert bursts and retries a request only when Telegram reports a rate limit', async () => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
+    fetch.mockResolvedValueOnce(Response.json({ ok: false, parameters: { retry_after: 0.01 } }, { status: 429 }));
+    const alerts = new TelegramAlerts(dir, fetch, async () => 'Mac');
+    await alerts.update({ token, chatId, enabled: true });
+    try {
+      for (let i = 0; i < 7; i++) {
+        alerts.notifySessionError({ ...session, id: String(i), name: `w${i}-project` }, 'API Error: 503');
+      }
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(8));
+      const payloads = fetch.mock.calls.map(([, init]) => init.body);
+      expect(payloads[0]).toBe(payloads[1]);
+      expect(new Set(payloads).size).toBe(7);
+    } finally {
+      alerts.stop();
+    }
+  });
 });

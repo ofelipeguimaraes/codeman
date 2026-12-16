@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { plainFrame } from './session-submit-verifier.js';
 import type { WebhookFetch } from './webhook-notify.js';
 
@@ -108,7 +109,8 @@ export class TelegramAlerts {
   private lastResult: Delivery | null = null;
   private readonly pending = new Map<string, NodeJS.Timeout>();
   private readonly reported = new Map<string, Partial<Record<Failure, { turn: number; at: number }>>>();
-  private activeSends = 0;
+  private deliveryQueue: Promise<unknown> = Promise.resolve();
+  private stopped = false;
 
   constructor(
     configDir: string,
@@ -204,6 +206,7 @@ export class TelegramAlerts {
   }
 
   stop(): void {
+    this.stopped = true;
     for (const timer of this.pending.values()) clearTimeout(timer);
     this.pending.clear();
     this.reported.clear();
@@ -218,7 +221,7 @@ export class TelegramAlerts {
   }
 
   private notify(session: AlertSession, kind: Failure): void {
-    if (!this.config.enabled || !isSupported(session.mode) || this.activeSends >= 5) return;
+    if (this.stopped || !this.config.enabled || !isSupported(session.mode)) return;
     const now = Date.now();
     const reports = this.reported.get(session.id) ?? {};
     const last = reports[kind];
@@ -236,20 +239,45 @@ export class TelegramAlerts {
       .catch(() => undefined);
   }
 
-  private async send(text: string): Promise<Delivery> {
-    if (this.activeSends >= 5) return { ok: false, error: 'Há muitos alertas do Telegram em envio. Tente novamente.' };
-    const { token, chatId } = this.config;
-    this.activeSends++;
-    let result: Delivery;
-    try {
-      const response = await this.fetchImpl(new URL(`https://api.telegram.org/bot${token}/sendMessage`), {
+  private send(text: string): Promise<Delivery> {
+    const target = this.config;
+    const next = this.deliveryQueue.then(async () => {
+      if (this.stopped || this.config !== target) {
+        return { ok: false, error: 'O envio foi cancelado porque a configuração do Telegram mudou.' } as const;
+      }
+      return this.deliver(text, target);
+    });
+    this.deliveryQueue = next.catch(() => undefined);
+    return next;
+  }
+
+  private async deliver(text: string, target: TelegramConfig): Promise<Delivery> {
+    const { token, chatId } = target;
+    const request = () =>
+      this.fetchImpl(new URL(`https://api.telegram.org/bot${token}/sendMessage`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: Number(chatId), text, link_preview_options: { is_disabled: true } }),
         signal: AbortSignal.timeout(5000),
         redirect: 'error',
       });
-      const body = (await response.json().catch(() => null)) as { ok?: boolean } | null;
+    const read = async (response: Response) =>
+      (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        parameters?: { retry_after?: number };
+      } | null;
+    let result: Delivery;
+    try {
+      let response = await request();
+      let body = await read(response);
+      const retry = body?.parameters?.retry_after;
+      if (response.status === 429 && typeof retry === 'number' && retry > 0 && retry <= 30) {
+        await delay(retry * 1000, undefined, { ref: false });
+        if (!this.stopped && this.config === target) {
+          response = await request();
+          body = await read(response);
+        }
+      }
       result =
         response.ok && body?.ok === true
           ? { ok: true }
@@ -257,8 +285,6 @@ export class TelegramAlerts {
     } catch {
       // Network errors may contain the URL, which carries the token.
       result = { ok: false, error: 'Não foi possível conectar à API do Telegram.' };
-    } finally {
-      this.activeSends--;
     }
     if (this.config.token === token && this.config.chatId === chatId) this.lastResult = result;
     return result;
