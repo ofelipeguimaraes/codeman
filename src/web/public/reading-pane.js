@@ -683,7 +683,11 @@ Object.assign(CodemanApp.prototype, {
    * workspace) above the bubble, opening the file preview.
    */
   _buildReadingPaneUserMessage(raw, { queued = false } = {}) {
-    const { text, uploads } = this._splitReadingPanePrompt(raw);
+    const replies =
+      this.sessions?.get(this.activeSessionId)?.mode === 'codex' ? this._readCodexQuestionReplies(raw) : null;
+    const { text, uploads } = replies
+      ? { text: replies.map(({ answer }) => answer).join('\n\n'), uploads: [] }
+      : this._splitReadingPanePrompt(raw);
     const row = document.createElement('div');
     row.className = 'rv-message rv-msg-user reading-pane-user';
     if (queued) row.classList.add('reading-pane-user--queued');
@@ -693,11 +697,27 @@ Object.assign(CodemanApp.prototype, {
       for (const path of uploads) files.appendChild(this._buildReadingPaneUploadChip(path));
       row.appendChild(files);
     }
-    if (text) {
+    if (replies || text) {
       const bubble = document.createElement('div');
       bubble.className = 'reading-pane-bubble';
       bubble.dir = 'auto';
-      bubble.textContent = text;
+      if (replies) {
+        bubble.classList.add('reading-pane-bubble--replies');
+        for (const { question, answer } of replies) {
+          const pair = document.createElement('div');
+          const prompt = document.createElement('div');
+          prompt.className = 'rp-reply-question';
+          prompt.dir = 'auto';
+          prompt.textContent = question;
+          const response = document.createElement('div');
+          response.dir = 'auto';
+          response.textContent = answer;
+          pair.append(prompt, response);
+          bubble.appendChild(pair);
+        }
+      } else {
+        bubble.textContent = text;
+      }
       row.appendChild(bubble);
     }
     // Codex can surface native attachments as placeholders in the transcript.
@@ -724,6 +744,28 @@ Object.assign(CodemanApp.prototype, {
       row.appendChild(tag);
     }
     return row;
+  },
+
+  /** Codex records answers to interactive questions as one tagged user message. */
+  _readCodexQuestionReplies(raw) {
+    const match = raw.trim().match(/^<send_user_message_question_reply>([\s\S]*)<\/send_user_message_question_reply>$/);
+    if (!match) return null;
+    try {
+      const replies = JSON.parse(match[1]);
+      return Array.isArray(replies) &&
+        replies.length &&
+        replies.every(
+          (reply) =>
+            typeof reply?.question === 'string' &&
+            reply.question.trim() &&
+            typeof reply.answer === 'string' &&
+            reply.answer.trim()
+        )
+        ? replies
+        : null;
+    } catch (_error) {
+      return null;
+    }
   },
 
   /** Pure: a prompt's display text (paste tags dropped, uploads taken out) and its upload paths. */

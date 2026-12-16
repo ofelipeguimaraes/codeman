@@ -42,6 +42,7 @@ function loadMixin(skin: string, modelChip?: { hidden: boolean; querySelector: (
       composer?: boolean;
     };
     _splitReadingPanePrompt: (raw: string) => { text: string; uploads: string[] };
+    _readCodexQuestionReplies: (raw: string) => { question: string; answer: string }[] | null;
     _readingPaneBackgroundWork: (footer: string[], runningAgents?: number) => string;
     _renderReadingPaneModel: (session: unknown, footer: string[]) => void;
   };
@@ -170,6 +171,19 @@ describe('reading pane', () => {
     expect(source).not.toMatch(/\.innerHTML\s*=/);
     expect(source).toContain('_buildResponseViewerMessage(');
     expect(source).toContain('bubble.textContent = text');
+  });
+
+  it('reads complete Codex question replies already saved in a transcript', () => {
+    const { _readCodexQuestionReplies: readReplies } = loadMixin('chatgpt-like-light');
+    const replies = [
+      { question: 'Onde devo avisar?', answer: 'Por aqui, por favor.', questionItemId: '["request_user_input_async","call_123",0]' },
+      { question: 'Qual texto?', answer: 'Primeira linha\n<b>Segunda linha</b>' },
+    ];
+    const wrap = (text: string) => `<send_user_message_question_reply>\n${text}\n</send_user_message_question_reply>`;
+    expect(readReplies(wrap(JSON.stringify(replies)))).toEqual(replies);
+    expect(readReplies(wrap('[{"answer":"Incomplete"}]'))).toBeNull();
+    expect(readReplies(wrap('not JSON'))).toBeNull();
+    expect(readReplies('A regular prompt\n' + wrap(JSON.stringify(replies)))).toBeNull();
   });
 
   it('sends a prompt as one mux paste plus Enter', () => {

@@ -26014,6 +26014,19 @@ html[data-skin^='gemini-like'] :is(.welcome-overlay, .mobile-overview),
   border-radius: 14px;
   padding: 10px 16px;
 }
+.reading-pane-bubble--replies {
+  display: grid;
+  gap: 10px;
+}
+.reading-pane-bubble--replies > div + div {
+  border-block-start: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  padding-block-start: 10px;
+}
+.rp-reply-question {
+  margin-block-end: 4px;
+  font-size: 0.875em;
+  opacity: 0.82;
+}
 .reading-pane .rv-text {
   font-family: var(--rp-text-font);
   font-size: var(--rp-text-size);

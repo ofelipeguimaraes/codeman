@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,11 @@ import { REPRESENTATIVE_DEVICES } from './devices.js';
 import { closeAllBrowsers, createDeviceContext, getBrowser } from './helpers/browser.js';
 import { hideKeyboardViaMock, setupViewportMock, showKeyboardViaMock } from './helpers/keyboard-sim.js';
 import { createTestServer, stopTestServer } from './helpers/server.js';
+
+vi.mock('../../src/utils/cli-launcher.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/utils/cli-launcher.js')>();
+  return { ...actual, resolveCliLaunchError: vi.fn().mockResolvedValue(null) };
+});
 
 describe('Conversation layout', () => {
   let server: WebServer;
@@ -20,6 +25,49 @@ describe('Conversation layout', () => {
   afterAll(async () => {
     await closeAllBrowsers();
     await stopTestServer(server);
+  });
+
+  it.each([390, 1440])('renders saved Codex question replies as readable bubbles at %ipx', async (width) => {
+    const context = await (await getBrowser()).newContext({ viewport: { width, height: 820 } });
+    const workingDir = await mkdtemp(join(tmpdir(), 'codeman-codex-replies-'));
+    let sessionId: string | undefined;
+    try {
+      const session = await context.request.post(`${baseUrl}/api/sessions`, {
+        data: { mode: 'codex', name: 'Codex question replies', workingDir },
+      });
+      const result = await session.json();
+      expect(session.ok(), result.error).toBe(true);
+      sessionId = result.data.session.id;
+      const questions = [
+        { question: 'Onde devo avisar?', answer: 'Pode responder por aqui.', questionItemId: 'call_fixture' },
+        { question: 'Qual texto devo usar?', answer: 'Confirmado.\n<b>Até amanhã!</b>', questionItemId: 'call_fixture_2' },
+      ];
+      await context.request.put(`${baseUrl}/api/settings/preferences`, {
+        data: { settings: { skin: 'chatgpt-like-light', language: 'pt-BR' } },
+      });
+      const page = await context.newPage();
+      await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.route(
+        (url) => url.pathname === `/api/sessions/${sessionId}/last-response`,
+        (route) => route.fulfill({ json: { data: { messages: [
+          { role: 'user', text: `<send_user_message_question_reply>\n${JSON.stringify(questions)}\n</send_user_message_question_reply>` },
+        ] } } })
+      );
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
+
+      const reply = page.locator('#readingPaneBody .reading-pane-bubble--replies');
+      await reply.waitFor();
+      expect(await reply.locator('.rp-reply-question').allTextContents()).toEqual(questions.map(({ question }) => question));
+      expect(await reply.locator(':scope > div > div:last-child').allTextContents()).toEqual(questions.map(({ answer }) => answer));
+      expect(await reply.locator('b').count()).toBe(0);
+      expect(await reply.textContent()).not.toMatch(/call_fixture|send_user_message/);
+      expect(await reply.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+    } finally {
+      if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+      await context.close();
+      await rm(workingDir, { recursive: true, force: true });
+    }
   });
 
   it('attaches images and TXT, INI and Markdown through the mobile conversation picker', async () => {
