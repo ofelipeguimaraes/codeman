@@ -102,6 +102,8 @@ interface SessionListenerDeps {
   keepWarmSchedule?(sessionId: string): void;
   observeProviderOutput?(session: Session, data: string): void;
   notifyUsageLimit?(session: Session): void;
+  notifySessionWorking?(session: Session): void;
+  notifySessionIdle?(session: Session): void;
 }
 
 /**
@@ -238,6 +240,7 @@ export function createSessionListeners(session: Session, deps: SessionListenerDe
 
     /** Broadcasts `session:working` — Claude started processing */
     working: () => {
+      if (!session.keepAliveTurnActive) deps.notifySessionWorking?.(session);
       sessionWaits.notifySignal(session.id, 'working');
       // An idle-prompt inbox item means "composer is waiting"; any working
       // transition means input arrived, so the item is moot. ONLY the idle
@@ -274,6 +277,7 @@ export function createSessionListeners(session: Session, deps: SessionListenerDe
 
     /** Broadcasts `session:idle` — Claude finished processing, waiting for input */
     idle: () => {
+      if (!session.keepAliveTurnActive) deps.notifySessionIdle?.(session);
       sessionWaits.notifySignal(session.id, 'idle');
       deps.broadcast(SseEvent.SessionIdle, { id: session.id, ...(session.keepAliveTurnActive && { keepAlive: true }) });
       deps.broadcastSessionStateDebounced(session.id);

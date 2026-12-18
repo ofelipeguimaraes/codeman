@@ -78,6 +78,8 @@ describe('session listener wiring', () => {
       broadcast,
       broadcastSessionStateDebounced: vi.fn(),
       getRunSummaryTracker: vi.fn(() => undefined),
+      notifySessionWorking: vi.fn(),
+      notifySessionIdle: vi.fn(),
     } as unknown as Parameters<typeof createSessionListeners>[1];
     const refs = createSessionListeners(session, deps);
     approvalInbox.notePrompt({ sessionId: session.id, sessionName: 'w1', kind: 'idle' });
@@ -92,6 +94,8 @@ describe('session listener wiring', () => {
     const flag = keepAlive ? { keepAlive: true } : {};
     expect(broadcast).toHaveBeenCalledWith(SseEvent.SessionWorking, { id: session.id, ...flag });
     expect(broadcast).toHaveBeenCalledWith(SseEvent.SessionIdle, { id: session.id, ...flag });
+    expect(deps.notifySessionWorking).toHaveBeenCalledTimes(keepAlive ? 0 : 1);
+    expect(deps.notifySessionIdle).toHaveBeenCalledTimes(keepAlive ? 0 : 1);
   });
 
   /** The listener reads the setting asynchronously; let its promise chain settle. */

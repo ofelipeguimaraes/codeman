@@ -12,8 +12,12 @@ const chatId = '123456789';
 const session = { id: 's1', name: 'w1-project: Ajuste de faturamento', mode: 'codex', lastSubmitAt: 42 };
 let dir: string;
 
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'codeman-telegram-')); });
-afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'codeman-telegram-'));
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
 
 describe('Telegram alerts', () => {
   it.each([
@@ -73,7 +77,10 @@ describe('Telegram alerts', () => {
       expect(fetch).toHaveBeenCalledOnce();
       const [url, init] = fetch.mock.calls[0];
       expect(url.href).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
-      expect(JSON.parse(String(init.body))).toMatchObject({ chat_id: Number(chatId), text: '🟢 Teste de alertas do Codeman\nComputador: Mac' });
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        chat_id: Number(chatId),
+        text: '🟢 Teste de alertas do Codeman\nComputador: Mac',
+      });
       await put({ enabled: false, token: '' });
       expect((await app.inject({ method: 'GET', url: path })).json().data.hasToken).toBe(false);
     } finally {
@@ -85,21 +92,25 @@ describe('Telegram alerts', () => {
     const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
     const alerts = new TelegramAlerts(dir, fetch, async () => 'VPS Linux');
     await alerts.update({ token, chatId, enabled: true });
+    vi.useFakeTimers();
     try {
       const readPane = () => '■ unexpected status 503: private provider text\n›';
       alerts.observe(session, '■', readPane);
       alerts.observe(session, '■', readPane);
-      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledTimes(1);
       const claude = { ...session, id: 's2', mode: 'claude', name: 'w2-project' };
       alerts.notifyClaudeApiError(claude, 'authentication_failed');
       alerts.notifySessionError(claude, 'API Error: 401 private provider text');
-      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
       const messages = fetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)).text as string);
       expect(messages[0]).toContain('A API do modelo está indisponível');
       expect(messages[1]).toContain('A API recusou a autenticação');
       expect(messages.join('\n')).not.toContain('private provider text');
     } finally {
       alerts.stop();
+      vi.useRealTimers();
     }
   });
 
@@ -108,16 +119,147 @@ describe('Telegram alerts', () => {
     fetch.mockResolvedValueOnce(Response.json({ ok: false, parameters: { retry_after: 0.01 } }, { status: 429 }));
     const alerts = new TelegramAlerts(dir, fetch, async () => 'Mac');
     await alerts.update({ token, chatId, enabled: true });
+    vi.useFakeTimers();
     try {
       for (let i = 0; i < 7; i++) {
         alerts.notifySessionError({ ...session, id: String(i), name: `w${i}-project` }, 'API Error: 503');
       }
+      await vi.advanceTimersByTimeAsync(30_050);
+      vi.useRealTimers();
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(8));
       const payloads = fetch.mock.calls.map(([, init]) => init.body);
       expect(payloads[0]).toBe(payloads[1]);
       expect(new Set(payloads).size).toBe(7);
     } finally {
       alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  async function quietAlerts() {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
+    const activity = { busy: false, blocked: false };
+    const alerts = new TelegramAlerts(
+      dir,
+      fetch,
+      async () => 'VPS Linux',
+      () => activity
+    );
+    await alerts.update({ token, chatId, enabled: true });
+    vi.useFakeTimers();
+    return { fetch, activity, alerts };
+  }
+
+  it('notifies completion once, only after the session has worked and stayed quiet', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).not.toHaveBeenCalled();
+      alerts.working(session);
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(fetch.mock.calls[0][1].body)).text).toContain('✅ Sessão finalizada (Codex)');
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels a brief idle when automatic approval resumes work', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      alerts.working(session);
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(5000);
+      alerts.working(session);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for scripts and background tasks to finish before starting the quiet period', async () => {
+    const { fetch, alerts, activity } = await quietAlerts();
+    try {
+      alerts.working(session);
+      activity.busy = true;
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(fetch).not.toHaveBeenCalled();
+      activity.busy = false;
+      await vi.advanceTimersByTimeAsync(5000 + 29_999);
+      expect(fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('never sends a completion for questions and permission dialogs', async () => {
+    const { fetch, alerts, activity } = await quietAlerts();
+    try {
+      alerts.working(session);
+      alerts.idle(session);
+      activity.blocked = true;
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(fetch).not.toHaveBeenCalled();
+      activity.blocked = false;
+      alerts.working(session);
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('suppresses an API error if it disappeared from the current pane', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      let pane = '■ unexpected status 503';
+      alerts.observe(session, '■', () => pane);
+      pane = '• Reconnecting… 2/5';
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).not.toHaveBeenCalled();
+      pane = '■ unexpected status 401';
+      alerts.observe(session, '■', () => pane);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores generic session errors and cancels pending alerts on a new turn or deletion', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    const current = { ...session };
+    try {
+      alerts.notifySessionError(current, 'Tool failed; permission requested');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).not.toHaveBeenCalled();
+      alerts.notifyClaudeApiError({ ...current, mode: 'claude' }, 'authentication_failed');
+      alerts.forget(current.id);
+      alerts.working(current);
+      alerts.idle(current);
+      current.lastSubmitAt++;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
     }
   });
 });

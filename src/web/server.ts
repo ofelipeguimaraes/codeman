@@ -614,10 +614,37 @@ export class WebServer extends EventEmitter {
   private pushStore: PushSubscriptionStore = new PushSubscriptionStore();
   /** ntfy / Slack / Discord / generic webhook for the push events; config in webhook.json (0600). */
   private webhookNotifier = new WebhookNotifier(() => readWebhookConfig(getDataDir()), webviewFetch);
-  private telegramAlerts = new TelegramAlerts(getDataDir(), webviewFetch, async () => {
-    const { displayName } = await this.readSettings();
-    return (typeof displayName === 'string' && displayName.trim()) || 'codeman';
-  });
+  private telegramAlerts = new TelegramAlerts(
+    getDataDir(),
+    webviewFetch,
+    async () => {
+      const { displayName } = await this.readSettings();
+      return (typeof displayName === 'string' && displayName.trim()) || 'codeman';
+    },
+    ({ id }) => {
+      const session = this.sessions.get(id);
+      if (!session) return { busy: true, blocked: true };
+      return {
+        busy:
+          session.isWorking ||
+          session.isBusy() ||
+          session.keepAliveTurnActive ||
+          !!session.watching ||
+          session.activeTools.some((tool) => tool.status === 'running') ||
+          session.taskStats.running > 0 ||
+          !!this.respawnControllers.get(id)?.isRunning ||
+          subagentWatcher
+            .getSubagents()
+            .some(
+              (agent) =>
+                !!session.claudeSessionId && agent.sessionId === session.claudeSessionId && agent.status === 'active'
+            ),
+        blocked:
+          session.screenBlocked ||
+          approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),
+      };
+    }
+  );
   /** Two-way Discord bridge (thread per tab); config in discord.json (0600). Idle until enabled in Settings. */
   /** Set by the session routes when they register (see SessionPort). */
   lastResponseFor?: (session: Session, context?: string) => Promise<{ text: string; timestamp?: string }>;
@@ -2465,6 +2492,8 @@ export class WebServer extends EventEmitter {
           const muxName = session.muxName;
           return (muxName && this.mux.capturePaneText?.(muxName)) || session.terminalBuffer.slice(-8192);
         }),
+      notifySessionWorking: (session: Session) => this.telegramAlerts.working(session),
+      notifySessionIdle: (session: Session) => this.telegramAlerts.idle(session),
       notifyUsageLimit: (session: Session) => this.telegramAlerts.notifyUsageLimit(session),
       batchTerminalData: this.batchTerminalData.bind(this),
       batchTaskUpdate: this.batchTaskUpdate.bind(this),

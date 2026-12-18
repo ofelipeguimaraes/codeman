@@ -18,12 +18,27 @@ interface AlertSession {
   lastSubmitAt: number;
 }
 
+interface SessionActivity {
+  busy: boolean;
+  blocked: boolean;
+}
+
+interface PendingAlert {
+  session: AlertSession;
+  turn: number;
+  kind: Failure | 'complete';
+  quietSince?: number;
+  timer?: NodeJS.Timeout;
+}
+
 type Failure = 'auth' | 'limit' | 'unavailable' | 'api' | 'session';
 type Delivery = { ok: true } | { ok: false; error: string };
 
 const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '' };
 const TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const CHAT_ID = /^-?[1-9]\d{0,15}$/;
+const QUIET_MS = 30_000;
+const RECHECK_MS = 5000;
 const API_ERROR_HINT =
   /■|API\s*Error|usage limit|hit your limit|not logged in|invalid API key|unexpected status|\/login/i;
 const FAILURE_TEXT: Record<Failure, string> = {
@@ -102,21 +117,30 @@ export function telegramFailureText(session: Pick<AlertSession, 'name' | 'mode'>
   return `${marker} Falha na sessão (${harness})\nComputador: ${oneLine(host)}\nSessão: ${oneLine(description || session.name)}\nErro: ${FAILURE_TEXT[kind]}`;
 }
 
+function completionText(session: AlertSession, host: string): string {
+  const description = /^(?:w|s)\d+-[a-zA-Z0-9_-]+: (.+)$/s.exec(session.name)?.[1]?.trim();
+  const harness = session.mode === 'codex' ? 'Codex' : 'Claude Code';
+  return `✅ Sessão finalizada (${harness})\nComputador: ${oneLine(host)}\nSessão: ${oneLine(description || session.name)}\nNenhuma atividade em andamento.`;
+}
+
 export class TelegramAlerts {
   private readonly path: string;
   private config = DEFAULT_CONFIG;
   private loading?: Promise<void>;
   private writes: Promise<unknown> = Promise.resolve();
   private lastResult: Delivery | null = null;
-  private readonly pending = new Map<string, NodeJS.Timeout>();
-  private readonly reported = new Map<string, Partial<Record<Failure, { turn: number; at: number }>>>();
+  private readonly pending = new Map<string, PendingAlert>();
+  private readonly panes = new Map<string, () => string | null>();
+  private readonly worked = new Set<string>();
+  private readonly reported = new Map<string, { turn: number; kind: Failure | 'complete' }>();
   private deliveryQueue: Promise<unknown> = Promise.resolve();
   private stopped = false;
 
   constructor(
     configDir: string,
     private readonly fetchImpl: WebhookFetch,
-    private readonly hostTitle: () => Promise<string>
+    private readonly hostTitle: () => Promise<string>,
+    private readonly activity: (session: AlertSession) => SessionActivity = () => ({ busy: false, blocked: false })
   ) {
     this.path = join(configDir, 'telegram-alerts.json');
   }
@@ -172,44 +196,55 @@ export class TelegramAlerts {
   }
 
   observe(session: AlertSession, data: string, readPane: () => string | null): void {
-    if (!this.config.enabled || !isSupported(session.mode) || !API_ERROR_HINT.test(data)) return;
-    if (this.pending.has(session.id)) return;
-    const timer = setTimeout(() => {
-      this.pending.delete(session.id);
-      try {
-        const failure = providerFailure(session.mode, readPane() || data);
-        if (failure) this.notify(session, failure);
-      } catch {
-        // The pane can disappear while a CLI exits or is detached.
-      }
-    }, 250);
-    timer.unref();
-    this.pending.set(session.id, timer);
+    if (!this.config.enabled || !isSupported(session.mode)) return;
+    this.panes.set(session.id, readPane);
+    if (!API_ERROR_HINT.test(data)) return;
+    try {
+      const failure = providerFailure(session.mode, readPane() || '');
+      if (failure) this.schedule(session, failure);
+    } catch {
+      // The pane can disappear while a CLI exits or is detached.
+    }
+  }
+
+  working(session: AlertSession): void {
+    this.cancel(session.id);
+    if (!this.config.enabled || !isSupported(session.mode)) return;
+    this.worked.add(session.id);
+  }
+
+  idle(session: AlertSession): void {
+    if (!this.worked.has(session.id) || !session.lastSubmitAt || this.pending.has(session.id)) return;
+    this.schedule(session, 'complete');
   }
 
   notifySessionError(session: AlertSession, error: string): void {
     if (!this.config.enabled || !isSupported(session.mode)) return;
-    this.notify(session, failureKind(error, 'session'));
+    const kind = failureKind(error, 'api');
+    if (kind !== 'api' || /^(?:API Error:|unexpected status\s+\d{3}\b)/i.test(error)) this.schedule(session, kind);
   }
 
   notifyUsageLimit(session: AlertSession): void {
-    this.notify(session, 'limit');
+    this.schedule(session, 'limit');
   }
 
   notifyClaudeApiError(session: AlertSession, code: string): void {
-    if (session.mode === 'claude') this.notify(session, failureKind(code, 'api'));
+    if (session.mode === 'claude') this.schedule(session, failureKind(code, 'api'));
   }
 
   forget(id: string): void {
-    clearTimeout(this.pending.get(id));
-    this.pending.delete(id);
+    this.cancel(id);
+    this.panes.delete(id);
+    this.worked.delete(id);
     this.reported.delete(id);
   }
 
   stop(): void {
     this.stopped = true;
-    for (const timer of this.pending.values()) clearTimeout(timer);
+    for (const pending of this.pending.values()) clearTimeout(pending.timer);
     this.pending.clear();
+    this.panes.clear();
+    this.worked.clear();
     this.reported.clear();
   }
 
@@ -221,38 +256,108 @@ export class TelegramAlerts {
     return this.send(`🟢 Teste de alertas do Codeman\nComputador: ${oneLine(host)}`);
   }
 
-  private notify(session: AlertSession, kind: Failure): void {
+  private cancel(id: string): void {
+    clearTimeout(this.pending.get(id)?.timer);
+    this.pending.delete(id);
+  }
+
+  private schedule(session: AlertSession, kind: Failure | 'complete'): void {
     if (this.stopped || !this.config.enabled || !isSupported(session.mode)) return;
-    const now = Date.now();
-    const reports = this.reported.get(session.id) ?? {};
-    const last = reports[kind];
-    if (last && (last.turn === session.lastSubmitAt || now - last.at < 10_000)) return;
-    reports[kind] = { turn: session.lastSubmitAt, at: now };
-    this.reported.set(session.id, reports);
+    const last = this.reported.get(session.id);
+    if (
+      last?.turn === session.lastSubmitAt &&
+      (last.kind === kind || (last.kind !== 'complete' && kind !== 'complete'))
+    )
+      return;
+    const existing = this.pending.get(session.id);
+    if (existing?.turn === session.lastSubmitAt && existing.kind === kind) return;
+    this.cancel(session.id);
+    const state = this.activity(session);
+    const pending: PendingAlert = {
+      session,
+      turn: session.lastSubmitAt,
+      kind,
+      quietSince: state.busy ? undefined : Date.now(),
+    };
+    this.pending.set(session.id, pending);
+    this.arm(pending, QUIET_MS);
+  }
+
+  private arm(pending: PendingAlert, ms: number): void {
+    pending.timer = setTimeout(() => this.check(pending), ms);
+    pending.timer.unref();
+  }
+
+  private check(pending: PendingAlert): void {
+    const { session, turn } = pending;
+    if (this.pending.get(session.id) !== pending) return;
+    if (session.lastSubmitAt !== turn || !this.config.enabled || this.stopped) return this.cancel(session.id);
+    const state = this.activity(session);
+    if (state.busy) {
+      pending.quietSince = undefined;
+      return this.arm(pending, RECHECK_MS);
+    }
+    if (state.blocked) return this.cancel(session.id);
+    if (pending.quietSince === undefined) pending.quietSince = Date.now();
+    const remaining = QUIET_MS - (Date.now() - pending.quietSince);
+    if (remaining > 0) return this.arm(pending, remaining);
+    const pane = this.panes.get(session.id);
+    if (pane) {
+      let failure: Failure | null;
+      try {
+        failure = providerFailure(session.mode, pane() || '');
+      } catch {
+        return this.cancel(session.id);
+      }
+      if (pending.kind !== 'complete' && !failure) return this.cancel(session.id);
+      if (failure) pending.kind = failure;
+    }
+    const valid = () => {
+      const current = this.activity(session);
+      const unchanged =
+        this.pending.get(session.id) === pending && session.lastSubmitAt === turn && !current.busy && !current.blocked;
+      if (!unchanged || pending.kind === 'complete' || !pane) return unchanged;
+      try {
+        return providerFailure(session.mode, pane() || '') !== null;
+      } catch {
+        return false;
+      }
+    };
     const config = this.config;
     void this.hostTitle()
       .then((host) => {
-        if (this.config === config) {
-          return this.send(telegramFailureText(session, host, kind));
+        if (this.config === config && valid()) {
+          const text =
+            pending.kind === 'complete'
+              ? completionText(session, host)
+              : telegramFailureText(session, host, pending.kind);
+          return this.send(text, () => {
+            if (!valid()) return false;
+            this.reported.set(session.id, { turn, kind: pending.kind });
+            return true;
+          });
         }
         return undefined;
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (this.pending.get(session.id) === pending) this.cancel(session.id);
+      });
   }
 
-  private send(text: string): Promise<Delivery> {
+  private send(text: string, valid: () => boolean = () => true): Promise<Delivery> {
     const target = this.config;
     const next = this.deliveryQueue.then(async () => {
-      if (this.stopped || this.config !== target) {
+      if (this.stopped || this.config !== target || !valid()) {
         return { ok: false, error: 'O envio foi cancelado porque a configuração do Telegram mudou.' } as const;
       }
-      return this.deliver(text, target);
+      return this.deliver(text, target, valid);
     });
     this.deliveryQueue = next.catch(() => undefined);
     return next;
   }
 
-  private async deliver(text: string, target: TelegramConfig): Promise<Delivery> {
+  private async deliver(text: string, target: TelegramConfig, valid: () => boolean): Promise<Delivery> {
     const { token, chatId } = target;
     const request = () =>
       this.fetchImpl(new URL(`https://api.telegram.org/bot${token}/sendMessage`), {
@@ -274,7 +379,7 @@ export class TelegramAlerts {
       const retry = body?.parameters?.retry_after;
       if (response.status === 429 && typeof retry === 'number' && retry > 0 && retry <= 30) {
         await delay(retry * 1000, undefined, { ref: false });
-        if (!this.stopped && this.config === target) {
+        if (!this.stopped && this.config === target && valid()) {
           response = await request();
           body = await read(response);
         }
