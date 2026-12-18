@@ -39,10 +39,11 @@ describe('Telegram alerts', () => {
 
   it('uses the description alone, with the name as fallback', () => {
     const description = telegramFailureText(session, 'VPS Linux', 'unavailable');
-    expect(description).toMatch(/^🔴 Falha na sessão \(Codex\)/);
-    expect(description).toContain('Computador: VPS Linux\nSessão: Ajuste de faturamento\nErro: A API');
-    expect(description).not.toContain('w1-project');
-    expect(telegramFailureText({ mode: 'claude', name: 'w2-project' }, 'Mac', 'auth')).toContain('Sessão: w2-project');
+    expect(description).toBe('🔴 API indisponível · Ajuste de faturamento · VPS Linux');
+    expect(description).not.toContain('\n');
+    expect(telegramFailureText({ mode: 'claude', name: 'w2-project' }, 'Mac', 'auth')).toBe(
+      '🔴 Falha de login na API · w2-project · Mac'
+    );
   });
 
   it('marks usage limits in orange and all other failures in red', () => {
@@ -80,7 +81,7 @@ describe('Telegram alerts', () => {
       expect(url.href).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
       expect(JSON.parse(String(init.body))).toMatchObject({
         chat_id: Number(chatId),
-        text: '🟢 Teste de alertas do Codeman\nComputador: Mac',
+        text: '🟢 Teste de alertas · Mac',
       });
       await put({ enabled: false, token: '' });
       expect((await app.inject({ method: 'GET', url: path })).json().data.hasToken).toBe(false);
@@ -106,8 +107,8 @@ describe('Telegram alerts', () => {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(fetch).toHaveBeenCalledTimes(2);
       const messages = fetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)).text as string);
-      expect(messages[0]).toContain('A API do modelo está indisponível');
-      expect(messages[1]).toContain('A API recusou a autenticação');
+      expect(messages[0]).toContain('API indisponível');
+      expect(messages[1]).toContain('Falha de login na API');
       expect(messages.join('\n')).not.toContain('private provider text');
     } finally {
       alerts.stop();
@@ -163,7 +164,7 @@ describe('Telegram alerts', () => {
       expect(fetch).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(fetch).toHaveBeenCalledOnce();
-      expect(JSON.parse(String(fetch.mock.calls[0][1].body)).text).toContain('✅ Sessão finalizada (Codex)');
+      expect(JSON.parse(String(fetch.mock.calls[0][1].body)).text).toMatch(/^✅ Sessão encerrada · [^\n]+$/);
       alerts.idle(session);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(fetch).toHaveBeenCalledOnce();

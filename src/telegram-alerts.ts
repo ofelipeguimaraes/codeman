@@ -41,12 +41,13 @@ const QUIET_MS = 30_000;
 const RECHECK_MS = 5000;
 const API_ERROR_HINT =
   /■|API\s*Error|usage limit|hit your limit|not logged in|invalid API key|unexpected status|\/login/i;
+/** A few words each: an alert is a single line (emoji · what happened · session · host). */
 const FAILURE_TEXT: Record<Failure, string> = {
-  auth: 'A API recusou a autenticação. Confira o login ou a chave de API.',
-  limit: 'O limite de uso da API foi atingido.',
-  unavailable: 'A API do modelo está indisponível ou a conexão foi interrompida.',
-  api: 'A API do modelo retornou um erro e a solicitação não foi concluída.',
-  session: 'A sessão encontrou um erro e não conseguiu continuar.',
+  auth: 'Falha de login na API',
+  limit: 'Limite de uso atingido',
+  unavailable: 'API indisponível',
+  api: 'Erro na API',
+  session: 'Erro na sessão',
 };
 
 function isSupported(mode: string): boolean {
@@ -106,21 +107,25 @@ export function providerFailure(mode: string, frame: string): Failure | null {
 }
 
 function oneLine(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().slice(0, 500);
+  return text.replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
+function sessionLabel(session: Pick<AlertSession, 'name' | 'mode'>): string {
+  // The description is the same suffix the tab shows (see parseSessionPrefix in app.js).
+  const description = /^(?:w|s)\d+-[a-zA-Z0-9_-]+: (.+)$/s.exec(session.name)?.[1]?.trim();
+  return oneLine(description || session.name);
+}
+
+function alertLine(marker: string, what: string, session: Pick<AlertSession, 'name' | 'mode'>, host: string): string {
+  return `${marker} ${what} · ${sessionLabel(session)} · ${oneLine(host)}`;
 }
 
 export function telegramFailureText(session: Pick<AlertSession, 'name' | 'mode'>, host: string, kind: Failure): string {
-  // The description is the same suffix the tab shows (see parseSessionPrefix in app.js).
-  const description = /^(?:w|s)\d+-[a-zA-Z0-9_-]+: (.+)$/s.exec(session.name)?.[1]?.trim();
-  const harness = session.mode === 'codex' ? 'Codex' : 'Claude Code';
-  const marker = kind === 'limit' ? '🟠' : '🔴';
-  return `${marker} Falha na sessão (${harness})\nComputador: ${oneLine(host)}\nSessão: ${oneLine(description || session.name)}\nErro: ${FAILURE_TEXT[kind]}`;
+  return alertLine(kind === 'limit' ? '🟠' : '🔴', FAILURE_TEXT[kind], session, host);
 }
 
 function completionText(session: AlertSession, host: string): string {
-  const description = /^(?:w|s)\d+-[a-zA-Z0-9_-]+: (.+)$/s.exec(session.name)?.[1]?.trim();
-  const harness = session.mode === 'codex' ? 'Codex' : 'Claude Code';
-  return `✅ Sessão finalizada (${harness})\nComputador: ${oneLine(host)}\nSessão: ${oneLine(description || session.name)}\nNenhuma atividade em andamento.`;
+  return alertLine('✅', 'Sessão encerrada', session, host);
 }
 
 export class TelegramAlerts {
@@ -256,7 +261,7 @@ export class TelegramAlerts {
     const host = await this.hostTitle();
     if (!this.config.token || !this.config.chatId)
       return { ok: false, error: 'Salve o token do bot e o ID do chat primeiro.' };
-    return this.send(`🟢 Teste de alertas do Codeman\nComputador: ${oneLine(host)}`);
+    return this.send(`🟢 Teste de alertas · ${oneLine(host)}`);
   }
 
   private cancel(id: string): void {
