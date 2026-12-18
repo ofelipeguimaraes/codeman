@@ -2379,6 +2379,9 @@ window.CodemanPtBr = Object.freeze({
     'Estas opções pertencem à sessão selecionada e salvam à medida que as altera.',
   'Thinking Effort': 'Esforço de Pensamento',
   'Thinking…': 'Pensando…',
+  'Working…': 'Trabalhando…',
+  'Esc to interrupt': 'Esc para interromper',
+  'Ctrl+C to interrupt': 'Ctrl+C para interromper',
   'This case folder is not a git repository.': 'A pasta deste caso não é um repositório Git.',
   'This coding agent is not offered for this model.': 'Este agente de codificação não é oferecido para este modelo.',
   'This endpoint belongs to the model Codeman runs on this Mac. Change or remove it in the local model window.':

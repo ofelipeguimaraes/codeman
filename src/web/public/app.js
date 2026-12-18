@@ -3990,6 +3990,7 @@ class CodemanApp {
       if (data.id === this.activeSessionId) this._updateLocalEchoState();
     }
     this.onChatViewTurnEvent?.(data.id, false, data.keepAlive);
+    this.onReadingPaneSessionEvent?.(data.id);
     // Clear stuck detection timer, unless this is Codeman's own keep-alive turn, which is
     // no sign of life from the agent's side.
     const timer = data.keepAlive ? null : this.idleTimers.get(data.id);

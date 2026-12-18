@@ -73,9 +73,9 @@ const READING_PANE_DRAFT_KEY = 'codeman:readingPaneDraft:';
 /** Per session: the last `/clear` this device saw, and what the conversation held then. */
 const READING_PANE_RESET_KEY = 'codeman:readingPaneReset:';
 /** Lines of the CLI's screen the live card mirrors. */
-const READING_PANE_LIVE_LINES = 18;
+const READING_PANE_LIVE_LINES = 120;
 /** Rows of scrollback above the screen the live card may reach into. */
-const READING_PANE_LIVE_SCROLLBACK = 40;
+const READING_PANE_LIVE_SCROLLBACK = 120;
 /** A prompt upload (image-input.js / paste-image route) named in a prompt's text. */
 // The name ends at its own extension, so text typed right after it with no space
 // ("…paste-1-ab.pngNo canto…", a dictation app pasting behind the path) stays text.
@@ -88,7 +88,8 @@ const READING_PANE_PASTE_TAG = /<\/?pasted_content\b[^>]*>/g;
 const READING_PANE_COMPOSER_GLYPH = /^\s{0,2}[❯>›]/;
 const READING_PANE_RULE = /[─━═]{12,}/;
 /** A working line: a spinner glyph, a verb and an ellipsis, or an interrupt hint. */
-const READING_PANE_WORKING = /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏•]\s*\S.*(…|\.\.\.)|(esc|ctrl\+c) to interrupt/i;
+const READING_PANE_WORKING =
+  /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠀-⣿•]\s*(?:\S.*(?:…|\.\.\.)|(?:Working|Thinking)\b)|(esc|ctrl\+c) to interrupt/i;
 
 Object.assign(CodemanApp.prototype, {
   // ── Copy ────────────────────────────────────────────────────────────────
@@ -106,6 +107,26 @@ Object.assign(CodemanApp.prototype, {
   /** A line the CLI drew (a dialog's question or option), worded for display only. */
   _rpCliT(text) {
     return window.CodemanI18n?.cliText ? window.CodemanI18n.cliText(text) : text;
+  },
+
+  /** Translate UI activity without changing the terminal's text, timings or token counts. */
+  _rpWorkingT(text) {
+    if (!text) return this._rpT('Working…');
+    if ((window.CodemanI18n?.language || 'en') === 'en') return text;
+    const icon = text.match(/^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠀-⣿•]\s*/)?.[0] || '';
+    const action = text.slice(icon.length);
+    const start = action.indexOf('(');
+    const details = start < 0 ? '' : ` ${action.slice(start)}`;
+    const key = /^(Thinking|Cogitating|Pondering|Reasoning|Mulling|Contemplating)\b/i.test(action)
+      ? 'Thinking…'
+      : 'Working…';
+    return (
+      icon +
+      this._rpT(key) +
+      details
+        .replace(/esc to (?:interrupt|cancel)/gi, () => this._rpT('Esc to interrupt'))
+        .replace(/ctrl\+c to interrupt/gi, () => this._rpT('Ctrl+C to interrupt'))
+    );
   },
 
   /** `_readingPaneBackgroundWork()`'s English list ("2 shells, 1 monitor"), for display. */
@@ -304,6 +325,7 @@ Object.assign(CodemanApp.prototype, {
     this._readingPaneLastRead = Date.now();
     this._readingPanePollTimer = setInterval(() => {
       if (!this._readingPaneVisible() || document.visibilityState === 'hidden') return;
+      this._scheduleReadingPaneChrome(0);
       const session = this.sessions?.get(this.activeSessionId);
       const busy = session?.status === 'busy';
       if (busy || Date.now() - (this._readingPaneLastRead || 0) >= READING_PANE_IDLE_POLL_MS) {
@@ -866,7 +888,13 @@ Object.assign(CodemanApp.prototype, {
       aboveComposer = rules[1] - 1;
     }
     let working = '';
-    for (let y = aboveComposer, seen = 0; y >= 0 && y >= aboveComposer - 4 && seen < 3; y--) {
+    // Codex and other CLIs draw a prompt without Claude's pair of horizontal rules.
+    // It bounds the activity scan only; draft adoption still requires its own composer check.
+    if (!composer) {
+      const prompt = rows.findLastIndex((line) => READING_PANE_COMPOSER_GLYPH.test(line));
+      aboveComposer = prompt >= 0 ? prompt - 1 : last;
+    }
+    for (let y = aboveComposer, seen = 0; y >= 0 && y >= aboveComposer - 12 && seen < 6; y--) {
       const text = rows[y].trim();
       if (!text) continue;
       seen++;
@@ -1034,7 +1062,7 @@ Object.assign(CodemanApp.prototype, {
     const body = document.getElementById('readingPaneBody');
     const pinned = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 96;
     const waiting = this._readingPaneWaiting() || !!dialog;
-    const busy = !!working || session?.status === 'busy';
+    const busy = !!working || session?.status === 'busy' || session?.isWorking === true;
     // Work that goes on after the turn ended (a background shell, a monitor, a
     // subagent): the terminal and the conversation sit still, so the row says so.
     if (composer) this._readingPaneLastFooter = [...footer, ...tasks];
@@ -1049,8 +1077,7 @@ Object.assign(CodemanApp.prototype, {
       label.textContent = this._rpT('Waiting for your answer');
     } else if (busy) {
       row.dataset.state = 'working';
-      // The working line is the CLI's own, shown as it stands.
-      label.textContent = working || this._rpT('Thinking…');
+      label.textContent = this._rpWorkingT(working);
     } else if (background) {
       row.dataset.state = 'background';
       label.textContent = this._rpT('Working in the background… ({work})', { work: this._rpBackgroundT(background) });
@@ -1830,7 +1857,7 @@ Object.assign(CodemanApp.prototype, {
     // pre-paint script; following the attribute covers both without touching either.
     new MutationObserver(() => this.refreshReadingPane()).observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['data-skin'],
+      attributeFilter: ['data-skin', 'lang'],
     });
     // The history dock folds again on Esc or a click anywhere outside it.
     document.addEventListener('pointerdown', (e) => {

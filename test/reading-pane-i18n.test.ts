@@ -43,6 +43,23 @@ function makeDom(body = '') {
 const flush = (window: Window) => new Promise((resolve) => window.setTimeout(resolve, 0));
 
 describe('conversation view in Brazilian Portuguese', () => {
+  it.each(['chatgpt-like-light', 'claude-like-dark', 'gemini-like-light'])('translates activity in %s and changes back to English', (skin) => {
+    const { dom, window, app, api } = makeDom();
+    window.document.documentElement.dataset.skin = skin;
+    try {
+      const line = '• Working (24s • esc to interrupt)';
+      api.configure({ language: 'pt-BR' });
+      expect(app._rpWorkingT(line)).toBe('• Trabalhando… (24s • Esc para interromper)');
+      expect(app._rpWorkingT('✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)')).toBe('✻ Pensando… (12s · ↑ 1.2k tokens · Esc para interromper)');
+      expect(app._rpWorkingT('')).toBe('Trabalhando…');
+      api.configure({ language: 'en' });
+      expect(app._rpWorkingT(line)).toBe(line);
+      expect(app._rpWorkingT('')).toBe('Working…');
+      api.configure({ language: 'zh-CN' });
+      expect(app._rpWorkingT(line)).toContain('工作中…');
+    } finally { dom.window.close(); }
+  });
+
   it("translates the reply box's placeholder but never what is typed in it", async () => {
     const { dom, window, api } = makeDom(
       '<div class="reading-pane-composer-box"><textarea id="readingPaneInput" placeholder="Ask anything" aria-label="Message the agent"></textarea></div>'

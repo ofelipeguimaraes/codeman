@@ -147,6 +147,24 @@ describe('reading pane', () => {
     expect(read([])).toEqual({ working: '', footer: [], screen: [], screenRows: [], composer: false });
   });
 
+  it('reads activity above a Codex prompt without requiring Claude composer rules', () => {
+    const { _readTerminalChrome: read } = loadMixin('chatgpt-like-light');
+    const status = '• Working (24s • esc to interrupt)';
+    const result = read(['• Reading src/app.ts', '', status, '', '› ', '  gpt-6 high · ~/project']);
+    expect(result.working).toBe(status);
+    expect(result.composer).toBe(false);
+    expect(result.footer).toEqual([]);
+  });
+
+  it('retains the activity history beyond the old eighteen-line cutoff', () => {
+    const { _readTerminalChrome: read } = loadMixin('gemini-like-light');
+    const activity = Array.from({ length: 60 }, (_, i) => `Command progress ${i + 1}`);
+    const result = read([...activity, '⠋ Working… (10s)', '', '› ']);
+    expect(result.screen).toContain('Command progress 1');
+    expect(result.screen).toContain('Command progress 60');
+    expect(result.working).toBe('⠋ Working… (10s)');
+  });
+
   it('lies over the live terminal, hidden until a skin asks for it, loaded after app.js', () => {
     expect(html).toMatch(/<aside class="reading-pane" id="readingPane"[^>]*hidden>/);
     const wrap = html.indexOf('<div class="terminal-wrap">');

@@ -384,6 +384,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** SSE `transcript:update`: new transcript lines for `data.sessionId`. */
   _onChatViewTranscriptUpdate(data) {
+    this.onReadingPaneSessionEvent?.(data?.sessionId);
     if (data?.sessionId && data.sessionId === this._chatView?.sessionId && this._chatViewShowing()) {
       this._chatViewReload();
     }

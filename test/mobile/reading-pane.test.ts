@@ -27,6 +27,56 @@ describe('Conversation layout', () => {
     await stopTestServer(server);
   });
 
+  it('shows full live activity and localized working status in the ChatGPT, Claude and Gemini skins', async () => {
+    const context = await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
+    const workDir = await mkdtemp(join(tmpdir(), 'codeman-activity-locale-'));
+    let sessionId: string | undefined;
+    try {
+      const response = await context.request.post(`${baseUrl}/api/sessions`, { data: {
+        mode: 'codex', name: 'Conversation activity fixture', workingDir: workDir,
+      } });
+      expect(response.ok()).toBe(true);
+      sessionId = (await response.json()).data.session.id;
+      await context.request.put(`${baseUrl}/api/settings/preferences`, { data: { settings: { skin: 'chatgpt-like-light', language: 'pt-BR' } } });
+      const page = await context.newPage();
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+      await page.route('**/last-response?*', (route) => route.fulfill({ json: { data: { messages: [{ role: 'assistant', text: 'Fixture response' }] } } }));
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('body.app-loaded').waitFor();
+      await page.locator('#readingPane:not([hidden])').waitFor();
+      await page.evaluate(async (id) => {
+        const app = (window as any).app;
+        app.sessions.get(id).status = 'busy';
+        app.terminal.reset();
+        const lines = Array.from({ length: 60 }, (_, i) => `Command progress ${i + 1}`);
+        await new Promise<void>((resolve) => app.terminal.write([...lines, '• Working (24s • esc to interrupt)', '', '› '].join('\r\n'), resolve));
+        app._readingPaneLiveOpen = true;
+      }, sessionId);
+      for (const skin of ['chatgpt-like-light', 'claude-like-dark', 'gemini-like-light']) {
+        await page.evaluate((skin) => { document.documentElement.dataset.skin = skin; }, skin);
+        for (const language of ['pt-BR', 'en']) {
+          await page.evaluate((language) => {
+            (window as any).CodemanI18n.configure({ language });
+            (window as any).app._renderReadingPaneChrome();
+          }, language);
+          const label = page.locator('#readingPaneBody .rp-activity-text');
+          await label.waitFor();
+          expect(await label.textContent()).toContain(language === 'pt-BR' ? 'Trabalhando…' : 'Working');
+          expect(await label.textContent()).toContain(language === 'pt-BR' ? 'Esc para interromper' : 'esc to interrupt');
+          const live = page.locator('#readingPaneBody .rp-live-screen');
+          expect(await live.isVisible()).toBe(true);
+          expect(await live.textContent()).toContain('Command progress 1');
+          expect(await live.textContent()).toContain('Command progress 60');
+        }
+      }
+    } finally {
+      if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+      await context.close();
+      await rm(workDir, { recursive: true, force: true });
+    }
+  });
+
   it.each([390, 1440])('renders saved Codex question replies as readable bubbles at %ipx', async (width) => {
     const context = await (await getBrowser()).newContext({ viewport: { width, height: 820 } });
     const workingDir = await mkdtemp(join(tmpdir(), 'codeman-codex-replies-'));
