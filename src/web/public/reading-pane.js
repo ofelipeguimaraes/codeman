@@ -89,7 +89,7 @@ const READING_PANE_COMPOSER_GLYPH = /^\s{0,2}[❯>›]/;
 const READING_PANE_RULE = /[─━═]{12,}/;
 /** A working line: a spinner glyph, a verb and an ellipsis, or an interrupt hint. */
 const READING_PANE_WORKING =
-  /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠀-⣿•]\s*(?:\S.*(?:…|\.\.\.)|(?:Working|Thinking)\b)|(esc|ctrl\+c) to interrupt/i;
+  /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠀-⣿•]\s*(?:\S.*(?:…|\.\.\.)|(?:Working|Thinking)\b)|(esc|ctrl\+c) to interrupt|^(?:[•·] )?[A-Za-z].*\(\d+[hms][^)]*[•·] e[a-z ]{0,20}…$/i;
 
 Object.assign(CodemanApp.prototype, {
   // ── Copy ────────────────────────────────────────────────────────────────
@@ -126,6 +126,7 @@ Object.assign(CodemanApp.prototype, {
       details
         .replace(/esc to (?:interrupt|cancel)/gi, () => this._rpT('Esc to interrupt'))
         .replace(/ctrl\+c to interrupt/gi, () => this._rpT('Ctrl+C to interrupt'))
+        .replace(/\b(?:esc|es|e)[a-z ]{0,20}…$/gi, () => `${this._rpT('Esc to interrupt')})`)
     );
   },
 
@@ -1069,7 +1070,10 @@ Object.assign(CodemanApp.prototype, {
     const background =
       busy || waiting
         ? ''
-        : this._readingPaneBackgroundWork(this._readingPaneLastFooter || [], this._readingPaneRunningAgents?.() || 0);
+        : this._readingPaneBackgroundWork(
+            [...(this._readingPaneLastFooter || []), session?.watching || ''],
+            this._readingPaneRunningAgents?.() || 0
+          );
     const row = live.querySelector('.rp-activity');
     const label = live.querySelector('.rp-activity-text');
     if (waiting) {
@@ -1246,13 +1250,14 @@ Object.assign(CodemanApp.prototype, {
     const text = (Array.isArray(footer) ? footer : []).join('  ');
     const counts = new Map();
     const pattern =
-      /\b(\d+)\s+(shells?|monitors?|background tasks?|background jobs?|bash(?:es)?|local agents?|agents?|workflows?)\b/gi;
+      /\b(\d+)\s+(shells?|monitors?|background terminals?|background tasks?|background jobs?|bash(?:es)?|local agents?|agents?|workflows?)\b/gi;
     for (const match of text.matchAll(pattern)) {
       const n = Number(match[1]);
       if (!n) continue;
       let noun = match[2]
         .toLowerCase()
         .replace(/^bash(es)?$/, 'shell')
+        .replace(/^background terminals?$/, 'shell')
         .replace(/^local agents?$/, 'agent');
       noun = noun.replace(/(es|s)$/, '').replace(/^bash$/, 'shell');
       counts.set(noun, Math.max(counts.get(noun) || 0, n));

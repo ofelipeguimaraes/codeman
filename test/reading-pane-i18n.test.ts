@@ -50,6 +50,7 @@ describe('conversation view in Brazilian Portuguese', () => {
       const line = '• Working (24s • esc to interrupt)';
       api.configure({ language: 'pt-BR' });
       expect(app._rpWorkingT(line)).toBe('• Trabalhando… (24s • Esc para interromper)');
+      expect(app._rpWorkingT('Tracking sessions (32s • esc t…')).toBe('Trabalhando… (32s • Esc para interromper)');
       expect(app._rpWorkingT('✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)')).toBe('✻ Pensando… (12s · ↑ 1.2k tokens · Esc para interromper)');
       expect(app._rpWorkingT('')).toBe('Trabalhando…');
       api.configure({ language: 'en' });

@@ -67,6 +67,7 @@ describe('reading pane', () => {
     );
     expect(m._readingPaneBackgroundWork(['general-purpose · waiting on 1 shell · since 2:07 PM'])).toBe('1 shell');
     expect(m._readingPaneBackgroundWork(['1 background task'])).toBe('1 background task');
+    expect(m._readingPaneBackgroundWork(['2 background terminals'])).toBe('2 shells');
     expect(m._readingPaneBackgroundWork(['Opus 5.5 · ctx:7%'], 2)).toBe('2 agents');
     expect(m._readingPaneBackgroundWork(['Opus 5.5 · in:66,540 out:71 · ctx:7%'])).toBe('');
     expect(m._readingPaneBackgroundWork(['0 shells'])).toBe('');
@@ -154,6 +155,15 @@ describe('reading pane', () => {
     expect(result.working).toBe(status);
     expect(result.composer).toBe(false);
     expect(result.footer).toEqual([]);
+  });
+
+  it('reads an unprefixed Codex status when a narrow terminal clips the interrupt hint', () => {
+    const { _readTerminalChrome: read } = loadMixin('chatgpt-like-light');
+    const rule = '─'.repeat(44);
+    const title = 'Tracking sessions (32s • esc t…';
+    const result = read([title, '  └ Tip: Use ^x p to open presets.', '', rule, '› Ask Codex to do anything', rule, '  GPT-6.1-Sol high · ~/project']);
+    expect(result.working).toBe(title);
+    expect(result.composer).toBe(true);
   });
 
   it('retains the activity history beyond the old eighteen-line cutoff', () => {

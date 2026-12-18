@@ -77,6 +77,62 @@ describe('Conversation layout', () => {
     }
   });
 
+  it('carries a clipped Codex work indicator from the server to conversation and home', async () => {
+    const context = await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
+    const workDir = await mkdtemp(join(tmpdir(), 'codeman-clipped-work-'));
+    let sessionId: string | undefined;
+    let session: any;
+    let originalMux: any;
+    let originalMuxSession: any;
+    try {
+      const response = await context.request.post(`${baseUrl}/api/sessions`, { data: {
+        mode: 'codex', name: 'Clipped work indicator fixture', workingDir: workDir,
+      } });
+      expect(response.ok()).toBe(true);
+      sessionId = (await response.json()).data.session.id;
+      await context.request.put(`${baseUrl}/api/settings/preferences`, { data: { settings: { skin: 'chatgpt-like-light', language: 'pt-BR' } } });
+      const page = await context.newPage();
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+      await page.route('**/last-response?*', (route) => route.fulfill({ json: { data: { messages: [{ role: 'assistant', text: 'Fixture response' }] } } }));
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('body.app-loaded').waitFor();
+      await page.locator('#readingPane:not([hidden])').waitFor();
+
+      // Feed the real Session detector; do not set the browser's working state by hand.
+      session = (server as any).sessions.get(sessionId);
+      originalMux = session._mux;
+      originalMuxSession = session._muxSession;
+      const rule = '─'.repeat(44);
+      const title = 'Tracking sessions (32s • esc t…';
+      const frame = [title, '  └ Tip: Use ^x p to open presets.', '', rule, '› Ask Codex to do anything', rule, '  GPT-6.1-Sol high · ~/project'].join('\n');
+      session._mux = { capturePaneText: () => frame, isAvailable: () => true };
+      session._muxSession = { muxName: 'fixture-clipped', sessionId, createdAt: Date.now() };
+      for (let i = 0; i < 3; i++) {
+        session._handleTerminalOutput('\x1b[2J\x1b[H' + frame.replace(/\n/g, '\r\n'));
+        session._detectInteractiveActivity('›');
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+      await page.waitForTimeout(5000);
+      expect(session.status).toBe('busy');
+      const activity = page.locator('#readingPaneBody .rp-activity-text');
+      await activity.waitFor();
+      expect(await activity.textContent()).toContain('Trabalhando');
+      expect(await activity.textContent()).toContain('32s');
+      expect(await activity.textContent()).toContain('Esc para interromper');
+      await page.evaluate(() => (window as any).app.goHome());
+      const row = page.locator(`.home-sessions-row[data-hs-session="${sessionId}"]`);
+      await row.waitFor();
+      expect(await row.evaluate((el) => el.classList.contains('home-sessions-row--working'))).toBe(true);
+      expect(await page.locator(`.session-tab[data-id="${sessionId}"]`).evaluate((el) => el.classList.contains('tab-working'))).toBe(true);
+    } finally {
+      if (session) { session._mux = originalMux; session._muxSession = originalMuxSession; }
+      if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+      await context.close();
+      await rm(workDir, { recursive: true, force: true });
+    }
+  }, 60000);
+
   it.each([390, 1440])('renders saved Codex question replies as readable bubbles at %ipx', async (width) => {
     const context = await (await getBrowser()).newContext({ viewport: { width, height: 820 } });
     const workingDir = await mkdtemp(join(tmpdir(), 'codeman-codex-replies-'));
