@@ -84,6 +84,46 @@ function sessionMap(list: Array<Record<string, any>>) {
 }
 
 describe('home sessions column: model', () => {
+  it('keeps scripts, tests and monitored work active only in the home classification', () => {
+    const app = loadHomeSessionsApp({
+      sessions: sessionMap([
+        { id: 'shell', watching: '1 background terminal' },
+        { id: 'tests', taskStats: { running: 1 } },
+        { id: 'tool' },
+        { id: 'quiet' },
+      ]),
+      sessionOrder: ['shell', 'tests', 'tool', 'quiet'],
+      projectInsights: new Map([['tool', [{ id: 't1', status: 'running' }]]]),
+    });
+    const rows = () => Object.fromEntries(app.buildHomeSessionRows().map((row: any) => [row.id, row.state]));
+    expect(rows()).toEqual({ shell: 'working', tests: 'working', tool: 'working', quiet: 'idle' });
+    // The rich sidebar and other state consumers keep their original interpretation.
+    expect(app._mobileOverviewState(app.sessions.get('shell'))).toBe('idle');
+    expect(app._mobileOverviewState(app.sessions.get('tests'))).toBe('idle');
+    app.sessions.get('shell').watching = '';
+    app.sessions.get('tests').taskStats.running = 0;
+    app.projectInsights.get('tool')[0].status = 'completed';
+    expect(rows()).toEqual({ shell: 'idle', tests: 'idle', tool: 'idle', quiet: 'idle' });
+  });
+
+  it('does not let an idle hook hide background work or override real questions and exits', () => {
+    const app = loadHomeSessionsApp({
+      sessions: sessionMap([
+        { id: 'background', watching: '1 monitor' },
+        { id: 'question', watching: '1 monitor' },
+        { id: 'ended', paneExit: { status: 0 }, watching: '1 monitor' },
+      ]),
+      pendingHooks: new Map([
+        ['background', new Set(['idle_prompt'])],
+        ['question', new Set(['permission_prompt'])],
+      ]),
+    });
+    const rows = Object.fromEntries(app.buildHomeSessionRows().map((row: any) => [row.id, row]));
+    expect(rows.background.state).toBe('working');
+    expect(rows.question.state).toBe('needs');
+    expect(app._homeSessionHasBackgroundWork(app.sessions.get('ended'))).toBe(false);
+  });
+
   it('hoists a session blocked on you, and keeps its badge on the TAB index', () => {
     // The badge names the Alt+N shortcut, so a sorted rail shows 2,1,3 rather
     // than renumbering itself 1,2,3 and lying about which key selects what.

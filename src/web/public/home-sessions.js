@@ -221,7 +221,7 @@ Object.assign(CodemanApp.prototype, {
     const rows = ids.map((id, orderIndex) => {
       const session = this.sessions.get(id);
       const matched = this._mobileOverviewCaseFor(session.workingDir, cases);
-      const state = this._mobileOverviewState(session, this.pendingHooks?.get(id));
+      const state = this._mobileOverviewState(session, this.pendingHooks?.get(id), true);
       // Guarded: a stale cached mobile-overview.js may predate the helper.
       const exit = this._mobileOverviewExit ? this._mobileOverviewExit(state, session) : null;
       const mode = session.mode || 'claude';

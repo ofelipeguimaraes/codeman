@@ -155,13 +155,35 @@ Object.assign(CodemanApp.prototype, {
    * @param {Set<string>|undefined} hooks pending hook types for that session
    * @returns {'needs'|'error'|'waiting'|'working'|'idle'|'done'}
    */
-  _mobileOverviewState(session, hooks) {
+  _mobileOverviewState(session, hooks, home = false) {
     if (hooks && (hooks.has('permission_prompt') || hooks.has('elicitation_dialog'))) return 'needs';
     if (session.status === 'error') return 'error';
+    // Home alone includes background work. Other callers keep their existing state semantics.
+    if (
+      home &&
+      !session.paneExit &&
+      session.status !== 'stopped' &&
+      (session.isWorking || this._homeSessionHasBackgroundWork(session))
+    )
+      return 'working';
     if (hooks && hooks.has('idle_prompt')) return 'waiting';
     if (session.status === 'busy') return 'working';
     if (session.status === 'stopped') return 'done';
     return 'idle';
+  },
+
+  /** Existing activity signals, for the home lists and tab animation only. */
+  _homeSessionHasBackgroundWork(session) {
+    if (session.paneExit || session.status === 'stopped' || session.status === 'error') return false;
+    if (session.watching || session.taskStats?.running > 0) return true;
+    if ((this.projectInsights?.get(session.id) || []).some((tool) => tool.status === 'running')) return true;
+    for (const agent of this.subagents?.values() || []) {
+      const belongs =
+        (session.claudeSessionId && agent.sessionId === session.claudeSessionId) ||
+        this.subagentParentMap?.get(agent.agentId) === session.id;
+      if (belongs && agent.status === 'active') return true;
+    }
+    return false;
   },
 
   /**
@@ -259,7 +281,7 @@ Object.assign(CodemanApp.prototype, {
 
     const rows = sessions.map((session) => {
       const matched = this._mobileOverviewCaseFor(session.workingDir, cases);
-      const state = this._mobileOverviewState(session, pendingHooks.get && pendingHooks.get(session.id));
+      const state = this._mobileOverviewState(session, pendingHooks.get && pendingHooks.get(session.id), true);
       const exit = this._mobileOverviewExit(state, session);
       const orderIndex = order.indexOf(session.id);
       return {

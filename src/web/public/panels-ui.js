@@ -1598,6 +1598,8 @@ Object.assign(CodemanApp.prototype, {
   },
 
   renderSubagentPanel() {
+    this.renderSessionTabs?.();
+    this._refreshMobileOverviewIfVisible?.();
     // The conversation view's subagent cards follow the same events (reading-pane-agents.js).
     this.renderReadingPaneAgents?.();
     // Debounce renders at 150ms to prevent excessive DOM updates from rapid subagent events
@@ -2580,6 +2582,8 @@ Object.assign(CodemanApp.prototype, {
     tools.push(tool);
     this.projectInsights.set(sessionId, tools);
     this.renderProjectInsightsPanel();
+    this.renderSessionTabs?.();
+    this._refreshMobileOverviewIfVisible?.();
   },
 
   handleBashToolEnd(sessionId, tool) {
@@ -2589,6 +2593,8 @@ Object.assign(CodemanApp.prototype, {
       existing.status = 'completed';
     }
     this.renderProjectInsightsPanel();
+    this.renderSessionTabs?.();
+    this._refreshMobileOverviewIfVisible?.();
     // Remove after a short delay
     setTimeout(() => {
       const current = this.projectInsights.get(sessionId) || [];
@@ -2600,6 +2606,8 @@ Object.assign(CodemanApp.prototype, {
   handleBashToolsUpdate(sessionId, tools) {
     this.projectInsights.set(sessionId, tools);
     this.renderProjectInsightsPanel();
+    this.renderSessionTabs?.();
+    this._refreshMobileOverviewIfVisible?.();
   },
 
   renderProjectInsightsPanel() {
