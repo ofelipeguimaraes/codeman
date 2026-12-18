@@ -415,6 +415,41 @@ describe('Session interactive idle detection', () => {
     expect(events).toEqual(['working', 'idle']);
     expect(session.status).toBe('idle');
   });
+
+  it.each([
+    'Tracking sessions (32s • esc t…',
+    'Preparing session status check (32s • esc t…',
+    'Tracking sessions (2m 49s • esc to interru…',
+    'Tracking sessions (1h 2m 49s • e…',
+  ])('keeps a quiet Codex tool call working with a clipped status: %s', (title) => {
+    vi.useFakeTimers();
+    const rule = '─'.repeat(44);
+    let screen = `${title}\n  └ Tip: Use ^x p to open presets.\n\n${rule}\n› Ask Codex to do anything\n${rule}\n  GPT-6.1-Sol high · ~/project\n  ← for agents · ? for shortcuts\n`;
+    const session = withFakePane(() => screen, 'codex');
+    for (let i = 0; i < 3; i++) {
+      feed(session, CODEX_COMPOSER_REPAINT);
+      vi.advanceTimersByTime(1000);
+    }
+    vi.advanceTimersByTime(30_000);
+    expect(session.status).toBe('busy');
+    expect(session.isWorking).toBe(true);
+    screen = CODEX_FINISHED;
+    vi.advanceTimersByTime(20_000);
+    expect(session.status).toBe('idle');
+  });
+
+  it('does not treat a clipped status quoted earlier in the transcript as current work', () => {
+    vi.useFakeTimers();
+    const quoted = 'Tracking sessions (32s • esc t…';
+    const prose = Array.from({ length: 10 }, (_, i) => `Explanation line ${i + 1}`).join('\n');
+    const session = withFakePane(`${quoted}\n${prose}\n${CODEX_FINISHED}`, 'codex');
+    for (let i = 0; i < 3; i++) {
+      feed(session, CODEX_COMPOSER_REPAINT);
+      vi.advanceTimersByTime(1000);
+    }
+    vi.advanceTimersByTime(30_000);
+    expect(session.status).toBe('idle');
+  });
 });
 
 /**
