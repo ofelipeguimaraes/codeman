@@ -9,7 +9,11 @@ import { parseClaudeUsage, readClaudePlanUsage } from '../src/claude-plan-usage.
 const ORIG = process.env.CLAUDE_CONFIG_DIR;
 let dir: string | null = null;
 
-function login(accessToken: string, expiresAt: number, plan: { subscriptionType?: string; rateLimitTier?: string } = {}) {
+function login(
+  accessToken: string,
+  expiresAt: number,
+  plan: { subscriptionType?: string; rateLimitTier?: string } = {}
+) {
   dir = mkdtempSync(join(tmpdir(), 'claude-usage-'));
   writeFileSync(join(dir, '.credentials.json'), JSON.stringify({ claudeAiOauth: { accessToken, expiresAt, ...plan } }));
   process.env.CLAUDE_CONFIG_DIR = dir;
@@ -23,6 +27,74 @@ afterEach(() => {
 });
 
 describe('Claude plan usage', () => {
+  it('detects an upgrade even while the local login still reports the old tier', async () => {
+    login('tok-ok', Date.now() + 3_600_000, { subscriptionType: 'max', rateLimitTier: 'default_claude_max_5x' });
+    const fetchImpl = vi.fn(
+      async (url: string) =>
+        new Response(
+          JSON.stringify(
+            url.endsWith('/profile')
+              ? { organization: { organization_type: 'claude_max', rate_limit_tier: 'default_claude_max_20x' } }
+              : { five_hour: { utilization: 42, resets_at: '2026-11-30T08:00:00Z' } }
+          )
+        )
+    );
+    expect(await readClaudePlanUsage(fetchImpl as unknown as typeof fetch)).toMatchObject({
+      planName: 'Max 20x',
+      usage: { fiveHour: { usedPercentage: 42 } },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('uses the current display name when the provider renames the subscription', async () => {
+    login('tok-ok', Date.now() + 3_600_000);
+    const fetchImpl = async () =>
+      new Response(
+        JSON.stringify({
+          organization: {
+            plan_display_name: 'Ultra',
+            organization_type: 'claude_max',
+            rate_limit_tier: 'default_claude_max_20x',
+          },
+        })
+      );
+    expect(await readClaudePlanUsage(fetchImpl as typeof fetch)).toEqual({ planName: 'Ultra', usage: null });
+  });
+
+  it.each(['error', 'malformed', 'unavailable'])(
+    'retains usage and the cached plan if the profile is %s',
+    async (failure) => {
+      login('tok-ok', Date.now() + 3_600_000, { subscriptionType: 'pro' });
+      const fetchImpl = async (url: string) => {
+        if (url.endsWith('/profile')) {
+          if (failure === 'error') throw new Error('offline');
+          if (failure === 'malformed') return new Response('invalid json');
+          return new Response('', { status: 403 });
+        }
+        return new Response(JSON.stringify({ five_hour: { utilization: 42, resets_at: '2026-11-30T08:00:00Z' } }));
+      };
+      expect(await readClaudePlanUsage(fetchImpl as typeof fetch)).toMatchObject({
+        planName: 'Pro',
+        usage: { fiveHour: { usedPercentage: 42 } },
+      });
+    }
+  );
+
+  it.each(['error', 'rate-limited'])('updates the plan even if the quota endpoint is %s', async (failure) => {
+    login('tok-ok', Date.now() + 3_600_000, { subscriptionType: 'pro' });
+    const fetchImpl = async (url: string) => {
+      if (url.endsWith('/profile'))
+        return new Response(
+          JSON.stringify({
+            organization: { organization_type: 'claude_max', rate_limit_tier: 'default_claude_max_20x' },
+          })
+        );
+      if (failure === 'error') throw new Error('offline');
+      return new Response('', { status: 429 });
+    };
+    expect(await readClaudePlanUsage(fetchImpl as typeof fetch)).toEqual({ planName: 'Max 20x', usage: null });
+  });
+
   it('maps five_hour and seven_day to the chip windows', () => {
     const t = parseClaudeUsage({
       five_hour: { utilization: 10, resets_at: '2026-11-30T08:00:00+00:00' },

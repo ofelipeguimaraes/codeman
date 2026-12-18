@@ -20,6 +20,7 @@ import { claudeCredentialsPath, parseClaudeCredentials, type ClaudeOAuthCredenti
 import type { StatusTelemetry, UsageWindow } from './usage-telemetry.js';
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
+const PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile';
 const KEYCHAIN_SERVICE = 'Claude Code-credentials';
 
 function readKeychain(): Promise<string | null> {
@@ -47,7 +48,10 @@ async function readClaudeLogin(): Promise<ClaudeOAuthCredentials | null> {
   return login;
 }
 
-function claudePlanName({ subscriptionType, rateLimitTier }: ClaudeOAuthCredentials): string | undefined {
+function claudePlanName({
+  subscriptionType,
+  rateLimitTier,
+}: Pick<ClaudeOAuthCredentials, 'subscriptionType' | 'rateLimitTier'>): string | undefined {
   switch (subscriptionType) {
     case 'max':
       if (rateLimitTier === 'default_claude_max_5x') return 'Max 5x';
@@ -63,6 +67,27 @@ function claudePlanName({ subscriptionType, rateLimitTier }: ClaudeOAuthCredenti
       return 'Free';
     default:
       return undefined;
+  }
+}
+
+/** A login's cached tier can lag behind upgrades; prefer the current account profile. */
+async function readProfilePlanName(fetchImpl: typeof fetch, init: RequestInit): Promise<string | undefined> {
+  try {
+    const res = await fetchImpl(PROFILE_URL, init);
+    if (!res.ok) return undefined;
+    const profile = (await res.json()) as {
+      organization?: { plan_display_name?: unknown; organization_type?: unknown; rate_limit_tier?: unknown };
+    } | null;
+    const org = profile?.organization;
+    const display = org?.plan_display_name;
+    if (typeof display === 'string' && display.trim()) return display.trim().slice(0, 60);
+    return claudePlanName({
+      subscriptionType:
+        typeof org?.organization_type === 'string' ? org.organization_type.replace(/^claude_/, '') : undefined,
+      rateLimitTier: typeof org?.rate_limit_tier === 'string' ? org.rate_limit_tier : undefined,
+    });
+  } catch {
+    return undefined;
   }
 }
 
@@ -127,17 +152,20 @@ export async function readClaudePlanUsage(
   fetchImpl: typeof fetch = fetch
 ): Promise<{ planName: string | undefined; usage: StatusTelemetry | null }> {
   const login = await readClaudeLogin();
-  const planName = login ? claudePlanName(login) : undefined;
+  let planName = login ? claudePlanName(login) : undefined;
   let usage: StatusTelemetry | null = null;
   if (!login?.accessToken) return { planName, usage };
+  const init = {
+    headers: { Authorization: `Bearer ${login.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' },
+    signal: AbortSignal.timeout(15_000),
+  };
+  const profilePlanName = readProfilePlanName(fetchImpl, init);
   try {
-    const res = await fetchImpl(USAGE_URL, {
-      headers: { Authorization: `Bearer ${login.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' },
-      signal: AbortSignal.timeout(15_000),
-    });
+    const res = await fetchImpl(USAGE_URL, init);
     if (res.ok) usage = parseClaudeUsage(await res.json());
   } catch {
     // An existing quota can still be updated by the statusline or the next account poll.
   }
+  planName = (await profilePlanName) ?? planName;
   return { planName, usage };
 }
