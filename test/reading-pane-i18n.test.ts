@@ -51,6 +51,7 @@ describe('conversation view in Brazilian Portuguese', () => {
       api.configure({ language: 'pt-BR' });
       expect(app._rpWorkingT(line)).toBe('• Trabalhando… (24s • Esc para interromper)');
       expect(app._rpWorkingT('Tracking sessions (32s • esc t…')).toBe('Trabalhando… (32s • Esc para interromper)');
+      expect(app._rpWorkingT('Checking post-restart session fields (11m 0…')).toBe('Trabalhando… (11m 0…)');
       expect(app._rpWorkingT('✻ Cogitating… (12s · ↑ 1.2k tokens · esc to interrupt)')).toBe('✻ Pensando… (12s · ↑ 1.2k tokens · Esc para interromper)');
       expect(app._rpWorkingT('')).toBe('Trabalhando…');
       api.configure({ language: 'en' });

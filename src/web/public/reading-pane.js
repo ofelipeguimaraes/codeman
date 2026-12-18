@@ -89,7 +89,7 @@ const READING_PANE_COMPOSER_GLYPH = /^\s{0,2}[❯>›]/;
 const READING_PANE_RULE = /[─━═]{12,}/;
 /** A working line: a spinner glyph, a verb and an ellipsis, or an interrupt hint. */
 const READING_PANE_WORKING =
-  /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠀-⣿•]\s*(?:\S.*(?:…|\.\.\.)|(?:Working|Thinking)\b)|(esc|ctrl\+c) to interrupt|^(?:[•·] )?[A-Za-z].*\(\d+[hms][^)]*[•·] e[a-z ]{0,20}…$/i;
+  /^[✻✽✶✳✢✺✹·*⏺◐◓◑◒⠀-⣿•]\s*(?:\S.*(?:…|\.\.\.)|(?:Working|Thinking)\b)|(esc|ctrl\+c) to interrupt|^(?:[•·] )?[A-Za-z].*\(\d[0-9hms ]{0,30}[^)]{0,40}…$/i;
 
 Object.assign(CodemanApp.prototype, {
   // ── Copy ────────────────────────────────────────────────────────────────
@@ -127,6 +127,7 @@ Object.assign(CodemanApp.prototype, {
         .replace(/esc to (?:interrupt|cancel)/gi, () => this._rpT('Esc to interrupt'))
         .replace(/ctrl\+c to interrupt/gi, () => this._rpT('Ctrl+C to interrupt'))
         .replace(/\b(?:esc|es|e)[a-z ]{0,20}…$/gi, () => `${this._rpT('Esc to interrupt')})`)
+        .replace(/…$/, '…)')
     );
   },
 

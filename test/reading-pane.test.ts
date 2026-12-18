@@ -157,10 +157,9 @@ describe('reading pane', () => {
     expect(result.footer).toEqual([]);
   });
 
-  it('reads an unprefixed Codex status when a narrow terminal clips the interrupt hint', () => {
+  it.each(['Tracking sessions (32s • esc t…', 'Checking post-restart session fields (11m 0…'])('reads a clipped Codex status: %s', (title) => {
     const { _readTerminalChrome: read } = loadMixin('chatgpt-like-light');
     const rule = '─'.repeat(44);
-    const title = 'Tracking sessions (32s • esc t…';
     const result = read([title, '  └ Tip: Use ^x p to open presets.', '', rule, '› Ask Codex to do anything', rule, '  GPT-6.1-Sol high · ~/project']);
     expect(result.working).toBe(title);
     expect(result.composer).toBe(true);

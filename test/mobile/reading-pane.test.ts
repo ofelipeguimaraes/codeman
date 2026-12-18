@@ -104,7 +104,7 @@ describe('Conversation layout', () => {
       originalMux = session._mux;
       originalMuxSession = session._muxSession;
       const rule = '─'.repeat(44);
-      const title = 'Tracking sessions (32s • esc t…';
+      const title = 'Checking post-restart session fields (11m 0…';
       const frame = [title, '  └ Tip: Use ^x p to open presets.', '', rule, '› Ask Codex to do anything', rule, '  GPT-6.1-Sol high · ~/project'].join('\n');
       session._mux = { capturePaneText: () => frame, isAvailable: () => true };
       session._muxSession = { muxName: 'fixture-clipped', sessionId, createdAt: Date.now() };
@@ -118,8 +118,7 @@ describe('Conversation layout', () => {
       const activity = page.locator('#readingPaneBody .rp-activity-text');
       await activity.waitFor();
       expect(await activity.textContent()).toContain('Trabalhando');
-      expect(await activity.textContent()).toContain('32s');
-      expect(await activity.textContent()).toContain('Esc para interromper');
+      expect(await activity.textContent()).toContain('11m 0…');
       await page.evaluate(() => (window as any).app.goHome());
       const row = page.locator(`.home-sessions-row[data-hs-session="${sessionId}"]`);
       await row.waitFor();

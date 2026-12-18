@@ -797,9 +797,10 @@ const CODEX: CliEntry = {
     workDetect: {
       promptGlyph: '›',
       // Narrow panes clip the right edge of Codex's unprefixed status title, e.g.
-      // "Tracking sessions (32s • esc t…)". Its elapsed time and interrupted hint,
-      // immediately above the composer (with room for a tip), still prove work.
-      workingLine: String.raw`[Ee]sc to interrupt|(?:^|\n) {0,4}(?:[•·] )?[A-Za-z][^\n]*\(\d+[hms][^)\n]*[•·] [Ee][a-z ]{0,20}…(?=\n(?:[^\n]{0,160}\n){0,6} {0,2}›)`,
+      // "Tracking sessions (32s • esc t…)" or "Checking session fields (11m 0…)".
+      // Its elapsed-time band immediately above the composer (with room for a tip)
+      // still proves work even when the interrupt hint has disappeared altogether.
+      workingLine: String.raw`[Ee]sc to interrupt|(?:^|\n) {0,4}(?:[•·] )?[A-Za-z][^\n]{0,160}\(\d[0-9hms ]{0,30}[^)\n]{0,40}…(?=\n(?:[^\n]{0,160}\n){0,6} {0,2}›)`,
       watchingLine: String.raw`^\s{0,4}(\d+ background terminals?) running · /ps to view · /stop to close$`,
       watchingLines: 4,
       blockedLine: String.raw`(?:^|\n) {0,4}› \d\. [\s\S]*\n {2}(?:Press enter to confirm|tab (?:to add|or esc to clear) notes|enter continue)(?:[^\n]|\n {2}(?=[a-z←])){0,120}(?:cancel|interrupt|quit|back|answer|all)$`,

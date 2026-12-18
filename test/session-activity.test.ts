@@ -421,6 +421,8 @@ describe('Session interactive idle detection', () => {
     'Preparing session status check (32s • esc t…',
     'Tracking sessions (2m 49s • esc to interru…',
     'Tracking sessions (1h 2m 49s • e…',
+    'Checking post-restart session fields (11m 0…',
+    'Checking post-restart session fields (0…',
   ])('keeps a quiet Codex tool call working with a clipped status: %s', (title) => {
     vi.useFakeTimers();
     const rule = '─'.repeat(44);
