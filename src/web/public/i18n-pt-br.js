@@ -2580,12 +2580,12 @@ window.CodemanPtBr = Object.freeze({
   'Waiting for transcription': 'Aguardando transcrição',
   'Transcript ready to review': 'Transcrição pronta para revisão',
   'Could not save Telegram settings.': 'Não foi possível salvar as configurações do Telegram.',
-  'Get alerts in Portuguese for Codex and Claude Code, even when Codeman is closed on your devices.':
-    'Receba alertas em português do Codex e do Claude Code, mesmo com as abas do Codeman fechadas.',
+  'Only completed work and API failures, after 30 seconds with no active tools or background tasks. Off by default.':
+    'Somente trabalho concluído e falhas da API, após 30 segundos sem ferramentas ou tarefas em segundo plano. Desativado por padrão.',
   'Last Telegram delivery succeeded.': 'O último alerta foi entregue ao Telegram.',
   'Remove the saved Telegram bot token and turn off alerts?':
     'Remover o token do bot do Telegram e desligar os alertas?',
-  'Send session errors to Telegram': 'Enviar erros de sessão para o Telegram',
+  'Notify when sessions stop': 'Avisar quando as sessões pararem',
   'Start the bot in Telegram before sending a test.':
     'Abra a conversa com o bot no Telegram e toque em Iniciar antes do teste.',
   'Telegram chat ID': 'ID do chat do Telegram',
