@@ -67,6 +67,47 @@ async function saveSkin(page: Page, skin: string) {
   await page.evaluate('app.saveAppSettings()');
 }
 
+it('shows a subscription upgrade in desktop and phone readings, including quota outages', async () => {
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const context = await (await getBrowser()).newContext({
+      viewport,
+      isMobile: viewport.width < 1000,
+      hasTouch: viewport.width < 1000,
+    });
+    try {
+      const page = await context.newPage();
+      await open(page);
+      for (const planName of ['Max 5x', 'Max 20x', 'Ultra']) {
+        await page.evaluate((planName) => {
+          (window as any).app.updatePlanUsageChip({
+            planName,
+            sevenDay: { usedPercentage: 20, resetAt: Date.now() + 3600_000 },
+          });
+        }, planName);
+        const chip = page.locator('#planUsageChip');
+        const panel = page.locator('#mobilePlanUsageRows');
+        expect(await chip.locator('.pu-plan').textContent()).toBe(` (${planName})`);
+        expect(await panel.locator('.pu-plan').textContent()).toBe(` (${planName})`);
+        expect(await chip.getAttribute('title')).toContain(`Claude (${planName}) plan usage`);
+        if (viewport.width > 1000) expect(await chip.locator('.pu-plan').isVisible()).toBe(true);
+        else {
+          await page.locator('.btn-mobile-plan-usage').tap();
+          expect(await panel.locator('.pu-plan').isVisible()).toBe(true);
+          await page.keyboard.press('Escape');
+        }
+      }
+      await page.evaluate(() => (window as any).app.updatePlanUsageChip({ planName: 'Max 20x' }));
+      expect(await page.locator('#mobilePlanUsageRows .pu-plan').textContent()).toBe(' (Max 20x)');
+      expect(await page.locator('#mobilePlanUsageRows .pu-val').count()).toBe(0);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 it('saves desktop layouts and provider selection while keeping the phone popover intact', async () => {
   const desktop = await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
   const phone = await createDeviceContext(REPRESENTATIVE_DEVICES['standard-phone'], 'webkit');
