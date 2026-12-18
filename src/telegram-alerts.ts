@@ -5,10 +5,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { plainFrame } from './session-submit-verifier.js';
 import type { WebhookFetch } from './webhook-notify.js';
 
+export type AlertLanguage = 'pt-BR' | 'en' | 'zh-CN';
+
 interface TelegramConfig {
   enabled: boolean;
   token: string;
   chatId: string;
+  language: AlertLanguage;
 }
 
 interface AlertSession {
@@ -34,7 +37,8 @@ interface PendingAlert {
 type Failure = 'auth' | 'limit' | 'unavailable' | 'api' | 'session';
 type Delivery = { ok: true } | { ok: false; error: string };
 
-const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '' };
+export const ALERT_LANGUAGES: readonly AlertLanguage[] = ['pt-BR', 'en', 'zh-CN'];
+const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '', language: 'pt-BR' };
 const TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const CHAT_ID = /^-?[1-9]\d{0,15}$/;
 const QUIET_MS = 30_000;
@@ -42,13 +46,39 @@ const RECHECK_MS = 5000;
 const API_ERROR_HINT =
   /■|API\s*Error|usage limit|hit your limit|not logged in|invalid API key|unexpected status|\/login/i;
 /** A few words each: an alert is a single line (emoji · what happened · session · host). */
-const FAILURE_TEXT: Record<Failure, string> = {
-  auth: 'Falha de login na API',
-  limit: 'Limite de uso atingido',
-  unavailable: 'API indisponível',
-  api: 'Erro na API',
-  session: 'Erro na sessão',
+const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test', string>> = {
+  'pt-BR': {
+    complete: 'Trabalho concluído',
+    auth: 'Falha de login na API',
+    limit: 'Limite de uso atingido',
+    unavailable: 'API fora do ar',
+    api: 'Erro na API',
+    session: 'Erro na sessão',
+    test: 'Teste de alertas',
+  },
+  en: {
+    complete: 'Work done',
+    auth: 'API login failed',
+    limit: 'Usage limit reached',
+    unavailable: 'API is down',
+    api: 'API error',
+    session: 'Session error',
+    test: 'Alert test',
+  },
+  'zh-CN': {
+    complete: '工作已完成',
+    auth: 'API 登录失败',
+    limit: '已达使用上限',
+    unavailable: 'API 不可用',
+    api: 'API 出错',
+    session: '会话出错',
+    test: '提醒测试',
+  },
 };
+
+function isLanguage(value: unknown): value is AlertLanguage {
+  return typeof value === 'string' && (ALERT_LANGUAGES as readonly string[]).includes(value);
+}
 
 function isSupported(mode: string): boolean {
   return mode === 'codex' || mode === 'claude';
@@ -120,12 +150,21 @@ function alertLine(marker: string, what: string, session: Pick<AlertSession, 'na
   return `${marker} ${what} · ${sessionLabel(session)} · ${oneLine(host)}`;
 }
 
-export function telegramFailureText(session: Pick<AlertSession, 'name' | 'mode'>, host: string, kind: Failure): string {
-  return alertLine(kind === 'limit' ? '🟠' : '🔴', FAILURE_TEXT[kind], session, host);
+export function telegramFailureText(
+  session: Pick<AlertSession, 'name' | 'mode'>,
+  host: string,
+  kind: Failure,
+  language: AlertLanguage = 'pt-BR'
+): string {
+  return alertLine(kind === 'limit' ? '🟠' : '🔴', ALERT_TEXT[language][kind], session, host);
 }
 
-function completionText(session: AlertSession, host: string): string {
-  return alertLine('✅', 'Sessão encerrada', session, host);
+export function telegramCompletionText(
+  session: Pick<AlertSession, 'name' | 'mode'>,
+  host: string,
+  language: AlertLanguage = 'pt-BR'
+): string {
+  return alertLine('✅', ALERT_TEXT[language].complete, session, host);
 }
 
 export class TelegramAlerts {
@@ -156,7 +195,8 @@ export class TelegramAlerts {
         const raw = JSON.parse(await readFile(this.path, 'utf8')) as Partial<TelegramConfig> | null;
         const token = typeof raw?.token === 'string' && TOKEN.test(raw.token) ? raw.token : '';
         const chatId = typeof raw?.chatId === 'string' && CHAT_ID.test(raw.chatId) ? raw.chatId : '';
-        this.config = { token, chatId, enabled: !!(token && chatId && raw?.enabled === true) };
+        const language = isLanguage(raw?.language) ? raw.language : DEFAULT_CONFIG.language;
+        this.config = { token, chatId, language, enabled: !!(token && chatId && raw?.enabled === true) };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
@@ -169,6 +209,7 @@ export class TelegramAlerts {
       enabled: this.config.enabled,
       hasToken: !!this.config.token,
       chatId: this.config.chatId,
+      language: this.config.language,
       lastResult: this.lastResult,
     };
   }
@@ -177,6 +218,7 @@ export class TelegramAlerts {
     const write = this.writes.then(async () => {
       await this.load();
       const next = { ...this.config, ...patch };
+      if (!isLanguage(next.language)) return 'Idioma dos alertas inválido.';
       if (next.token && !TOKEN.test(next.token)) return 'O token do bot do Telegram é inválido.';
       if (next.chatId && (!CHAT_ID.test(next.chatId) || !Number.isSafeInteger(Number(next.chatId)))) {
         return 'Informe o ID numérico do chat do Telegram.';
@@ -261,7 +303,7 @@ export class TelegramAlerts {
     const host = await this.hostTitle();
     if (!this.config.token || !this.config.chatId)
       return { ok: false, error: 'Salve o token do bot e o ID do chat primeiro.' };
-    return this.send(`🟢 Teste de alertas · ${oneLine(host)}`);
+    return this.send(`🟢 ${ALERT_TEXT[this.config.language].test} · ${oneLine(host)}`);
   }
 
   private cancel(id: string): void {
@@ -349,8 +391,8 @@ export class TelegramAlerts {
         if (this.config === config && valid()) {
           const text =
             pending.kind === 'complete'
-              ? completionText(session, host)
-              : telegramFailureText(session, host, pending.kind);
+              ? telegramCompletionText(session, host, config.language)
+              : telegramFailureText(session, host, pending.kind, config.language);
           return this.send(text, () => {
             if (!valid()) return false;
             this.reported.set(session.id, { turn, kind: pending.kind });

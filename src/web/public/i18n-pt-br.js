@@ -2589,6 +2589,7 @@ window.CodemanPtBr = Object.freeze({
   'Start the bot in Telegram before sending a test.':
     'Abra a conversa com o bot no Telegram e toque em Iniciar antes do teste.',
   'Telegram chat ID': 'ID do chat do Telegram',
+  'Alert language': 'Idioma dos alertas',
   'Test sent. Check Telegram.': 'Teste enviado. Confira o Telegram.',
   'Transcribing voice input': 'Transcrevendo áudio',
   'Download audio': 'Baixar áudio',

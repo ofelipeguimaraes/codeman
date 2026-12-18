@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { isMultiUserMode } from '../../config/multiuser.js';
-import type { TelegramAlerts } from '../../telegram-alerts.js';
+import { ALERT_LANGUAGES, type AlertLanguage, type TelegramAlerts } from '../../telegram-alerts.js';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
 import { isAdmin } from '../route-helpers.js';
 
@@ -9,6 +9,7 @@ const telegramSettings = z.object({
   enabled: z.boolean().optional(),
   token: z.string().trim().max(150).optional(),
   chatId: z.string().trim().max(17).optional(),
+  language: z.enum(ALERT_LANGUAGES as [AlertLanguage, ...AlertLanguage[]]).optional(),
 });
 
 export function registerTelegramRoutes(app: FastifyInstance, alerts: TelegramAlerts): void {
