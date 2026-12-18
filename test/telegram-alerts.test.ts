@@ -262,4 +262,17 @@ describe('Telegram alerts', () => {
       vi.useRealTimers();
     }
   });
+
+  it('does not repeat a reported API failure when another idle signal arrives', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      alerts.working(session);
+      alerts.observe(session, '■', () => '■ unexpected status 503');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledOnce();
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally { alerts.stop(); vi.useRealTimers(); }
+  });
 });

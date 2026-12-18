@@ -312,6 +312,13 @@ export class TelegramAlerts {
       if (pending.kind !== 'complete' && !failure) return this.cancel(session.id);
       if (failure) pending.kind = failure;
     }
+    const report = this.reported.get(session.id);
+    if (
+      report?.turn === turn &&
+      (report.kind === pending.kind || (report.kind !== 'complete' && pending.kind !== 'complete'))
+    ) {
+      return this.cancel(session.id);
+    }
     const valid = () => {
       const current = this.activity(session);
       const unchanged =
