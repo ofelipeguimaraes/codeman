@@ -198,6 +198,9 @@ export class TelegramAlerts {
   observe(session: AlertSession, data: string, readPane: () => string | null): void {
     if (!this.config.enabled || !isSupported(session.mode)) return;
     this.panes.set(session.id, readPane);
+    // A redraw or script output is activity even when the CLI's work detector lags.
+    const pending = this.pending.get(session.id);
+    if (pending && data) pending.quietSince = Date.now();
     if (!API_ERROR_HINT.test(data)) return;
     try {
       const failure = providerFailure(session.mode, readPane() || '');
@@ -322,7 +325,12 @@ export class TelegramAlerts {
     const valid = () => {
       const current = this.activity(session);
       const unchanged =
-        this.pending.get(session.id) === pending && session.lastSubmitAt === turn && !current.busy && !current.blocked;
+        this.pending.get(session.id) === pending &&
+        session.lastSubmitAt === turn &&
+        !current.busy &&
+        !current.blocked &&
+        pending.quietSince !== undefined &&
+        Date.now() - pending.quietSince >= QUIET_MS;
       if (!unchanged || pending.kind === 'complete' || !pane) return unchanged;
       try {
         return providerFailure(session.mode, pane() || '') !== null;
@@ -348,7 +356,20 @@ export class TelegramAlerts {
       })
       .catch(() => undefined)
       .finally(() => {
-        if (this.pending.get(session.id) === pending) this.cancel(session.id);
+        if (this.pending.get(session.id) !== pending) return;
+        const last = this.reported.get(session.id);
+        const sent = last?.turn === turn && last.kind === pending.kind;
+        const current = this.activity(session);
+        if (
+          !sent &&
+          !this.stopped &&
+          this.config === config &&
+          session.lastSubmitAt === turn &&
+          (current.busy || pending.quietSince === undefined || Date.now() - pending.quietSince < QUIET_MS)
+        ) {
+          if (current.busy) pending.quietSince = undefined;
+          this.arm(pending, RECHECK_MS);
+        } else this.cancel(session.id);
       });
   }
 

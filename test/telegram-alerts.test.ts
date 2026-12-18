@@ -1,5 +1,6 @@
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -125,8 +126,8 @@ describe('Telegram alerts', () => {
         alerts.notifySessionError({ ...session, id: String(i), name: `w${i}-project` }, 'API Error: 503');
       }
       await vi.advanceTimersByTimeAsync(30_050);
-      vi.useRealTimers();
-      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(8));
+      await delay(30);
+      expect(fetch).toHaveBeenCalledTimes(8);
       const payloads = fetch.mock.calls.map(([, init]) => init.body);
       expect(payloads[0]).toBe(payloads[1]);
       expect(new Set(payloads).size).toBe(7);
@@ -185,6 +186,43 @@ describe('Telegram alerts', () => {
       alerts.stop();
       vi.useRealTimers();
     }
+  });
+
+  it('counts terminal redraws and script output as activity even if the session still says idle', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      alerts.working(session);
+      alerts.idle(session);
+      for (let i = 0; i < 6; i++) {
+        await vi.advanceTimersByTimeAsync(10_000);
+        alerts.observe(session, 'clock redraw', () => 'Tracking sessions (11m 0…');
+        expect(fetch).not.toHaveBeenCalled();
+      }
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally { alerts.stop(); vi.useRealTimers(); }
+  });
+
+  it('restarts the quiet period if output resumes while preparing a notification', async () => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
+    let ready!: (value: string) => void;
+    const host = new Promise<string>((resolve) => { ready = resolve; });
+    const alerts = new TelegramAlerts(dir, fetch, () => host);
+    await alerts.update({ token, chatId, enabled: true });
+    vi.useFakeTimers();
+    try {
+      alerts.working(session);
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(30_000);
+      alerts.observe(session, 'script still running', () => 'Script output');
+      ready('VPS Linux');
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally { alerts.stop(); vi.useRealTimers(); }
   });
 
   it('waits for scripts and background tasks to finish before starting the quiet period', async () => {
