@@ -2592,6 +2592,15 @@ html[data-line-anim="blur"] .connection-line.line-enter {
 }
 
 .session-tab .tab-status.idle { background: var(--green); }
+.session-tab.tab-working:not(.tab-alert-action):not(:focus-visible) {
+  outline: 1px solid color-mix(in srgb, var(--green) 30%, transparent);
+  outline-offset: -1px;
+  animation: tab-working-pulse 2.5s ease-in-out infinite;
+}
+@keyframes tab-working-pulse {
+  0%, 100% { outline-color: color-mix(in srgb, var(--green) 15%, transparent); }
+  50% { outline-color: color-mix(in srgb, var(--green) 90%, transparent); }
+}
 .session-tab .tab-status.busy {
   position: relative;
   background: var(--green);
@@ -18703,6 +18712,7 @@ html[data-tab-orientation='vertical'] .home-sessions {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .session-tab.tab-working,
   .session-tab .tab-status.busy::after,
   .home-sessions-row,
   .home-sessions-dot,

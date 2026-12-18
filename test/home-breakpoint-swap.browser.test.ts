@@ -87,6 +87,55 @@ describe('home surface follows a fold or unfold without a reload', () => {
   const PHONE: Surface = { welcome: false, overview: true, rail: false };
   const WELCOME: Surface = { welcome: true, overview: false, rail: true };
 
+  it('keeps the home row and tab animated until background work really finishes', async () => {
+    const [context, page] = await open(1440, 900);
+    try {
+      const id = await page.evaluate(() => {
+        const app = (window as any).app;
+        const session = app.sessions.values().next().value;
+        session.status = 'idle';
+        session.watching = '1 background terminal';
+        session.taskStats = { running: 1, total: 1 };
+        app.pendingHooks.set(session.id, new Set(['idle_prompt']));
+        app.renderSessionTabs({ immediate: true });
+        app.renderHomeSessions();
+        return session.id;
+      });
+      const tab = page.locator(`.session-tab[data-id="${id}"]`);
+      expect(await tab.evaluate((el) => el.classList.contains('tab-working'))).toBe(true);
+      expect(await tab.evaluate((el) => getComputedStyle(el).animationName)).toBe('tab-working-pulse');
+      expect(await page.locator('.home-sessions-row--working').count()).toBe(1);
+      // Other state consumers and the stored backend state keep their existing behavior.
+      expect(await page.evaluate((id) => {
+        const app = (window as any).app;
+        return [app.sessions.get(id).status, app._mobileOverviewState(app.sessions.get(id), app.pendingHooks.get(id))];
+      }, id)).toEqual(['idle', 'waiting']);
+      await page.evaluate((id) => {
+        const app = (window as any).app;
+        const session = app.sessions.get(id);
+        session.watching = '';
+        session.taskStats.running = 0;
+        app.pendingHooks.delete(id);
+        app.renderSessionTabs({ immediate: true });
+        app.renderHomeSessions();
+      }, id);
+      expect(await tab.evaluate((el) => el.classList.contains('tab-working'))).toBe(false);
+      expect(await tab.evaluate((el) => getComputedStyle(el).animationName)).not.toContain('tab-working-pulse');
+      expect(await page.locator('.home-sessions-row--idle').count()).toBe(1);
+      // A new activity also reaches the existing tab without rebuilding the strip.
+      await page.evaluate((id) => {
+        const app = (window as any).app;
+        app.handleBashToolsUpdate(id, [{ id: 'fixture-test', status: 'running' }]);
+        app.renderSessionTabs({ immediate: true });
+        app.renderHomeSessions();
+      }, id);
+      expect(await tab.evaluate((el) => el.classList.contains('tab-working'))).toBe(true);
+      expect(await page.locator('.home-sessions-row--working').count()).toBe(1);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      expect(await tab.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+    } finally { await context.close(); }
+  });
+
   it('loaded wide: folding to phone width shows the phone overview, unfolding brings the welcome back', async () => {
     const [context, page] = await open(1440, 900);
     try {
