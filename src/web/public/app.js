@@ -1225,22 +1225,8 @@ class CodemanApp {
     for (const tone of ['complete', 'limit', 'error']) {
       element.classList.toggle(`session-attention--${tone}`, info?.tone === tone);
     }
-    let badge = element.querySelector('.session-attention-badge');
-    if (!info) {
-      badge?.remove();
-      delete element.dataset.attentionId;
-      return;
-    }
-    element.dataset.attentionId = attention.id;
-    if (!badge) {
-      badge = document.createElement('span');
-      badge.className = 'session-attention-badge';
-      badge.setAttribute('data-i18n-skip', '');
-      element.appendChild(badge);
-    }
-    const label = window.codemanT?.(info.label) || info.label;
-    badge.textContent = `${info.marker} ${label}`;
-    badge.title = window.codemanT?.('New activity') || 'New activity';
+    if (info) element.dataset.attentionId = attention.id;
+    else delete element.dataset.attentionId;
   }
 
   _paintTabAttention(container) {

@@ -6,7 +6,6 @@
  */
 
 window.CodemanPtBr = Object.freeze({
-  'New activity': 'Novos avisos',
   'Authentication failed': 'Falha de autenticação',
   'Limit reached': 'Limite atingido',
   'API unavailable': 'API indisponível',

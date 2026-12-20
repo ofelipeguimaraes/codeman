@@ -961,12 +961,12 @@ const SESSION_ACTIVITY_OLDEST_FIRST = ['needs', 'error', 'waiting', 'working'];
 
 /** Confirmed, unread events are separate from a session's current activity. */
 const SESSION_ATTENTION_LABELS = {
-  complete: { label: 'Completed', tone: 'complete', rank: 2, marker: '✓' },
-  limit: { label: 'Limit reached', tone: 'limit', rank: 1, marker: '!' },
-  auth: { label: 'Authentication failed', tone: 'error', rank: 0, marker: '!' },
-  unavailable: { label: 'API unavailable', tone: 'error', rank: 0, marker: '!' },
-  api: { label: 'API error', tone: 'error', rank: 0, marker: '!' },
-  session: { label: 'Session error', tone: 'error', rank: 0, marker: '!' },
+  complete: { label: 'Completed', tone: 'complete', rank: 2 },
+  limit: { label: 'Limit reached', tone: 'limit', rank: 1 },
+  auth: { label: 'Authentication failed', tone: 'error', rank: 0 },
+  unavailable: { label: 'API unavailable', tone: 'error', rank: 0 },
+  api: { label: 'API error', tone: 'error', rank: 0 },
+  session: { label: 'Session error', tone: 'error', rank: 0 },
 };
 
 function sessionAttentionPresentation(attention) {

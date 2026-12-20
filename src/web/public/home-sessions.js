@@ -334,15 +334,7 @@ Object.assign(CodemanApp.prototype, {
       const key = `webview:${webview.id}`;
       cards.set(key, this._buildHomeSessionsWebviewRow(webview, names.get(groupOf(key))));
     }
-    const notices = rows
-      .filter((row) => row.attention)
-      .map((row) => {
-        const key = `session:${row.id}`;
-        const card = cards.get(key);
-        cards.delete(key);
-        return card;
-      });
-    return [...notices, ...(grouped && layout ? this._buildHomeGroupSections(layout, cards) : [...cards.values()])];
+    return grouped && layout ? this._buildHomeGroupSections(layout, cards) : [...cards.values()];
   },
 
   _buildHomeGroupSections(layout, cards, headingTag = 'h2') {
@@ -530,7 +522,8 @@ Object.assign(CodemanApp.prototype, {
   _buildHomeSessionRow(row, group) {
     const item = document.createElement('button');
     item.type = 'button';
-    const display = row.display || row.state;
+    const attention = window.CodemanSessionAttention?.presentation(row.attention);
+    const display = attention ? 'attention' : row.display || row.state;
     item.className = 'home-sessions-row home-sessions-row--' + display;
     item.dataset.hsAction = 'session';
     item.dataset.hsSession = row.id;
@@ -596,7 +589,7 @@ Object.assign(CodemanApp.prototype, {
     // Skipped by i18n on purpose: generic single words ("idle", "done", "error")
     // that collide with state strings on other surfaces.
     pill.setAttribute('data-i18n-skip', '');
-    pill.textContent = homeT(row.pill);
+    pill.textContent = attention ? window.codemanT?.(attention.label) || attention.label : homeT(row.pill);
 
     // The stamps line wraps onto its own full-width line (the row is flex-wrap)
     // and the pill rides along at its right end, rather than sitting beside the

@@ -318,7 +318,7 @@ Object.assign(CodemanApp.prototype, {
     // Guarded: a stale cached constants.js (iOS Safari after a deploy) must
     // degrade to tab order, not TypeError the overview away.
     const inSection = (states) => {
-      const filtered = rows.filter((r) => !r.attention && states.includes(r.state));
+      const filtered = rows.filter((r) => states.includes(r.state));
       return window.CodemanSessionOrder ? window.CodemanSessionOrder.sort(filtered) : filtered;
     };
 
@@ -356,9 +356,6 @@ Object.assign(CodemanApp.prototype, {
       .sort((a, b) => b.at - a.at);
 
     return {
-      notices: window.CodemanSessionOrder
-        ? window.CodemanSessionOrder.sort(rows.filter((row) => row.attention))
-        : rows.filter((row) => row.attention),
       needsYou: inSection(['needs', 'error', 'waiting']),
       current: inSection(['working', 'idle', 'done']),
       past,
@@ -571,16 +568,6 @@ Object.assign(CodemanApp.prototype, {
 
     el.replaceChildren();
     el.appendChild(this._buildMobileOverviewTop());
-
-    if (model.notices.length) {
-      el.appendChild(
-        this._buildMobileOverviewSection(
-          'New activity',
-          model.notices.length,
-          model.notices.map((row) => this._buildMobileOverviewRow(row))
-        )
-      );
-    }
 
     if (!showGroups && model.needsYou.length) {
       el.appendChild(
@@ -897,7 +884,8 @@ Object.assign(CodemanApp.prototype, {
   _buildMobileOverviewRow(row) {
     const item = document.createElement('button');
     item.type = 'button';
-    const display = row.display || row.state;
+    const attention = window.CodemanSessionAttention?.presentation(row.attention);
+    const display = attention ? 'attention' : row.display || row.state;
     item.className = 'mobile-overview-row mobile-overview-row--' + display;
     item.dataset.moAction = 'session';
     item.dataset.moSession = row.id;
@@ -936,7 +924,7 @@ Object.assign(CodemanApp.prototype, {
     // Skipped by i18n on purpose: the labels are generic single words ("idle",
     // "done", "error") that collide with state strings on other surfaces.
     pill.setAttribute('data-i18n-skip', '');
-    pill.textContent = homeT(row.pill);
+    pill.textContent = attention ? window.codemanT?.(attention.label) || attention.label : homeT(row.pill);
     item.appendChild(pill);
 
     if (row.watching) item.appendChild(this._buildWatchingBadge(row.watching, 'mobile-overview-pill'));

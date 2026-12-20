@@ -29100,50 +29100,38 @@ html.run-menu-hide-web .run-mode-web-part {
   display: none !important;
 }
 
-/* Confirmed unread notices: persist independently of live activity and hook rings. */
-.session-attention--complete { --session-attention-color: #22c55e; }
-.session-attention--limit { --session-attention-color: #f59e0b; }
-.session-attention--error { --session-attention-color: #ef4444; }
+/* Use the existing status slot on home cards and color on tabs. */
+.session-attention--complete {
+  --session-attention-color: #22c55e;
+}
+.session-attention--limit {
+  --session-attention-color: #f59e0b;
+}
+.session-attention--error {
+  --session-attention-color: #ef4444;
+}
 
 #sessionTabs .session-tab[data-attention-id],
 #sessionTabs .tab-layout-group-header[data-attention-id],
+#sessionTabs .session-tab-group[data-attention-id],
+[data-group-member-ref][data-attention-id],
 #homeSessions .home-sessions-row[data-attention-id],
 #mobileOverview .mobile-overview-row[data-attention-id] {
   border-color: var(--session-attention-color) !important;
-  background: color-mix(in srgb, var(--session-attention-color) 13%, var(--bg-secondary, #161b22)) !important;
+  background: color-mix(in srgb, var(--session-attention-color) 23%, var(--bg-secondary, #161b22)) !important;
   box-shadow: inset 3px 0 0 var(--session-attention-color), 0 0 0 1px color-mix(in srgb, var(--session-attention-color) 35%, transparent) !important;
 }
 
-.session-attention-badge {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 4px;
-  max-width: 100%;
-  padding: 3px 7px;
-  border: 1px solid color-mix(in srgb, var(--session-attention-color) 55%, transparent);
-  border-radius: 6px;
-  color: var(--text-primary, #f8fafc);
-  background: color-mix(in srgb, var(--session-attention-color) 22%, transparent);
-  font-size: 11px;
-  font-weight: 650;
-  line-height: 1.35;
-  white-space: normal;
-  text-align: left;
+.home-sessions-row .home-sessions-pill--attention,
+.mobile-overview-row .mobile-overview-pill--attention {
+  background: var(--session-attention-color);
+  border-color: var(--session-attention-color);
+  color: #101418;
 }
 
-.session-tab > .session-attention-badge {
-  max-width: 145px;
-  font-size: 10px;
-}
-
-.home-sessions-row > .session-attention-badge,
-.mobile-overview-row > .session-attention-badge {
-  flex-basis: 100%;
-}
-
-#mobileOverview .mobile-overview-row[data-attention-id] {
-  flex-wrap: wrap;
+.home-sessions-row .home-sessions-dot--attention,
+.mobile-overview-row .mobile-overview-dot--attention {
+  background: var(--session-attention-color);
 }
 
 /* Unanswered permission/question hooks retain their own urgent ring. */

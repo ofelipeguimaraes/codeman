@@ -45,16 +45,17 @@ declares nothing Codeman can read it from.
 
 ## Unread completion and API notices
 
-For Claude and Codex sessions, a confirmed completion or API failure adds a labelled
-notice to the session's home card and tab: green for **Completed**, orange for
-**Limit reached**, and red for authentication, availability or other API errors.
+For Claude and Codex sessions, a confirmed completion or API failure appears in
+the existing status on the home card. The session tab uses the same color: green
+for **Completed**, orange for **Limit reached**, and red for authentication,
+availability or other API errors.
 Confirmation waits for 30 seconds with no active tools, background tasks or running
 agents. An unanswered permission or question still keeps its action alert.
 
-Unread cards rise above the other sessions, including in the grouped home view.
-Errors come first, then limits, then completions; within each category the newest
-event comes first. The phone overview puts them in **New activity**, and a collapsed
-tab group shows the highest-priority notice among its members.
+Unread cards rise in lists ordered by activity. Errors come first, then limits,
+then completions, with the newest event first within each category. The cards
+stay in their existing groups and phone sections. A collapsed tab group shows
+the color of its highest-priority unread notice.
 
 Opening the session yourself marks that event as seen across connected devices.
 Reloading or automatically restoring a tab does not acknowledge it. A new confirmed

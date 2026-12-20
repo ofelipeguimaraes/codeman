@@ -523,7 +523,6 @@
     Info: '信息',
     Complete: '完成',
     Completed: '已完成',
-    'New activity': '新提醒',
     'Authentication failed': '身份验证失败',
     'Limit reached': '已达上限',
     'API unavailable': 'API 不可用',

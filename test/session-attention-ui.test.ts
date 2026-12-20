@@ -56,8 +56,10 @@ describe('unread session notices in the shipped interface', () => {
       'new-error', 'old-error', 'limit', 'done', 'working',
     ]);
     const mobile = app.buildMobileOverviewModel({ sessions: app.sessions, sessionOrder: app.sessionOrder });
-    expect(mobile.notices.map((row: { id: string }) => row.id)).toEqual(['new-error', 'old-error', 'limit', 'done']);
-    expect(mobile.current.map((row: { id: string }) => row.id)).toEqual(['working']);
+    expect(mobile.current.map((row: { id: string }) => row.id)).toEqual([
+      'new-error', 'old-error', 'limit', 'done', 'working',
+    ]);
+    expect(mobile.needsYou).toHaveLength(0);
     app.sessions.get('new-error').attention = null;
     expect(app.buildHomeSessionRows().map((row: { id: string }) => row.id)).toEqual([
       'old-error', 'limit', 'done', 'working', 'new-error',
