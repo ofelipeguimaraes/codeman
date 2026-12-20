@@ -39,17 +39,17 @@ describe('Telegram alerts', () => {
 
   it('uses the description alone, with the name as fallback', () => {
     const description = telegramFailureText(session, 'VPS Linux', 'unavailable');
-    expect(description).toBe('🔴 API fora do ar · Ajuste de faturamento · VPS Linux');
+    expect(description).toBe('🔴 API indisponível · Ajuste de faturamento · VPS Linux');
     expect(description).not.toContain('\n');
     expect(telegramFailureText({ mode: 'claude', name: 'w2-project' }, 'Mac', 'auth')).toBe(
-      '🔴 Falha de login na API · w2-project · Mac'
+      '🔴 Falha de autenticação · w2-project · Mac'
     );
   });
 
   it('writes the alert in the chosen language', () => {
-    expect(telegramCompletionText(session, 'Mac', 'en')).toBe('✅ Work done · Ajuste de faturamento · Mac');
-    expect(telegramFailureText(session, 'Mac', 'limit', 'zh-CN')).toBe('🟠 已达使用上限 · Ajuste de faturamento · Mac');
-    expect(telegramCompletionText(session, 'Mac')).toBe('✅ Trabalho concluído · Ajuste de faturamento · Mac');
+    expect(telegramCompletionText(session, 'Mac', 'en')).toBe('✅ Completed · Ajuste de faturamento · Mac');
+    expect(telegramFailureText(session, 'Mac', 'limit', 'zh-CN')).toBe('🟠 已达上限 · Ajuste de faturamento · Mac');
+    expect(telegramCompletionText(session, 'Mac')).toBe('✅ Concluído · Ajuste de faturamento · Mac');
   });
 
   it('marks usage limits in orange and all other failures in red', () => {
@@ -87,13 +87,13 @@ describe('Telegram alerts', () => {
       expect(url.href).toBe(`https://api.telegram.org/bot${token}/sendMessage`);
       expect(JSON.parse(String(init.body))).toMatchObject({
         chat_id: Number(chatId),
-        text: '🟢 Teste de alertas · Mac',
+        text: '🟢 Teste do Telegram · Mac',
       });
       expect((await put({ language: 'xx' })).statusCode).toBe(400);
       expect((await put({ language: 'en' })).json().data.language).toBe('en');
       expect(await new TelegramAlerts(dir, fetch, async () => 'Mac').status()).toMatchObject({ language: 'en' });
       await app.inject({ method: 'POST', url: `${path}/test`, payload: {} });
-      expect(JSON.parse(String(fetch.mock.calls[1][1].body)).text).toBe('🟢 Alert test · Mac');
+      expect(JSON.parse(String(fetch.mock.calls[1][1].body)).text).toBe('🟢 Telegram test · Mac');
       await put({ enabled: false, token: '' });
       expect((await app.inject({ method: 'GET', url: path })).json().data.hasToken).toBe(false);
     } finally {
@@ -118,8 +118,8 @@ describe('Telegram alerts', () => {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(fetch).toHaveBeenCalledTimes(2);
       const messages = fetch.mock.calls.map(([, init]) => JSON.parse(String(init.body)).text as string);
-      expect(messages[0]).toContain('API fora do ar');
-      expect(messages[1]).toContain('Falha de login na API');
+      expect(messages[0]).toContain('API indisponível');
+      expect(messages[1]).toContain('Falha de autenticação');
       expect(messages.join('\n')).not.toContain('private provider text');
     } finally {
       alerts.stop();
@@ -175,7 +175,7 @@ describe('Telegram alerts', () => {
       expect(fetch).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(fetch).toHaveBeenCalledOnce();
-      expect(JSON.parse(String(fetch.mock.calls[0][1].body)).text).toMatch(/^✅ Trabalho concluído · [^\n]+$/);
+      expect(JSON.parse(String(fetch.mock.calls[0][1].body)).text).toMatch(/^✅ Concluído · [^\n]+$/);
       alerts.idle(session);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(fetch).toHaveBeenCalledOnce();
