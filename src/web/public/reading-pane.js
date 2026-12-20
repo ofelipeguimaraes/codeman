@@ -1064,7 +1064,9 @@ Object.assign(CodemanApp.prototype, {
     const body = document.getElementById('readingPaneBody');
     const pinned = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 96;
     const waiting = this._readingPaneWaiting() || !!dialog;
-    const busy = !!working || session?.status === 'busy' || session?.isWorking === true;
+    // The covered terminal can retain an earlier animation row. Session events
+    // own activity; terminal chrome supplies the live wording, not a second state.
+    const busy = session ? session.status === 'busy' || session.isWorking === true : !!working;
     // Work that goes on after the turn ended (a background shell, a monitor, a
     // subagent): the terminal and the conversation sit still, so the row says so.
     if (composer) this._readingPaneLastFooter = [...footer, ...tasks];
@@ -1802,8 +1804,9 @@ Object.assign(CodemanApp.prototype, {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.success === false) throw new Error(data?.error || `HTTP ${res.status}`);
-      const session = this.sessions?.get(sessionId);
-      if (session) session.status = 'busy';
+      // Input accepted is not a turn-start event: the prompt may be queued, or
+      // its idle event may already have arrived while this response was delayed.
+      // Let session:working/session:idle own the state on every surface.
       this._scheduleReadingPaneLoad(1200);
       this._scheduleReadingPaneChrome(0);
     } catch (err) {
