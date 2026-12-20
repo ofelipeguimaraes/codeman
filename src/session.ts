@@ -634,6 +634,8 @@ export class Session extends EventEmitter {
   private _lastPromptTime: number = 0;
   private activityTimeout: NodeJS.Timeout | null = null;
   private _awaitingIdleConfirmation: boolean = false; // Prevents timeout reset during idle detection
+  private _idleConfirmationNeedsComposer = false;
+  private _lastPaneProbeHasComposer = false;
   private _activityStreak: ActivityStreak | null = null; // Unbroken run of PTY repaints (working detection)
   private _lastPaneProbeAt = 0; // Throttle for the tmux screen probe
   private _lastPaneProbeWorking: boolean | null = null; // Its last verdict (null = could not read)
@@ -3802,11 +3804,7 @@ export class Session extends EventEmitter {
     if (data.includes(workDetect?.promptGlyph ?? '❯')) {
       // Only start a new timeout if we're not already awaiting idle confirmation.
       // This prevents status bar redraws (which include the prompt) from resetting it.
-      if (!this._awaitingIdleConfirmation) {
-        if (this.activityTimeout) clearTimeout(this.activityTimeout);
-        this._awaitingIdleConfirmation = true;
-        this.activityTimeout = setTimeout(() => this._confirmIdle(), IDLE_DETECTION_DELAY_MS);
-      }
+      this._armIdleConfirmation();
     }
 
     // Detect when Claude starts working (thinking, writing, etc).
@@ -3856,6 +3854,8 @@ export class Session extends EventEmitter {
     if (now - this._lastPaneProbeAt < PANE_PROBE_MIN_INTERVAL_MS) return this._lastPaneProbeWorking;
     this._lastPaneProbeAt = now;
     const text = this._mux.capturePaneText?.(this._muxSession.muxName) ?? null;
+    this._lastPaneProbeHasComposer =
+      text?.includes(getCli(this.mode)?.capabilities.workDetect?.promptGlyph ?? '❯') ?? false;
     // A dialog the CLI is blocked on is not work, whatever else is on screen: codex's
     // question dialog carries `esc to interrupt` in its own key hints, which is codex's
     // working line, so without this a session waiting on the user's answer read as busy.
@@ -4201,6 +4201,18 @@ export class Session extends EventEmitter {
     return this._workingLineRe;
   }
 
+  /** One pending idle check, shared by composer repaints and screen-readable turns. */
+  private _armIdleConfirmation(requireComposer = false): void {
+    if (this._awaitingIdleConfirmation) {
+      if (!requireComposer) this._idleConfirmationNeedsComposer = false;
+      return;
+    }
+    if (this.activityTimeout) clearTimeout(this.activityTimeout);
+    this._idleConfirmationNeedsComposer = requireComposer;
+    this._awaitingIdleConfirmation = true;
+    this.activityTimeout = setTimeout(() => this._confirmIdle(), IDLE_DETECTION_DELAY_MS);
+  }
+
   /**
    * Mark the pane as working. Idempotent: `working` is emitted on the transition
    * only, so the per-chunk detectors can all call it freely.
@@ -4211,6 +4223,12 @@ export class Session extends EventEmitter {
    * finished during a lull with nothing armed to ever call it idle.
    */
   private _markWorking(): void {
+    // tmux emits changed cells only: a whole turn may never repaint its composer
+    // glyph. Keep a screen-verified idle check armed without requiring a browser
+    // to focus/resize the terminal and provoke a full redraw.
+    if (getCli(this.mode)?.capabilities.workDetect && this._mux?.capturePaneText && this._muxSession) {
+      this._armIdleConfirmation(true);
+    }
     if (this._isWorking) return;
     this._isWorking = true;
     this._status = 'busy';
@@ -4237,8 +4255,15 @@ export class Session extends EventEmitter {
     }
     // Quiet is necessary but NOT sufficient: a turn can go silent mid-tool-call.
     // Ask the screen before concluding, and keep asking on a slow cadence.
-    if (this._probePaneWorking() === true) {
-      this._markWorking();
+    const paneWorking = this._probePaneWorking();
+    if (
+      paneWorking === true ||
+      (paneWorking === null && this._mux?.capturePaneText && this._muxSession) ||
+      (this._idleConfirmationNeedsComposer && !this._lastPaneProbeHasComposer)
+    ) {
+      // An unreadable attached pane proves nothing. Retry instead of announcing
+      // completion from silence alone, including checks armed without a glyph.
+      if (paneWorking === true) this._markWorking();
       this.activityTimeout = setTimeout(() => this._confirmIdle(), PANE_PROBE_RECHECK_MS);
       return;
     }

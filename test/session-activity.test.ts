@@ -51,7 +51,7 @@ function feed(session: Session, data: string): void {
  * something to read. Only `capturePaneText` is exercised by these paths.
  */
 function withFakePane(
-  screen: string | (() => string),
+  screen: string | (() => string | null),
   mode: 'claude' | 'codex' | 'pi' | 'opencode' | 'omp' | 'gemini' | 'antigravity' = 'claude'
 ): Session {
   const read = typeof screen === 'function' ? screen : () => screen;
@@ -259,6 +259,42 @@ describe('activity streak helpers', () => {
 describe('Session interactive idle detection', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it.each(['claude', 'codex'] as const)('ends a %s turn whose incremental output never repaints the composer glyph', (mode) => {
+    vi.useFakeTimers();
+    let screen = mode === 'claude' ? '✻ Thinking… (10s · esc to interrupt)\n❯ \n' : CODEX_WORKING;
+    const session = withFakePane(() => screen, mode);
+    const idle = vi.fn();
+    session.on('idle', idle);
+    // tmux emits only the cells that changed. The composer remains visible on
+    // screen, but neither this chunk nor the turn-ending chunk carries its glyph.
+    feed(session, '⠋ Thinking…');
+    vi.advanceTimersByTime(20_000);
+    expect(session.isWorking).toBe(true);
+    expect(idle).not.toHaveBeenCalled();
+    screen = mode === 'claude' ? '✻ Cooked for 20s\n❯ \n' : CODEX_FINISHED;
+    feed(session, '\x1b[2K✻ Cooked for 20s');
+    vi.advanceTimersByTime(20_000);
+    expect(session.isWorking).toBe(false);
+    expect(session.status).toBe('idle');
+    expect(idle).toHaveBeenCalledOnce();
+  });
+
+  it('keeps probing through an unreadable pane instead of treating silence as completion', () => {
+    vi.useFakeTimers();
+    let screen: string | null = null;
+    const session = withFakePane(() => screen);
+    const idle = vi.fn();
+    session.on('idle', idle);
+    feed(session, '⠋ Thinking…');
+    vi.advanceTimersByTime(30_000);
+    expect(session.isWorking).toBe(true);
+    expect(idle).not.toHaveBeenCalled();
+    screen = '✻ Cooked for 20s\n❯ \n';
+    vi.advanceTimersByTime(20_000);
+    expect(session.status).toBe('idle');
+    expect(idle).toHaveBeenCalledOnce();
   });
 
   it('stays busy through a long turn of composer repaints', () => {
