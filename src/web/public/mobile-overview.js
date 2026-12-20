@@ -270,6 +270,7 @@ Object.assign(CodemanApp.prototype, {
    * @param {Array<string>} [input.sessionOrder] the user's tab order, used as the tiebreak
    * @param {Map<string, Set<string>>} [input.pendingHooks] this.pendingHooks
    * @param {Array} [input.history] unified session items (GET /api/sessions/unified)
+   * @param {function(string): (object|null)} [input.attentionFor] visible notice by session ID
    * @returns {{needsYou: Array, current: Array, past: Array, sessionCount: number}}
    */
   buildMobileOverviewModel(input) {
@@ -291,7 +292,7 @@ Object.assign(CodemanApp.prototype, {
         caseName: matched ? matched.name : '',
         dir: this._shortenHomePath ? this._shortenHomePath(session.workingDir) : session.workingDir || '',
         state,
-        attention: session.attention || null,
+        attention: input?.attentionFor ? input.attentionFor(session.id) : session.attention || null,
         // What the row's dot, accent and pill show. It differs from `state` only
         // for an exited agent, whose state still decides the section and sort.
         display: exit ? 'exited' : state,
@@ -555,6 +556,7 @@ Object.assign(CodemanApp.prototype, {
       sessionOrder: this.sessionOrder,
       pendingHooks: this.pendingHooks,
       history: this._mobileOverviewHistory,
+      attentionFor: this._sessionAttentionForDisplay?.bind(this),
     });
     // Resume needs the workingDir/claudeSessionId off the row the user tapped.
     this._mobileOverviewPastRows = model.past;

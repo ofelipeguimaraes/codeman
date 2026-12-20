@@ -32,6 +32,8 @@ function makeApp() {
     renderSessionTabs: vi.fn(), loadAppSettingsFromStorage: () => ({}),
     getSessionName: (s: { name: string }) => s.name,
     updateCost: vi.fn(), updateSubagentParentNames: vi.fn(),
+    _retireUrlSession: vi.fn(), _endSessionSwitchMask: vi.fn(),
+    terminal: { clear: vi.fn() }, showWelcome: vi.fn(), renderRalphStatePanel: vi.fn(),
   });
   return { app, document };
 }
@@ -129,6 +131,48 @@ describe('unread session notices in the shipped interface', () => {
     app._syncViewedSessionAttention();
     await vi.waitFor(() => expect(app.sessions.get('s').attention).toBeNull());
     expect(app._apiPost).toHaveBeenCalledExactlyOnceWith('/api/sessions/s/attention/acknowledge', { noticeId: 'blur' });
+  });
+
+  it('keeps a viewed notice off Home before acknowledgement and after an old update, while keeping a newer one', async () => {
+    const { app } = makeApp();
+    const row = { id: 's', name: 'Session', status: 'idle', mode: 'codex', workingDir: '/fictional' };
+    app.activeSessionId = row.id;
+    app.sessionOrder = [row.id];
+    let finish!: (value: unknown) => void;
+    app._apiPost = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    app._onSessionUpdated({ ...row, attention: notice('seen') });
+    app.goHome();
+    const desktop = () => app.buildHomeSessionRows()[0];
+    const phone = () => app.buildMobileOverviewModel({
+      sessions: app.sessions,
+      attentionFor: (id: string) => app._sessionAttentionForDisplay(id),
+    }).current[0];
+    expect(desktop()).toMatchObject({ pill: 'idle', attention: null });
+    expect(phone()).toMatchObject({ pill: 'idle', attention: null });
+    expect(app._apiPost).toHaveBeenCalledTimes(1);
+    finish(response());
+    await vi.waitFor(() => expect(app.sessions.get(row.id).attention).toBeNull());
+
+    app._onSessionUpdated({ ...row, attention: notice('seen') });
+    expect(desktop().attention).toBeNull();
+    expect(phone().attention).toBeNull();
+    app._onSessionUpdated({ ...row, attention: notice('newer', 'api') });
+    expect(desktop().attention.id).toBe('newer');
+    expect(phone().attention.id).toBe('newer');
+    expect(app._apiPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the displayed notice as seen when Home takes focus and the server is unavailable', async () => {
+    const { app, document } = makeApp();
+    app.sessions.set('s', { id: 's', attention: notice('seen') });
+    app.activeSessionId = 's';
+    document.hasFocus.mockReturnValue(false);
+    app._apiPost = vi.fn(async () => null);
+    app.goHome();
+    expect(app._sessionAttentionForDisplay('s')).toBeNull();
+    expect(app._apiPost).toHaveBeenCalledExactlyOnceWith('/api/sessions/s/attention/acknowledge', { noticeId: 'seen' });
+    await Promise.resolve();
+    expect(app._sessionAttentionForDisplay('s')).toBeNull();
   });
 
   it('does not erase a newer SSE event when an old acknowledgement finishes', async () => {

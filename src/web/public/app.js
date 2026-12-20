@@ -1205,7 +1205,11 @@ class CodemanApp {
   }
 
   _sessionAttentionForDisplay(sessionId) {
-    return this._isViewingSession(sessionId) ? null : this.sessions.get(sessionId)?.attention;
+    const attention = this.sessions.get(sessionId)?.attention;
+    if (!attention || this._seenSessionNotices?.get(sessionId) === attention.id || this._isViewingSession(sessionId)) {
+      return null;
+    }
+    return attention;
   }
 
   _syncViewedSessionAttention() {
@@ -1219,6 +1223,10 @@ class CodemanApp {
     if (document.visibilityState === 'hidden') return;
     const attention = this.sessions?.get(sessionId)?.attention;
     if (!attention) return;
+    // Keep the notice read in this window while the server acknowledgement is
+    // pending, or if a delayed session snapshot delivers the same notice again.
+    this._seenSessionNotices ??= new Map();
+    this._seenSessionNotices.set(sessionId, attention.id);
     this._attentionAcks ??= new Set();
     if (this._attentionAcks.has(attention.id)) return;
     this._attentionAcks.add(attention.id);
@@ -1238,7 +1246,7 @@ class CodemanApp {
         }
       }
     } catch {
-      // Leave the notice unread when offline. A later visit can retry it.
+      // Keep the server notice available so a later visit can retry the POST.
     } finally {
       this._attentionAcks.delete(attention.id);
     }
@@ -12344,6 +12352,7 @@ class CodemanApp {
 
   // Shared cleanup for all session data — called from both closeSession() and session:deleted handler
   _cleanupSessionData(sessionId) {
+    this._seenSessionNotices?.delete(sessionId);
     this.closeTabRailActionMenu?.();
     // A dead session has no buffer to reconcile; leaving the marker set would
     // make a later socket for a REUSED id reconcile against nothing.
@@ -12658,6 +12667,9 @@ class CodemanApp {
   // ═══════════════════════════════════════════════════════════════
 
   goHome() {
+    // The user is leaving the displayed session even if the Home control has
+    // already taken focus away from its terminal or embedded web view.
+    if (this.activeSessionId && !this.activeWebviewId) void this.markSessionAttentionSeen(this.activeSessionId);
     // The product skins' history dock starts folded on every visit (reading-pane.js).
     this.toggleHistoryDock?.(false);
     // Going Home is choosing something else, so a `#session=<id>` link still

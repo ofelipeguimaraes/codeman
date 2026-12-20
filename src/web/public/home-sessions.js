@@ -234,7 +234,7 @@ Object.assign(CodemanApp.prototype, {
         caseName: matched ? matched.name : '',
         dir: this._shortenHomePath ? this._shortenHomePath(session.workingDir) : session.workingDir || '',
         state,
-        attention: session.attention || null,
+        attention: this._sessionAttentionForDisplay ? this._sessionAttentionForDisplay(id) : session.attention || null,
         // What the row's dot, accent and pill show. It differs from `state` only
         // for an exited agent (Ark0N/Codeman#446), whose state still sorts it.
         display: exit ? 'exited' : state,
