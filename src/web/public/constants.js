@@ -959,6 +959,22 @@ const SESSION_ACTIVITY_RANK = {
 /** States still in progress, where the OLDEST stamp sorts first. */
 const SESSION_ACTIVITY_OLDEST_FIRST = ['needs', 'error', 'waiting', 'working'];
 
+/** Confirmed, unread events are separate from a session's current activity. */
+const SESSION_ATTENTION_LABELS = {
+  complete: { label: 'Completed', tone: 'complete', rank: 2, marker: '✓' },
+  limit: { label: 'Limit reached', tone: 'limit', rank: 1, marker: '!' },
+  auth: { label: 'Authentication failed', tone: 'error', rank: 0, marker: '!' },
+  unavailable: { label: 'API unavailable', tone: 'error', rank: 0, marker: '!' },
+  api: { label: 'API error', tone: 'error', rank: 0, marker: '!' },
+  session: { label: 'Session error', tone: 'error', rank: 0, marker: '!' },
+};
+
+function sessionAttentionPresentation(attention) {
+  return attention && Object.hasOwn(SESSION_ATTENTION_LABELS, attention.kind)
+    ? SESSION_ATTENTION_LABELS[attention.kind]
+    : null;
+}
+
 /**
  * When the row entered the state it is in.
  *
@@ -986,6 +1002,14 @@ function sessionActivityAnchor(row) {
  * @param {{state: string, lastActivityAt?: number, lastSubmitAt?: number, orderIndex?: number}} b
  */
 function compareSessionActivity(a, b) {
+  const noticeA = sessionAttentionPresentation(a.attention);
+  const noticeB = sessionAttentionPresentation(b.attention);
+  if (noticeA || noticeB) {
+    const priority = (noticeA?.rank ?? 3) - (noticeB?.rank ?? 3);
+    if (priority) return priority;
+    const newest = (Number(b.attention?.createdAt) || 0) - (Number(a.attention?.createdAt) || 0);
+    if (newest) return newest;
+  }
   const rankA = SESSION_ACTIVITY_RANK[a.state];
   const rankB = SESSION_ACTIVITY_RANK[b.state];
   const rank = (rankA === undefined ? 99 : rankA) - (rankB === undefined ? 99 : rankB);
@@ -1785,6 +1809,7 @@ if (typeof window !== 'undefined') {
     compare: compareSessionActivity,
     sort: sortSessionsByActivity,
   };
+  window.CodemanSessionAttention = { presentation: sessionAttentionPresentation };
   window.CodemanTabClusters = {
     COLORS: TAB_CLUSTER_COLORS,
     colorFor: tabClusterColorFor,

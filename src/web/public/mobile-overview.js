@@ -291,6 +291,7 @@ Object.assign(CodemanApp.prototype, {
         caseName: matched ? matched.name : '',
         dir: this._shortenHomePath ? this._shortenHomePath(session.workingDir) : session.workingDir || '',
         state,
+        attention: session.attention || null,
         // What the row's dot, accent and pill show. It differs from `state` only
         // for an exited agent, whose state still decides the section and sort.
         display: exit ? 'exited' : state,
@@ -317,7 +318,7 @@ Object.assign(CodemanApp.prototype, {
     // Guarded: a stale cached constants.js (iOS Safari after a deploy) must
     // degrade to tab order, not TypeError the overview away.
     const inSection = (states) => {
-      const filtered = rows.filter((r) => states.includes(r.state));
+      const filtered = rows.filter((r) => !r.attention && states.includes(r.state));
       return window.CodemanSessionOrder ? window.CodemanSessionOrder.sort(filtered) : filtered;
     };
 
@@ -355,6 +356,9 @@ Object.assign(CodemanApp.prototype, {
       .sort((a, b) => b.at - a.at);
 
     return {
+      notices: window.CodemanSessionOrder
+        ? window.CodemanSessionOrder.sort(rows.filter((row) => row.attention))
+        : rows.filter((row) => row.attention),
       needsYou: inSection(['needs', 'error', 'waiting']),
       current: inSection(['working', 'idle', 'done']),
       past,
@@ -567,6 +571,16 @@ Object.assign(CodemanApp.prototype, {
 
     el.replaceChildren();
     el.appendChild(this._buildMobileOverviewTop());
+
+    if (model.notices.length) {
+      el.appendChild(
+        this._buildMobileOverviewSection(
+          'New activity',
+          model.notices.length,
+          model.notices.map((row) => this._buildMobileOverviewRow(row))
+        )
+      );
+    }
 
     if (!showGroups && model.needsYou.length) {
       el.appendChild(
@@ -932,6 +946,8 @@ Object.assign(CodemanApp.prototype, {
     chevron.setAttribute('aria-hidden', 'true');
     chevron.textContent = '›';
     item.appendChild(chevron);
+
+    this._paintSessionAttention?.(item, row.attention);
 
     // Approvals Inbox: a pending dialog for this session gets an answer strip
     // BELOW the row (the row itself is a <button>, so actions cannot nest

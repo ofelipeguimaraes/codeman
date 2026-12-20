@@ -6,6 +6,12 @@
  */
 
 window.CodemanPtBr = Object.freeze({
+  'New activity': 'Novos avisos',
+  'Authentication failed': 'Falha de autenticação',
+  'Limit reached': 'Limite atingido',
+  'API unavailable': 'API indisponível',
+  'API error': 'Erro na API',
+  'Session error': 'Erro na sessão',
   '"Needs attention" skips the routine "response complete" message.':
     '"Precisa de atenção" ignora a mensagem de rotina "resposta completa".',
   "(overwritten by each sync). If a CLI uses a different config directory, Codeman reads the directory configured in the server's environment.":

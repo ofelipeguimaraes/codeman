@@ -1186,11 +1186,80 @@ class CodemanApp {
    * is on screen, and looking at one does not answer it.
    */
   markIdleAlertSeen(sessionId) {
+    void this.markSessionAttentionSeen?.(sessionId);
     // `pendingHooks?` because _ackDelivery calls this from the input hot path,
     // which partial app instances (the vm-loaded delivery tests) also drive.
     if (!this.pendingHooks?.get(sessionId)?.has('idle_prompt')) return;
     this.clearPendingHooks(sessionId, 'idle_prompt');
     this.acknowledgeIdleApprovalOnView?.(sessionId);
+  }
+
+  async markSessionAttentionSeen(sessionId) {
+    if (document.visibilityState === 'hidden') return;
+    const attention = this.sessions?.get(sessionId)?.attention;
+    if (!attention) return;
+    this._attentionAcks ??= new Set();
+    if (this._attentionAcks.has(attention.id)) return;
+    this._attentionAcks.add(attention.id);
+    try {
+      const result = await this._apiPost(`/api/sessions/${encodeURIComponent(sessionId)}/attention/acknowledge`, {
+        noticeId: attention.id,
+      });
+      if (!result?.ok) return;
+      const body = await result.json();
+      const current = this.sessions.get(sessionId);
+      // SSE may already have delivered a newer event while the request was in flight.
+      if (body.success && current?.attention?.id === attention.id) {
+        current.attention = body.data.attention;
+        this.renderSessionTabs();
+      }
+    } catch {
+      // Leave the notice unread when offline. A later visit can retry it.
+    } finally {
+      this._attentionAcks.delete(attention.id);
+    }
+  }
+
+  _paintSessionAttention(element, attention) {
+    const info = window.CodemanSessionAttention?.presentation(attention);
+    for (const tone of ['complete', 'limit', 'error']) {
+      element.classList.toggle(`session-attention--${tone}`, info?.tone === tone);
+    }
+    let badge = element.querySelector('.session-attention-badge');
+    if (!info) {
+      badge?.remove();
+      delete element.dataset.attentionId;
+      return;
+    }
+    element.dataset.attentionId = attention.id;
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'session-attention-badge';
+      badge.setAttribute('data-i18n-skip', '');
+      element.appendChild(badge);
+    }
+    const label = window.codemanT?.(info.label) || info.label;
+    badge.textContent = `${info.marker} ${label}`;
+    badge.title = window.codemanT?.('New activity') || 'New activity';
+  }
+
+  _paintTabAttention(container) {
+    for (const tab of container.querySelectorAll('.session-tab[data-id]')) {
+      this._paintSessionAttention(tab, this.sessions.get(tab.dataset.id)?.attention);
+    }
+    // A collapsed group must still reveal that one of its members has a new event.
+    const groups = this._projectTabGroups?.()?.sections || this._headerTabGroups?.() || [];
+    for (const group of groups) {
+      if (!group.id) continue;
+      const header = container.querySelector(`[data-tab-group-header="${CSS.escape(group.id)}"]`);
+      if (!header) continue;
+      const notices = group.refs
+        .filter((ref) => ref.kind === 'session')
+        .map((ref) => ({ attention: this.sessions.get(ref.id)?.attention }))
+        .filter((row) => row.attention);
+      const first = window.CodemanSessionOrder?.sort(notices)[0]?.attention;
+      this._paintSessionAttention(header, first);
+    }
   }
 
   updateTabAlertFromHooks(sessionId) {
@@ -2488,6 +2557,8 @@ class CodemanApp {
     // (closeSession() puts it back if the delete is refused).
     if (this._closingSessions?.has(session.id)) return;
     const oldSession = this.sessions.get(session.id);
+    // Some lightweight session updates predate the optional attention field.
+    if (!Object.hasOwn(session, 'attention') && oldSession?.attention) session.attention = oldSession.attention;
     const claudeSessionIdJustSet = session.claudeSessionId && (!oldSession || !oldSession.claudeSessionId);
     this.sessions.set(session.id, session);
     this.renderSessionTabs();
@@ -6055,6 +6126,7 @@ class CodemanApp {
       rows.push({
         id: ids[i],
         state: this._mobileOverviewState(session, this.pendingHooks?.get(ids[i])),
+        attention: session.attention,
         lastActivityAt: Number(session.lastActivityAt) || 0,
         lastSubmitAt: Number(session.lastSubmitAt) || 0,
         orderIndex: i,
@@ -6703,7 +6775,8 @@ class CodemanApp {
         : `${tab.getAttribute('aria-label') || ''} ${tab.getAttribute('title') || ''}`,
       section: tab.closest('.tab-layout-group, .tab-cluster'),
       // Web tabs carry no alerts; only a session row can be kept.
-      keep: !tab.dataset.webviewId && !!tab.dataset.id && !!this.tabAlerts?.get(tab.dataset.id),
+      keep: !tab.dataset.webviewId && !!tab.dataset.id &&
+        (!!this.tabAlerts?.get(tab.dataset.id) || !!this.sessions?.get(tab.dataset.id)?.attention),
     }));
     const result = window.CodemanTabSearch?.filter(rows, query);
     if (!result) return;
@@ -7761,6 +7834,7 @@ class CodemanApp {
     // tab into view, so the next full rebuild must not treat it as a change.
     this._lastRenderedActiveTabId = this.activeSessionId;
 
+    this._paintTabAttention(container);
     this.updateTabOverflowMode();
     if (activeBandMoved && this._isScrollingTabRow(container)) this._scrollActiveTabIntoView(this.activeSessionId);
     // After the wrap measurement: the `unroll` style starts tabs at max-width 0,
@@ -8276,6 +8350,7 @@ class CodemanApp {
     this._lastTabClusterKey = clusterLayout ? clusterLayout.key : null;
 
     container.innerHTML = parts.join('');
+    this._paintTabAttention(container);
     this._syncHeaderTabGroups(container, headerGroups);
     container.classList.toggle('session-tabs--grouped', !!groupProjection);
     this._applyTabListRole(container, !!groupProjection);
@@ -9045,6 +9120,8 @@ class CodemanApp {
     for (const button of menu.querySelectorAll('[data-group-member-ref]')) {
       const current = String(button.dataset.groupMemberRef === active);
       if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
+      const ref = button.dataset.groupMemberRef;
+      this._paintSessionAttention(button, ref?.startsWith('session:') ? this.sessions.get(ref.slice(8))?.attention : null);
     }
     for (const dot of menu.querySelectorAll('[data-group-session-status]')) {
       const id = dot.dataset.groupSessionStatus;

@@ -234,6 +234,7 @@ Object.assign(CodemanApp.prototype, {
         caseName: matched ? matched.name : '',
         dir: this._shortenHomePath ? this._shortenHomePath(session.workingDir) : session.workingDir || '',
         state,
+        attention: session.attention || null,
         // What the row's dot, accent and pill show. It differs from `state` only
         // for an exited agent (Ark0N/Codeman#446), whose state still sorts it.
         display: exit ? 'exited' : state,
@@ -333,11 +334,21 @@ Object.assign(CodemanApp.prototype, {
       const key = `webview:${webview.id}`;
       cards.set(key, this._buildHomeSessionsWebviewRow(webview, names.get(groupOf(key))));
     }
-    return grouped && layout ? this._buildHomeGroupSections(layout, cards) : [...cards.values()];
+    const notices = rows
+      .filter((row) => row.attention)
+      .map((row) => {
+        const key = `session:${row.id}`;
+        const card = cards.get(key);
+        cards.delete(key);
+        return card;
+      });
+    return [...notices, ...(grouped && layout ? this._buildHomeGroupSections(layout, cards) : [...cards.values()])];
   },
 
   _buildHomeGroupSections(layout, cards, headingTag = 'h2') {
-    const groups = layout.sections.filter((section) => section.id !== null && section.count);
+    const groups = layout.sections.filter(
+      (section) => section.id !== null && section.refs.some((ref) => cards.has(`${ref.kind}:${ref.id}`))
+    );
     const colors = window.CodemanTabLayout.groupColors(this.tabLayout.groups);
     const sections = groups.map((group) => {
       const section = document.createElement('section');
@@ -356,7 +367,7 @@ Object.assign(CodemanApp.prototype, {
       colorButton.title = 'Change group color';
       colorButton.addEventListener('click', () => this.openTabGroupColorDialog(group.id, colorButton));
       header.append(heading, colorButton);
-      section.append(header, ...group.refs.map((ref) => cards.get(`${ref.kind}:${ref.id}`)));
+      section.append(header, ...group.refs.map((ref) => cards.get(`${ref.kind}:${ref.id}`)).filter(Boolean));
       return section;
     });
     for (const [key, card] of cards) if (!layout.sectionByRef[key]) sections.push(card);
@@ -600,6 +611,8 @@ Object.assign(CodemanApp.prototype, {
       meta.appendChild(this._buildWatchingBadge(row.watching, 'home-sessions-pill'));
     }
     item.appendChild(meta);
+
+    this._paintSessionAttention?.(item, row.attention);
 
     return item;
   },

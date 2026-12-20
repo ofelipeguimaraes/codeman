@@ -43,6 +43,28 @@ reading, so you get only the coarser working and idle state: read off the screen
 OpenCode, Gemini CLI, Pi, OMP and Antigravity, and unreliable for Grok Build, which
 declares nothing Codeman can read it from.
 
+## Unread completion and API notices
+
+For Claude and Codex sessions, a confirmed completion or API failure adds a labelled
+notice to the session's home card and tab: green for **Completed**, orange for
+**Limit reached**, and red for authentication, availability or other API errors.
+Confirmation waits for 30 seconds with no active tools, background tasks or running
+agents. An unanswered permission or question still keeps its action alert.
+
+Unread cards rise above the other sessions, including in the grouped home view.
+Errors come first, then limits, then completions; within each category the newest
+event comes first. The phone overview puts them in **New activity**, and a collapsed
+tab group shows the highest-priority notice among its members.
+
+Opening the session yourself marks that event as seen across connected devices.
+Reloading or automatically restoring a tab does not acknowledge it. A new confirmed
+event makes the session unread again. These notices work with Telegram disabled.
+
+Telegram alerts remain off by default. When enabled in **App Settings → Telegram**,
+they use the same confirmation rules and send one line containing the event, session
+description (or name), and server name. Alert languages are Portuguese, English and
+Simplified Chinese; the **Send test** button sends a separate Telegram test message.
+
 ## Window title and OS notifications
 
 The browser tab title is prefixed `codeman:<host>`, so several Codeman instances across
