@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 function makeApp() {
   const document = {
     visibilityState: 'visible',
+    hasFocus: vi.fn(() => true),
     addEventListener: vi.fn(),
     getElementById: () => null,
     querySelector: () => null,
@@ -30,6 +31,7 @@ function makeApp() {
     sessions: new Map(), sessionOrder: [], pendingHooks: new Map(), cases: [],
     renderSessionTabs: vi.fn(), loadAppSettingsFromStorage: () => ({}),
     getSessionName: (s: { name: string }) => s.name,
+    updateCost: vi.fn(), updateSubagentParentNames: vi.fn(),
   });
   return { app, document };
 }
@@ -95,6 +97,38 @@ describe('unread session notices in the shipped interface', () => {
     await app.markSessionAttentionSeen('s');
     expect(app.sessions.get('s').attention).toBeNull();
     expect(app.pendingHooks.get('s').has('permission_prompt')).toBe(true);
+  });
+
+  it.each(['complete', 'limit', 'auth', 'unavailable', 'api', 'session'])(
+    'acknowledges incoming %s notices immediately for the session in view',
+    async (kind) => {
+      const { app } = makeApp();
+      app.activeSessionId = 's';
+      app._apiPost = vi.fn(async () => response());
+      app._onSessionUpdated({ id: 's', attention: notice('first', kind) });
+      expect(app._sessionAttentionForDisplay('s')).toBeNull();
+      expect(app._apiPost).toHaveBeenCalledExactlyOnceWith('/api/sessions/s/attention/acknowledge', { noticeId: 'first' });
+      await vi.waitFor(() => expect(app.sessions.get('s').attention).toBeNull());
+    }
+  );
+
+  it('retains notices on another session, behind a web tab or when the window is out of focus', async () => {
+    const { app, document } = makeApp();
+    app.activeSessionId = 's';
+    app._apiPost = vi.fn(async () => response());
+    app._onSessionUpdated({ id: 'other', attention: notice('other') });
+    app.activeWebviewId = 'dashboard';
+    app._onSessionUpdated({ id: 's', attention: notice('web') });
+    app.activeWebviewId = null;
+    document.hasFocus.mockReturnValue(false);
+    app._onSessionUpdated({ id: 's', attention: notice('blur') });
+    expect(app._sessionAttentionForDisplay('s').id).toBe('blur');
+    expect(app._sessionAttentionForDisplay('other').id).toBe('other');
+    expect(app._apiPost).not.toHaveBeenCalled();
+    document.hasFocus.mockReturnValue(true);
+    app._syncViewedSessionAttention();
+    await vi.waitFor(() => expect(app.sessions.get('s').attention).toBeNull());
+    expect(app._apiPost).toHaveBeenCalledExactlyOnceWith('/api/sessions/s/attention/acknowledge', { noticeId: 'blur' });
   });
 
   it('does not erase a newer SSE event when an old acknowledgement finishes', async () => {

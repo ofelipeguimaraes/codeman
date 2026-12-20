@@ -1056,7 +1056,10 @@ class CodemanApp {
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) revealTabOnResume();
     });
+    window.addEventListener('focus', () => this._syncViewedSessionAttention());
+    window.addEventListener('blur', () => this._syncViewedSessionAttention());
     document.addEventListener('visibilitychange', () => {
+      this._syncViewedSessionAttention();
       if (document.visibilityState === 'hidden') this._persistReliableNow();
       // A background tab's timers are throttled, so the 5s watchdog may not
       // have run for minutes, and a wake/unlock is exactly when a stream
@@ -1194,6 +1197,24 @@ class CodemanApp {
     this.acknowledgeIdleApprovalOnView?.(sessionId);
   }
 
+  _isViewingSession(sessionId) {
+    return this.activeSessionId === sessionId &&
+      !this.activeWebviewId &&
+      document.visibilityState !== 'hidden' &&
+      document.hasFocus?.() !== false;
+  }
+
+  _sessionAttentionForDisplay(sessionId) {
+    return this._isViewingSession(sessionId) ? null : this.sessions.get(sessionId)?.attention;
+  }
+
+  _syncViewedSessionAttention() {
+    const id = this.activeSessionId;
+    if (!id || !this.sessions.get(id)?.attention) return;
+    if (this._isViewingSession(id)) void this.markSessionAttentionSeen(id);
+    this.renderSessionTabs();
+  }
+
   async markSessionAttentionSeen(sessionId) {
     if (document.visibilityState === 'hidden') return;
     const attention = this.sessions?.get(sessionId)?.attention;
@@ -1212,6 +1233,9 @@ class CodemanApp {
       if (body.success && current?.attention?.id === attention.id) {
         current.attention = body.data.attention;
         this.renderSessionTabs();
+        if (current.attention && current.attention.id !== attention.id && this._isViewingSession(sessionId)) {
+          void this.markSessionAttentionSeen(sessionId);
+        }
       }
     } catch {
       // Leave the notice unread when offline. A later visit can retry it.
@@ -1231,7 +1255,7 @@ class CodemanApp {
 
   _paintTabAttention(container) {
     for (const tab of container.querySelectorAll('.session-tab[data-id]')) {
-      this._paintSessionAttention(tab, this.sessions.get(tab.dataset.id)?.attention);
+      this._paintSessionAttention(tab, this._sessionAttentionForDisplay(tab.dataset.id));
     }
     // A collapsed group must still reveal that one of its members has a new event.
     const groups = this._projectTabGroups?.()?.sections || this._headerTabGroups?.() || [];
@@ -1241,7 +1265,7 @@ class CodemanApp {
       if (!header) continue;
       const notices = group.refs
         .filter((ref) => ref.kind === 'session')
-        .map((ref) => ({ attention: this.sessions.get(ref.id)?.attention }))
+        .map((ref) => ({ attention: this._sessionAttentionForDisplay(ref.id) }))
         .filter((row) => row.attention);
       const first = window.CodemanSessionOrder?.sort(notices)[0]?.attention;
       this._paintSessionAttention(header, first);
@@ -2547,6 +2571,9 @@ class CodemanApp {
     if (!Object.hasOwn(session, 'attention') && oldSession?.attention) session.attention = oldSession.attention;
     const claudeSessionIdJustSet = session.claudeSessionId && (!oldSession || !oldSession.claudeSessionId);
     this.sessions.set(session.id, session);
+    if (session.attention && session.attention.id !== oldSession?.attention?.id && this._isViewingSession(session.id)) {
+      void this.markSessionAttentionSeen(session.id);
+    }
     this.renderSessionTabs();
     this.updateCost();
     // Update tokens display if this is the active session
@@ -5883,6 +5910,7 @@ class CodemanApp {
         // backoff reconnect, but if it is not on this session (dead socket, or
         // a give-up) nothing else would re-establish it from here.
         if (this._wsSessionId !== restoreId) this._connectWs(restoreId);
+        this._syncViewedSessionAttention();
         // The fresh session record may no longer qualify for a keyboard row hold.
         this._reconcileKeyboardHold?.();
         void this._onSessionNeedsRefresh({ id: restoreId });
@@ -6115,7 +6143,7 @@ class CodemanApp {
       rows.push({
         id: ids[i],
         state: this._mobileOverviewState(session, this.pendingHooks?.get(ids[i])),
-        attention: session.attention,
+        attention: this._sessionAttentionForDisplay(ids[i]),
         lastActivityAt: Number(session.lastActivityAt) || 0,
         lastSubmitAt: Number(session.lastSubmitAt) || 0,
         orderIndex: i,
@@ -6765,7 +6793,7 @@ class CodemanApp {
       section: tab.closest('.tab-layout-group, .tab-cluster'),
       // Web tabs carry no alerts; only a session row can be kept.
       keep: !tab.dataset.webviewId && !!tab.dataset.id &&
-        (!!this.tabAlerts?.get(tab.dataset.id) || !!this.sessions?.get(tab.dataset.id)?.attention),
+        (!!this.tabAlerts?.get(tab.dataset.id) || !!this._sessionAttentionForDisplay(tab.dataset.id)),
     }));
     const result = window.CodemanTabSearch?.filter(rows, query);
     if (!result) return;
@@ -9110,7 +9138,7 @@ class CodemanApp {
       const current = String(button.dataset.groupMemberRef === active);
       if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
       const ref = button.dataset.groupMemberRef;
-      this._paintSessionAttention(button, ref?.startsWith('session:') ? this.sessions.get(ref.slice(8))?.attention : null);
+      this._paintSessionAttention(button, ref?.startsWith('session:') ? this._sessionAttentionForDisplay(ref.slice(8)) : null);
     }
     for (const dot of menu.querySelectorAll('[data-group-session-status]')) {
       const id = dot.dataset.groupSessionStatus;

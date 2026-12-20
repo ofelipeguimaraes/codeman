@@ -57,9 +57,10 @@ then completions, with the newest event first within each category. The cards
 stay in their existing groups and phone sections. A collapsed tab group shows
 the color of its highest-priority unread notice.
 
-Opening the session yourself marks that event as seen across connected devices.
-Reloading or automatically restoring a tab does not acknowledge it. A new confirmed
-event makes the session unread again. These notices work with Telegram disabled.
+A confirmed event is marked as seen across connected devices if the session is
+already in view, when you open it, or when you return to its window. Sessions
+outside the current view keep their notices until seen. These notices work with
+Telegram disabled.
 
 Telegram alerts remain off by default. When enabled in **App Settings → Telegram**,
 they use the same confirmation rules and send one line containing the event, session
