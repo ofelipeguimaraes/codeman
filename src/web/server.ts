@@ -50,6 +50,7 @@ import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
 import { WebhookNotifier, readWebhookConfig } from '../webhook-notify.js';
 import { TelegramAlerts } from '../telegram-alerts.js';
 import { registerTelegramRoutes } from './routes/telegram-routes.js';
+import { registerSessionAttentionRoutes } from './routes/session-attention-routes.js';
 import { DiscordBridge, screenTail } from '../discord-bridge.js';
 import { isExternalCliTranscriptMode } from './response-viewer-transcript.js';
 import { stopHostSensors } from '../host-sensors.js';
@@ -643,6 +644,13 @@ export class WebServer extends EventEmitter {
           session.screenBlocked ||
           approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),
       };
+    },
+    (id) => {
+      const session = this.sessions.get(id);
+      if (!session) return;
+      this.cachedSessionsList = null;
+      this.cachedLightState = null;
+      this.broadcast(SseEvent.SessionUpdated, this.getSessionStateWithRespawn(session));
     }
   );
   /** Two-way Discord bridge (thread per tab); config in discord.json (0600). Idle until enabled in Settings. */
@@ -1537,6 +1545,7 @@ export class WebServer extends EventEmitter {
     // The registry's lifetime is the server's: it drops per-session wake state on every
     // cleanup path and resolves in-flight wakes on shutdown.
     this.remoteWake = registerSessionRoutes(this.app, ctx);
+    registerSessionAttentionRoutes(this.app, ctx, this.telegramAlerts);
     // The routes' ctx is a separate object: take the last-response reader they registered on it (Discord alerts).
     this.lastResponseFor = (ctx as { lastResponseFor?: WebServer['lastResponseFor'] }).lastResponseFor;
     registerAgentSessionRoutes(this.app, ctx);
@@ -2935,6 +2944,7 @@ export class WebServer extends EventEmitter {
     const controller = this.respawnControllers.get(session.id);
     return {
       ...session.toLightDetailedState(),
+      attention: this.telegramAlerts.attentionFor(session.id),
       respawnEnabled: controller?.getConfig()?.enabled ?? false,
       respawnConfig: controller?.getConfig() ?? null,
       respawn: controller?.getStatus() ?? null,

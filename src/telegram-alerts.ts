@@ -35,6 +35,11 @@ interface PendingAlert {
 }
 
 type Failure = 'auth' | 'limit' | 'unavailable' | 'api' | 'session';
+export interface SessionAttention {
+  id: string;
+  kind: Failure | 'complete';
+  createdAt: number;
+}
 type Delivery = { ok: true } | { ok: false; error: string };
 
 export const ALERT_LANGUAGES: readonly AlertLanguage[] = ['pt-BR', 'en', 'zh-CN'];
@@ -177,6 +182,7 @@ export class TelegramAlerts {
   private readonly panes = new Map<string, () => string | null>();
   private readonly worked = new Set<string>();
   private readonly reported = new Map<string, { turn: number; kind: Failure | 'complete' }>();
+  private readonly attention = new Map<string, SessionAttention>();
   private deliveryQueue: Promise<unknown> = Promise.resolve();
   private stopped = false;
 
@@ -184,7 +190,8 @@ export class TelegramAlerts {
     configDir: string,
     private readonly fetchImpl: WebhookFetch,
     private readonly hostTitle: () => Promise<string>,
-    private readonly activity: (session: AlertSession) => SessionActivity = () => ({ busy: false, blocked: false })
+    private readonly activity: (session: AlertSession) => SessionActivity = () => ({ busy: false, blocked: false }),
+    private readonly attentionChanged?: (sessionId: string) => void
   ) {
     this.path = join(configDir, 'telegram-alerts.json');
   }
@@ -243,7 +250,7 @@ export class TelegramAlerts {
   }
 
   observe(session: AlertSession, data: string, readPane: () => string | null): void {
-    if (!this.config.enabled || !isSupported(session.mode)) return;
+    if (!this.monitoring || !isSupported(session.mode)) return;
     this.panes.set(session.id, readPane);
     // A redraw or script output is activity even when the CLI's work detector lags.
     const pending = this.pending.get(session.id);
@@ -259,7 +266,7 @@ export class TelegramAlerts {
 
   working(session: AlertSession): void {
     this.cancel(session.id);
-    if (!this.config.enabled || !isSupported(session.mode)) return;
+    if (!this.monitoring || !isSupported(session.mode)) return;
     this.worked.add(session.id);
   }
 
@@ -269,7 +276,7 @@ export class TelegramAlerts {
   }
 
   notifySessionError(session: AlertSession, error: string): void {
-    if (!this.config.enabled || !isSupported(session.mode)) return;
+    if (!this.monitoring || !isSupported(session.mode)) return;
     const kind = failureKind(error, 'api');
     if (kind !== 'api' || /^(?:API Error:|unexpected status\s+\d{3}\b)/i.test(error)) this.schedule(session, kind);
   }
@@ -287,6 +294,24 @@ export class TelegramAlerts {
     this.panes.delete(id);
     this.worked.delete(id);
     this.reported.delete(id);
+    this.attention.delete(id);
+  }
+
+  /** Confirmed notices live on the server, so a page reload cannot spend them. */
+  attentionFor(id: string): SessionAttention | null {
+    return this.attention.get(id) ?? null;
+  }
+
+  acknowledge(id: string, noticeId: string): boolean {
+    // A delayed click must never acknowledge a newer event in the same session.
+    if (this.attention.get(id)?.id !== noticeId) return false;
+    this.attention.delete(id);
+    this.attentionChanged?.(id);
+    return true;
+  }
+
+  private get monitoring(): boolean {
+    return this.config.enabled || !!this.attentionChanged;
   }
 
   stop(): void {
@@ -296,6 +321,7 @@ export class TelegramAlerts {
     this.panes.clear();
     this.worked.clear();
     this.reported.clear();
+    this.attention.clear();
   }
 
   async test(): Promise<Delivery> {
@@ -312,7 +338,7 @@ export class TelegramAlerts {
   }
 
   private schedule(session: AlertSession, kind: Failure | 'complete'): void {
-    if (this.stopped || !this.config.enabled || !isSupported(session.mode)) return;
+    if (this.stopped || !this.monitoring || !isSupported(session.mode)) return;
     const last = this.reported.get(session.id);
     if (
       last?.turn === session.lastSubmitAt &&
@@ -341,7 +367,7 @@ export class TelegramAlerts {
   private check(pending: PendingAlert): void {
     const { session, turn } = pending;
     if (this.pending.get(session.id) !== pending) return;
-    if (session.lastSubmitAt !== turn || !this.config.enabled || this.stopped) return this.cancel(session.id);
+    if (session.lastSubmitAt !== turn || !this.monitoring || this.stopped) return this.cancel(session.id);
     const state = this.activity(session);
     if (state.busy) {
       pending.quietSince = undefined;
@@ -385,6 +411,13 @@ export class TelegramAlerts {
         return false;
       }
     };
+    if (this.attentionChanged && valid()) {
+      this.attention.set(session.id, { id: randomUUID(), kind: pending.kind, createdAt: Date.now() });
+      this.reported.set(session.id, { turn, kind: pending.kind });
+      this.attentionChanged(session.id);
+    }
+    // Screen notices use the same confirmation, independently of Telegram opt-in.
+    if (!this.config.enabled) return this.cancel(session.id);
     const config = this.config;
     void this.hostTitle()
       .then((host) => {
