@@ -19,6 +19,8 @@ interface AlertSession {
   name: string;
   mode: string;
   lastSubmitAt: number;
+  /** Last keystroke a person sent to the session, epoch ms. */
+  lastHumanInputAt?: number;
 }
 
 interface SessionActivity {
@@ -32,6 +34,11 @@ interface PendingAlert {
   kind: Failure | 'complete';
   quietSince?: number;
   timer?: NodeJS.Timeout;
+  /** When the alert was scheduled; a keystroke after it means the user is back. */
+  since: number;
+  /** When a completion was confirmed and its screen notice raised. */
+  confirmedAt?: number;
+  noticeId?: string;
 }
 
 type Failure = 'auth' | 'limit' | 'unavailable' | 'api' | 'session';
@@ -48,6 +55,12 @@ const TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const CHAT_ID = /^-?[1-9]\d{0,15}$/;
 const QUIET_MS = 30_000;
 const RECHECK_MS = 5000;
+/**
+ * A confirmed completion reaches Telegram only if it stays unseen this long: opening the
+ * session (the notice is acknowledged) or typing into it means the user is already there.
+ * Failures are not held back.
+ */
+export const COMPLETE_UNSEEN_MS = 5 * 60_000;
 const API_ERROR_HINT = /■|API\s*Error|usage limit|hit your|not logged in|invalid API key|unexpected status|\/login/i;
 /** A few words each: an alert is a single line (emoji · what happened · session · host). */
 const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test', string>> = {
@@ -306,6 +319,8 @@ export class TelegramAlerts {
     // A delayed click must never acknowledge a newer event in the same session.
     if (this.attention.get(id)?.id !== noticeId) return false;
     this.attention.delete(id);
+    // Seen on screen: the completion held back for Telegram is no longer news.
+    if (this.pending.get(id)?.noticeId === noticeId) this.cancel(id);
     this.attentionChanged?.(id);
     return true;
   }
@@ -354,6 +369,7 @@ export class TelegramAlerts {
       turn: session.lastSubmitAt,
       kind,
       quietSince: state.busy ? undefined : Date.now(),
+      since: Date.now(),
     };
     this.pending.set(session.id, pending);
     this.arm(pending, QUIET_MS);
@@ -388,8 +404,11 @@ export class TelegramAlerts {
       if (pending.kind !== 'complete' && !failure) return this.cancel(session.id);
       if (failure) pending.kind = failure;
     }
+    const back = () => pending.kind === 'complete' && (session.lastHumanInputAt ?? 0) > pending.since;
+    if (back()) return this.cancel(session.id);
     const report = this.reported.get(session.id);
     if (
+      pending.confirmedAt === undefined &&
       report?.turn === turn &&
       (report.kind === pending.kind || (report.kind !== 'complete' && pending.kind !== 'complete'))
     ) {
@@ -398,6 +417,7 @@ export class TelegramAlerts {
     const valid = () => {
       const current = this.activity(session);
       const unchanged =
+        !back() &&
         this.pending.get(session.id) === pending &&
         session.lastSubmitAt === turn &&
         !current.busy &&
@@ -411,13 +431,22 @@ export class TelegramAlerts {
         return false;
       }
     };
-    if (this.attentionChanged && valid()) {
-      this.attention.set(session.id, { id: randomUUID(), kind: pending.kind, createdAt: Date.now() });
+    if (this.attentionChanged && pending.confirmedAt === undefined && valid()) {
+      pending.noticeId = randomUUID();
+      this.attention.set(session.id, { id: pending.noticeId, kind: pending.kind, createdAt: Date.now() });
       this.reported.set(session.id, { turn, kind: pending.kind });
       this.attentionChanged(session.id);
     }
     // Screen notices use the same confirmation, independently of Telegram opt-in.
     if (!this.config.enabled) return this.cancel(session.id);
+    if (pending.kind === 'complete') {
+      if (pending.confirmedAt === undefined) {
+        if (!valid()) return this.cancel(session.id);
+        pending.confirmedAt = Date.now();
+      }
+      const unseen = COMPLETE_UNSEEN_MS - (Date.now() - pending.confirmedAt);
+      if (unseen > 0) return this.arm(pending, unseen);
+    }
     const config = this.config;
     void this.hostTitle()
       .then((host) => {

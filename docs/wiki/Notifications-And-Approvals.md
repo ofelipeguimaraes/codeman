@@ -67,6 +67,11 @@ they use the same confirmation rules and send one line containing the event, ses
 description (or name), and server name. Alert languages are Portuguese, English and
 Simplified Chinese; the **Send test** button sends a separate Telegram test message.
 
+A completion is sent to Telegram only if it stays unseen for five minutes after its
+notice appears: opening the session on any device, typing into it or sending a new
+prompt cancels it. Limit, authentication and API failures are sent right after the
+quiet period, even while the session is in view.
+
 ## Window title and OS notifications
 
 The browser tab title is prefixed `codeman:<host>`, so several Codeman instances across

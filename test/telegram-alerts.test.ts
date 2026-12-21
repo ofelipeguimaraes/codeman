@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { join } from 'node:path';
 import Fastify from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { providerFailure, TelegramAlerts, telegramCompletionText, telegramFailureText } from '../src/telegram-alerts.js';
+import { COMPLETE_UNSEEN_MS, providerFailure, TelegramAlerts, telegramCompletionText, telegramFailureText } from '../src/telegram-alerts.js';
 import { registerTelegramRoutes } from '../src/web/routes/telegram-routes.js';
 import { isSensitivePath } from '../src/web/sensitive-path.js';
 
@@ -173,7 +173,7 @@ describe('Telegram alerts', () => {
       expect(fetch).not.toHaveBeenCalled();
       alerts.working(session);
       alerts.idle(session);
-      await vi.advanceTimersByTimeAsync(29_999);
+      await vi.advanceTimersByTimeAsync(30_000 + COMPLETE_UNSEEN_MS - 1);
       expect(fetch).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(fetch).toHaveBeenCalledOnce();
@@ -181,6 +181,56 @@ describe('Telegram alerts', () => {
       alerts.idle(session);
       await vi.advanceTimersByTimeAsync(60_000);
       expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a completion off Telegram once its notice was seen on screen', async () => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
+    const alerts = new TelegramAlerts(dir, fetch, async () => 'VPS Linux', undefined, () => undefined);
+    await alerts.update({ token, chatId, enabled: true });
+    vi.useFakeTimers();
+    try {
+      alerts.working(session);
+      alerts.idle(session);
+      await vi.advanceTimersByTimeAsync(30_000 + 60_000);
+      const notice = alerts.attentionFor(session.id)!;
+      expect(notice.kind).toBe('complete');
+      expect(alerts.acknowledge(session.id, notice.id)).toBe(true);
+      await vi.advanceTimersByTimeAsync(COMPLETE_UNSEEN_MS * 2);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a completion off Telegram when the user typed into the session again', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      const typed = { ...session, lastHumanInputAt: 0 };
+      alerts.working(typed);
+      alerts.idle(typed);
+      await vi.advanceTimersByTimeAsync(30_000 + 60_000);
+      typed.lastHumanInputAt = Date.now();
+      await vi.advanceTimersByTimeAsync(COMPLETE_UNSEEN_MS * 2);
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
+  it('sends a failure after the quiet period even while a completion would still be held back', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      alerts.working(session);
+      alerts.notifyUsageLimit(session);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(JSON.parse(String(fetch.mock.calls[0][1].body)).text).toMatch(/^🟠 Limite atingido · /);
     } finally {
       alerts.stop();
       vi.useRealTimers();
@@ -214,7 +264,7 @@ describe('Telegram alerts', () => {
       }
       await vi.advanceTimersByTimeAsync(29_999);
       expect(fetch).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(1 + COMPLETE_UNSEEN_MS);
       expect(fetch).toHaveBeenCalledOnce();
     } finally { alerts.stop(); vi.useRealTimers(); }
   });
@@ -229,7 +279,7 @@ describe('Telegram alerts', () => {
     try {
       alerts.working(session);
       alerts.idle(session);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(30_000 + COMPLETE_UNSEEN_MS - 10_000);
       alerts.observe(session, 'script still running', () => 'Script output');
       ready('VPS Linux');
       await vi.advanceTimersByTimeAsync(29_999);
@@ -248,7 +298,7 @@ describe('Telegram alerts', () => {
       await vi.advanceTimersByTimeAsync(90_000);
       expect(fetch).not.toHaveBeenCalled();
       activity.busy = false;
-      await vi.advanceTimersByTimeAsync(5000 + 29_999);
+      await vi.advanceTimersByTimeAsync(5000 + 30_000 + COMPLETE_UNSEEN_MS - 1);
       expect(fetch).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
       expect(fetch).toHaveBeenCalledOnce();
@@ -269,7 +319,7 @@ describe('Telegram alerts', () => {
       activity.blocked = false;
       alerts.working(session);
       alerts.idle(session);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(30_000 + COMPLETE_UNSEEN_MS);
       expect(fetch).toHaveBeenCalledOnce();
     } finally {
       alerts.stop();
