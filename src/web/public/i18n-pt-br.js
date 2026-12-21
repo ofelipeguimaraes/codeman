@@ -540,7 +540,18 @@ window.CodemanPtBr = Object.freeze({
   'Could not load voices': 'Não foi possível carregar as vozes',
   'Could not read the response aloud': 'Não foi possível ler a resposta em voz alta',
   'Copy message': 'Copiar mensagem',
+  Message: 'Mensagem',
+  'Message {agent}': 'Mensagem para {agent}',
+  'Message {agent} (Enter to send, Shift+Enter for a new line)':
+    'Mensagem para {agent} (Enter para enviar, Shift+Enter para uma nova linha)',
   'Message copied': 'Mensagem copiada',
+  'Interrupt the current turn (sends Esc)': 'Interromper a execução atual (envia Esc)',
+  'Chat view: queued note': 'Na fila',
+  'No messages yet. Send a prompt to start.': 'Nenhuma mensagem ainda. Envie uma mensagem para começar.',
+  'Message may not have been sent. Check the connection and the conversation before sending it again.':
+    'A mensagem pode não ter sido enviada. Confira a conexão e a conversa antes de reenviar.',
+  "Show a session's conversation rendered as text, with a message box, instead of the terminal. Each session remembers its own choice, and Alt+Shift+C or the Chat / Terminal switch changes it. Not on phones.":
+    'Exibe a conversa da sessão em texto, com uma caixa de mensagens no lugar do terminal. Cada sessão lembra sua escolha. Use Alt+Shift+C ou o seletor Chat / Terminal para alternar. Disponível em computadores e tablets.',
   'Could not copy the message': 'Não foi possível copiar a mensagem',
   'Copy response': 'Copiar resposta',
   'Last response': 'Última resposta',

@@ -253,15 +253,23 @@
     // Chat view (chat-view.js) and its App Settings row.
     'Toggle Chat / Terminal View': '切换聊天 / 终端视图',
     Chat: '聊天',
+    Message: '消息',
+    'Message {agent}': '给 {agent} 发消息',
+    'Message {agent} (Enter to send, Shift+Enter for a new line)': '给 {agent} 发消息（Enter 发送，Shift+Enter 换行）',
+    'Attach files': '附加文件',
     'Open terminal': '打开终端',
     Conversation: '对话',
     'Session view': '会话视图',
     'Show the conversation (Alt+Shift+C)': '显示对话 (Alt+Shift+C)',
     'Show the terminal (Alt+Shift+C)': '显示终端 (Alt+Shift+C)',
-    'No messages yet.': '还没有消息。',
+    'Interrupt the current turn (sends Esc)': '中断当前轮次（发送 Esc）',
+    'Chat view: queued note': '排队中',
+    'No messages yet. Send a prompt to start.': '还没有消息。发送提示词开始。',
+    'Message may not have been sent. Check the connection and the conversation before sending it again.':
+      '消息可能未发送。请先检查连接和对话，再重新发送。',
     'Open Claude sessions in Chat view': '以聊天视图打开 Claude 会话',
-    "Show a session's conversation rendered as text instead of the terminal. Each session remembers its own choice, and Alt+Shift+C or the Chat / Terminal switch changes it. Not on phones.":
-      '以渲染后的文本显示会话的对话，代替终端。每个会话记住自己的选择，可用 Alt+Shift+C 或聊天 / 终端开关切换。手机上不可用。',
+    "Show a session's conversation rendered as text, with a message box, instead of the terminal. Each session remembers its own choice, and Alt+Shift+C or the Chat / Terminal switch changes it. Not on phones.":
+      '以渲染后的文本和消息框显示会话的对话，代替终端。每个会话记住自己的选择，可用 Alt+Shift+C 或聊天 / 终端开关切换。手机上不可用。',
     'Show the Chat / Terminal switch': '显示聊天 / 终端开关',
     'Show the Chat / Terminal switch at the top right of a Claude session. Alt+Shift+C switches views without it. Not on phones.':
       '在 Claude 会话右上角显示聊天 / 终端开关。没有它时，Alt+Shift+C 也能切换视图。手机上不可用。',
@@ -2387,6 +2395,17 @@
     [/^Context reset at ([\d.,]+) tokens$/, null, (_m, n) => `Contexto reiniciado ao atingir ${n} tokens`],
     [/^Kill Tmux & (.+)$/, null, (_m, cli) => `Encerrar tmux e ${cli}`],
     [/^(.+) \(cannot be reached\)$/, null, (_m, host) => `${host} (indisponível)`],
+    [
+      /^Message too long to send \(maximum (.+) characters\)$/,
+      (_m, max) => `消息过长，无法发送（最多 ${max} 个字符）`,
+      (_m, max) => `Mensagem longa demais para enviar (máximo de ${max} caracteres)`,
+    ],
+    [/^Message not sent: (.+)$/, (_m, why) => `消息未发送：${why}`, (_m, why) => `Mensagem não enviada: ${why}`],
+    [
+      /^(.+) has exited\. The terminal shows how it ended\.$/,
+      (_m, who) => `${who} 已退出。终端中显示了它是如何结束的。`,
+      (_m, who) => `${who} encerrou a sessão. Confira os detalhes no terminal.`,
+    ],
   ];
 
   function translateDynamic(source) {

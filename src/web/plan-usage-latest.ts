@@ -12,7 +12,7 @@
  * @module plan-usage-latest
  */
 
-import type { AntigravityPlanUsage } from '../utils/antigravity-plan-usage.js';
+import type { AntigravityPlanUsage } from '../usage-telemetry.js';
 
 type PlanUsageSnapshot = Record<string, unknown> & { updatedAt?: number };
 let latest: PlanUsageSnapshot | null = null;

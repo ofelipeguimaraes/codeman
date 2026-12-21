@@ -13,9 +13,9 @@
  * index (Alt+1..9), so it is deliberately NOT sequential down a sorted rail:
  * it names a shortcut, not a row position.
  *
- * On desktops and tablets the columns sit on either side of the centered
- * welcome content. Below `HOME_SESSIONS_MIN_WIDTH` the phone overview owns the
- * home screen and keeps a single vertical list.
+ * At 1180px and up the columns sit on either side of the centered welcome content.
+ * Narrower windows show a single list beside (860–1179px) or above the welcome content.
+ * The phone overview takes precedence whenever it is active.
  *
  * Each row carries when the session was FIRST CREATED and how long it has been
  * in the state it is in ("created 3d ago · working 12m"), and that second stamp is
@@ -45,8 +45,13 @@
  * @loadorder 12.56 of 16, after mobile-overview.js, before entrance-animations.js
  */
 
-/** The phone overview owns widths below 600px. Keep the CSS backstop in sync. */
-const HOME_SESSIONS_MIN_WIDTH = 600;
+/**
+ * Breakpoint where the session sidebar switches between an off-canvas overlay
+ * drawer (< 1024px) and a docked full-height column (>= 1024px). Mirrors
+ * `_isSessionSidebarOverlay()` in app.js so crossing it on Home re-decides
+ * whether the home session list should yield to a docked sidebar.
+ */
+const HOME_SESSIONS_SIDEBAR_DOCK_WIDTH = 1024;
 
 /** How often the relative stamps are rewritten while the home screen is up. */
 const HOME_SESSIONS_CLOCK_MS = 20000;
@@ -76,20 +81,25 @@ Object.assign(CodemanApp.prototype, {
   // ═══════════════════════════════════════════════════════════════
 
   /**
-   * Width-driven, like every other layout decision in the app. Explicitly yields
-   * to the phone overview and persistent vertical tab rail: those surfaces already
-   * list the same sessions, and two lists of the same thing on one screen is worse
-   * than none.
+   * Shown whenever the welcome overlay owns Home and no persistent vertical
+   * session list already renders the same sessions: yields to the phone
+   * overview, the vertical tab rail, and the docked desktop sidebar (>= 1024px).
+   * Below 1024px the session sidebar is a collapsed off-canvas drawer, so Home
+   * keeps its live session list for unfolded foldables, tablets and narrow
+   * windows (styles.css switches `.home-sessions` from absolute gutter to
+   * in-flow 2-column / stacked layout below 1180px).
    */
   shouldShowHomeSessions() {
     if (this.isSoloWindow) return false;
     if (this.shouldUseMobileOverview?.()) return false;
     if (document.documentElement.getAttribute('data-tab-orientation') === 'vertical') return false;
-    // The sidebar layout already docks the full session list flush left at full
-    // height — the rail would render the same list right next to it (and z-wise
-    // UNDER it: sidebar 11, welcome overlay 10, rail inside the overlay).
-    if (this.isSessionSidebarActive?.()) return false;
-    return window.innerWidth >= HOME_SESSIONS_MIN_WIDTH;
+    // The docked desktop sidebar already puts the full session list flush left
+    // at full height — the rail would duplicate it (and z-wise sit UNDER it:
+    // sidebar 11, welcome overlay 10, rail inside the overlay). Below 1024px
+    // the sidebar is an off-canvas drawer that starts collapsed, so Home still
+    // needs its own live list.
+    if (this.isSessionSidebarActive?.() && !this._isSessionSidebarOverlay?.()) return false;
+    return true;
   },
 
   /** True while the column is the visible home surface. */
@@ -169,16 +179,16 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Add or drop the column when the window crosses its width gate, so it never
-   * overlaps the content it was sized to clear. Installed ONCE at startup
-   * (`init()` in app.js) like the phone overview's breakpoint listener, so a
-   * page that loads on a phone and is unfolded to desktop width gets it too
-   * (#702). Idempotent.
+   * Re-evaluate when crossing the sidebar dock/overlay boundary (1024px), so a
+   * sidebar-layout user unfolding or resizing across it gains/yields the home
+   * list without a reload. Crossing 599/600px is handled by
+   * `_wireMobileOverviewBreakpoint()`, and crossing 860px / 1180px is pure CSS.
+   * Installed ONCE at startup (`init()` in app.js), idempotent (#702).
    */
   _wireHomeSessionsBreakpoint() {
     if (this._homeSessionsBreakpointWired || !window.matchMedia) return;
     this._homeSessionsBreakpointWired = true;
-    const mq = window.matchMedia(`(min-width: ${HOME_SESSIONS_MIN_WIDTH}px)`);
+    const mq = window.matchMedia(`(min-width: ${HOME_SESSIONS_SIDEBAR_DOCK_WIDTH}px)`);
     const onChange = () => {
       // Only relevant while the welcome screen is up; entering a session
       // re-decides through hideWelcome()/showWelcome() anyway.
@@ -366,25 +376,27 @@ Object.assign(CodemanApp.prototype, {
     return sections;
   },
 
-  /** Fit whole cards into the left column, retaining DOM order across both columns. */
+  /** Fit whole cards into the left desktop gutter, retaining order across both columns. */
   _layoutHomeSessions(el) {
     if (el.hidden) return;
     const left = el.querySelector('.home-sessions-list--left');
     const right = el.querySelector('.home-sessions-list--right');
-    if (!left?.clientHeight || !right) return;
+    if (!left || !right) return;
 
-    const { paddingTop, paddingBottom, rowGap } = window.getComputedStyle(left);
-    const available = left.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
-    const gap = parseFloat(rowGap);
     const leftCount = left.childElementCount;
     const cards = [...left.children, ...right.children];
-    let used = 0;
     let split = cards.length;
-    for (const [index, card] of cards.entries()) {
-      used += card.getBoundingClientRect().height + (index ? gap : 0);
-      if (index > 0 && used > available) {
-        split = index;
-        break;
+    if (window.getComputedStyle(el).position === 'absolute' && left.clientHeight) {
+      const { paddingTop, paddingBottom, rowGap } = window.getComputedStyle(left);
+      const available = left.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+      const gap = parseFloat(rowGap);
+      let used = 0;
+      for (const [index, card] of cards.entries()) {
+        used += card.getBoundingClientRect().height + (index ? gap : 0);
+        if (index > 0 && used > available) {
+          split = index;
+          break;
+        }
       }
     }
     if (split === leftCount) return;

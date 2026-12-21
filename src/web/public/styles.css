@@ -3026,6 +3026,19 @@ html[data-tab-orientation='vertical'].tab-rail-compact
     font-size: 0.6rem;
   }
 
+  /* Classic widens the label column for the long Antigravity names (.header-plan-usage:has([data-short])
+     further down); the two-letter short form fits the default column, so it goes back to 46px here.
+     Compact and Tiles keep their width: auto. */
+  html:is([data-header-density='dense'], [data-header-density='tiny']):not([data-header-stats='compact']):not(
+      [data-header-stats='tiles']
+    ):not([data-tab-orientation='vertical']):not([data-session-list='sidebar'])
+    body:not(.solo-mode)
+    .header-plan-usage
+    .pu-provider {
+    width: 46px;
+    flex: 0 0 46px;
+  }
+
   /* Rings-only is a Compact-style reading: the other styles have no rings, so they keep their values. */
   html[data-header-stats='compact'][data-header-density='tiny']:not([data-tab-orientation='vertical']):not(
       [data-session-list='sidebar']
@@ -3616,9 +3629,9 @@ html[data-header-stats] .header-system-stats .stat-item[hidden] {
 /* Split-pane hard desktop gate, independent of the showSplitButton setting:
    two 240px min-width panes plus the divider need ~486px, the divider has no
    touch handlers, and mobile.css only loads up to 1023px so it cannot cover
-   the 1024-1179px tablet range on its own. Same threshold and reasoning as
-   HOME_SESSIONS_MIN_WIDTH (home-sessions.js) / SPLIT_PANE_MIN_WIDTH
-   (constants.js) — keep the three in sync. */
+   the 1024-1179px tablet range on its own. Same threshold as
+   SPLIT_PANE_MIN_WIDTH (constants.js), the JS check behind both buttons;
+   keep the two in sync. */
 @media (max-width: 1179px) {
   .btn-icon-header.btn-split,
   .btn-icon-header.btn-tile-grid {
@@ -18234,19 +18247,76 @@ html[data-tab-orientation='vertical'] .home-sessions {
   display: none !important;
 }
 
-@media (max-width: 599px) {
-  .home-sessions {
-    display: none !important;
+/* Keep the desktop gutters, then put the same cards into normal flow as space narrows. */
+@media (min-width: 1180px) {
+  .welcome-overlay:has(> .home-sessions:not([hidden])) .welcome-content {
+    max-width: min(520px, calc(100% - var(--home-sessions-width) - var(--home-sessions-width)));
   }
 }
 
-.welcome-overlay:has(> .home-sessions:not([hidden])) .welcome-content {
-  max-width: min(520px, calc(100% - var(--home-sessions-width) - var(--home-sessions-width)));
+@media (width < 1180px) {
+  .welcome-overlay:has(> .home-sessions:not([hidden])) > .home-sessions {
+    position: static;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .home-sessions::before,
+  .home-sessions:has(.home-sessions-list--right:not([hidden]))::after {
+    content: none;
+  }
 }
 
-@media (600px <= width < 1180px) {
-  .welcome-overlay:has(> .home-sessions:not([hidden])) .welcome-content {
-    padding-inline: 0.75rem;
+@media (860px <= width < 1180px) {
+  .welcome-overlay:has(> .home-sessions:not([hidden])) {
+    justify-content: flex-start;
+  }
+
+  .welcome-overlay:has(> .home-sessions:not([hidden])) > .home-sessions {
+    flex: 0 0 clamp(250px, 32vw, 360px);
+    height: 100%;
+    border-inline-end: 1px solid var(--border);
+    background: linear-gradient(to right, color-mix(in srgb, var(--bg-card) 65%, transparent), transparent);
+  }
+
+  .welcome-overlay:has(> .home-sessions:not([hidden])) > .welcome-content {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-inline: auto;
+  }
+}
+
+@media (width < 860px) {
+  .welcome-overlay:has(> .home-sessions:not([hidden])) {
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .welcome-overlay:has(> .home-sessions:not([hidden])) > .home-sessions {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 560px;
+    padding: 1.1em 1em 0.4em;
+    font-size: 13.5px;
+  }
+
+  .welcome-overlay:has(> .home-sessions:not([hidden])) > .home-sessions .home-sessions-list {
+    overflow: visible;
+  }
+
+  .welcome-overlay:has(> .home-sessions:not([hidden])) > .home-sessions .home-sessions-row {
+    min-height: 44px;
+  }
+
+  .welcome-overlay:has(> .home-sessions:not([hidden])) > .welcome-content {
+    flex: 0 0 auto;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    padding: 1rem 1.25rem calc(2rem + var(--safe-area-bottom));
   }
 }
 
@@ -28893,7 +28963,6 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
 .chat-view[hidden],
 .chat-view-toggle[hidden],
 .chat-view-dialog[hidden],
-.chat-view-status[hidden],
 .chat-view-empty[hidden] {
   display: none;
 }
@@ -28923,6 +28992,21 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
   margin-right: auto;
 }
 
+/* A sent prompt that waits in Claude's queue: dimmed, with a note under it, until the
+   transcript records it (chat-view.js _chatViewAddPending). */
+.chat-view-msg-queued > :not(.rv-role) {
+  opacity: 0.65;
+}
+
+.chat-view-msg-queued::after {
+  content: attr(data-queued-label);
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
 .chat-view-show-all {
   margin-top: 8px;
   padding: 0;
@@ -28938,7 +29022,8 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
   text-decoration: underline;
 }
 
-.chat-view-dialog {
+.chat-view-dialog,
+.chat-view-composer {
   width: calc(100% - 32px);
   max-width: 820px;
   margin-inline: auto;
@@ -28975,6 +29060,24 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
   min-width: 0;
 }
 
+/* The status line keeps its row at all times: hidden, it stays in the layout, invisible, and the
+   row keeps to one line. Its coming and going, and a long activity, would otherwise move the
+   whole conversation above it. */
+.chat-view-status[hidden] {
+  visibility: hidden;
+}
+
+/* Nobody sees a hidden dot, so it does not pulse. */
+.chat-view-status[hidden] .chat-view-status-dot {
+  animation: none;
+}
+
+.chat-view-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-view-status-dot {
   flex: none;
   margin-top: 6px;
@@ -28988,6 +29091,47 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
 @keyframes chat-view-pulse {
   0%, 100% { opacity: 0.35; }
   50% { opacity: 1; }
+}
+
+.chat-view-composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.chat-view-composer:focus-within {
+  border-color: rgba(var(--accent-rgb), 0.6);
+}
+
+.chat-view-input {
+  flex: 1;
+  min-height: 32px;
+  padding: 5px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC',
+    'Hiragino Sans GB', 'Segoe UI', 'Helvetica Neue', Helvetica, Arial,
+    'Noto Sans CJK SC', sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.chat-view-input::placeholder {
+  color: var(--text-muted);
+}
+
+.chat-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .chat-view-btn {
@@ -29004,7 +29148,11 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
   white-space: nowrap;
 }
 
-.chat-view-btn:hover {
+.chat-view-btn[hidden] {
+  display: none;
+}
+
+.chat-view-btn:hover:not(:disabled) {
   background: var(--bg-hover);
 }
 
@@ -29015,9 +29163,22 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
   font-weight: 600;
 }
 
-.chat-view-btn-primary:hover {
+.chat-view-btn-primary:hover:not(:disabled) {
   background: var(--accent);
   filter: brightness(1.08);
+}
+
+.chat-view-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.chat-view-btn-icon {
+  width: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .chat-view-btn:focus-visible,
@@ -29086,6 +29247,13 @@ body.chat-view-showing.touch-device #cjkInput.cjk-input-visible {
 @media (prefers-reduced-motion: reduce) {
   .chat-view-status-dot { animation: none; }
   .chat-view-toggle { transition: none; }
+}
+
+/* The composer's border shows focus (:focus-within above), so the box itself
+   draws no second ring inside it. */
+.chat-view .chat-view-input:focus-visible {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* The conversation takes focus only so keys never reach the hidden terminal; it draws no ring. */

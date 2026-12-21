@@ -1,4 +1,4 @@
-/** @fileoverview Merging Claude status-line usage with polled Codex usage. */
+/** @fileoverview Merging Claude status-line usage with polled Codex, Copilot and Antigravity usage. */
 
 import { expect, it, vi } from 'vitest';
 import * as latestModule from '../src/web/plan-usage-latest.js';

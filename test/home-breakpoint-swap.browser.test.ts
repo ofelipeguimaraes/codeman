@@ -3,14 +3,18 @@
  * surface in place, whichever width the page loaded at (#702).
  *
  * Both breakpoint listeners (the phone overview's `(max-width: 599px)` and the
- * welcome rail's `(min-width: 600px)`) used to be wired from the first show of
- * their own surface. A page that loaded wide never showed the phone overview,
- * so folding it to phone width left the welcome screen up until something
- * called `showWelcome()` again. They are now installed once at startup.
+ * home list's, then `(min-width: 1180px)`, now the 1024px sidebar dock
+ * breakpoint since #888) used to be wired from the first show of their own
+ * surface. A page that loaded wide never showed the phone overview, so folding
+ * it to phone width left the welcome screen up until something called
+ * `showWelcome()` again. They are now installed once at startup.
  *
  * Real server, real Chromium, one page per direction, resized across 599/600
  * and 767/768 in both directions with no navigation, plus a height-only resize
- * (the on-screen keyboard) that must not re-decide the surface.
+ * (the on-screen keyboard) that must not re-decide the surface. Since #888 the
+ * home list stays on screen from 600px up, so the walk also passes through its
+ * three layouts (absolute rail, two columns, stacked) and checks at each stop
+ * that the list does not overlap the welcome content.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,7 +89,10 @@ describe('home surface follows a fold or unfold without a reload', () => {
   }
 
   const PHONE: Surface = { welcome: false, overview: true, rail: false };
-  const WELCOME: Surface = { welcome: true, overview: false, rail: true };
+  // Unfolded foldables / tablets (600-1179px) show the welcome screen WITH the
+  // responsive Open Tabs list (stacked <=859px, 2-column 860-1179px) so live
+  // sessions never vanish across a fold/unfold.
+  const WIDE: Surface = { welcome: true, overview: false, rail: true };
 
   it('keeps the home row and tab animated until background work really finishes', async () => {
     const [context, page] = await open(1440, 900);
@@ -136,19 +143,52 @@ describe('home surface follows a fold or unfold without a reload', () => {
     } finally { await context.close(); }
   });
 
-  it('loaded wide: folding to phone width shows the phone overview, unfolding brings the welcome back', async () => {
+  /** Verify #homeSessions is rendered with non-zero size and does not overlap .welcome-content. */
+  async function assertHomeSessionsNoOverlap(page: Page, label: string) {
+    const boxes = await page.evaluate(() => {
+      const rail = document.querySelector('#homeSessions .home-sessions-list--left')!.getBoundingClientRect();
+      const content = document.querySelector('#welcomeOverlay .welcome-content')!.getBoundingClientRect();
+      return {
+        rail: { left: rail.left, right: rail.right, top: rail.top, bottom: rail.bottom, w: rail.width, h: rail.height },
+        content: {
+          left: content.left,
+          right: content.right,
+          top: content.top,
+          bottom: content.bottom,
+          w: content.width,
+          h: content.height,
+        },
+      };
+    });
+    expect(boxes.rail.w, `${label}: rail width`).toBeGreaterThan(200);
+    expect(boxes.rail.h, `${label}: rail height`).toBeGreaterThan(40);
+    const overlapsX = boxes.rail.left < boxes.content.right - 1 && boxes.rail.right > boxes.content.left + 1;
+    const overlapsY = boxes.rail.top < boxes.content.bottom - 1 && boxes.rail.bottom > boxes.content.top + 1;
+    expect(overlapsX && overlapsY, `${label}: rail overlaps welcome-content ${JSON.stringify(boxes)}`).toBe(false);
+  }
+
+  it('loaded wide: folding to phone width shows the phone overview, unfolding keeps live sessions visible at every width', async () => {
     const [context, page] = await open(1440, 900);
     try {
-      expect(await surface(page)).toEqual(WELCOME);
-      await resizeTo(page, 768, 900, WELCOME);
-      await resizeTo(page, 767, 900, WELCOME);
-      await resizeTo(page, 600, 900, WELCOME);
+      expect(await surface(page)).toEqual(WIDE);
+      await assertHomeSessionsNoOverlap(page, '1440px');
+      await resizeTo(page, 1124, 900, WIDE);
+      await assertHomeSessionsNoOverlap(page, '1124px (Find N5 unfolded)');
+      await resizeTo(page, 860, 900, WIDE);
+      await assertHomeSessionsNoOverlap(page, '860px (2-col floor)');
+      await resizeTo(page, 768, 900, WIDE);
+      await assertHomeSessionsNoOverlap(page, '768px (tablet stacked)');
+      await resizeTo(page, 626, 900, WIDE);
+      await assertHomeSessionsNoOverlap(page, '626px (Duo unfolded)');
+      await resizeTo(page, 600, 900, WIDE);
+      await assertHomeSessionsNoOverlap(page, '600px (stacked floor)');
       await resizeTo(page, 599, 900, PHONE);
       await resizeTo(page, 390, 844, PHONE);
-      await resizeTo(page, 600, 900, WELCOME);
-      await resizeTo(page, 767, 900, WELCOME);
-      await resizeTo(page, 768, 900, WELCOME);
-      await resizeTo(page, 1440, 900, WELCOME);
+      await resizeTo(page, 600, 900, WIDE);
+      await resizeTo(page, 767, 900, WIDE);
+      await resizeTo(page, 768, 900, WIDE);
+      await resizeTo(page, 1124, 900, WIDE);
+      await resizeTo(page, 1440, 900, WIDE);
       // A straight fold, the way a real device changes posture, in one step.
       await resizeTo(page, 390, 844, PHONE);
     } finally {
@@ -156,18 +196,21 @@ describe('home surface follows a fold or unfold without a reload', () => {
     }
   }, 60000);
 
-  it('loaded narrow: unfolding to desktop width shows the welcome and the rail, folding brings the overview back', async () => {
+  it('loaded narrow: unfolding keeps live sessions visible from 600px to desktop, folding brings the overview back', async () => {
     const [context, page] = await open(390, 844);
     try {
       expect(await surface(page)).toEqual(PHONE);
       await resizeTo(page, 599, 844, PHONE);
-      await resizeTo(page, 600, 844, WELCOME);
-      await resizeTo(page, 767, 844, WELCOME);
-      await resizeTo(page, 768, 844, WELCOME);
-      await resizeTo(page, 1440, 900, WELCOME);
-      await resizeTo(page, 768, 900, WELCOME);
-      await resizeTo(page, 767, 900, WELCOME);
-      await resizeTo(page, 600, 900, WELCOME);
+      await resizeTo(page, 600, 844, WIDE);
+      await assertHomeSessionsNoOverlap(page, 'narrow->600px');
+      await resizeTo(page, 767, 844, WIDE);
+      await resizeTo(page, 768, 844, WIDE);
+      await resizeTo(page, 1124, 900, WIDE);
+      await assertHomeSessionsNoOverlap(page, 'narrow->1124px');
+      await resizeTo(page, 1440, 900, WIDE);
+      await resizeTo(page, 768, 900, WIDE);
+      await resizeTo(page, 767, 900, WIDE);
+      await resizeTo(page, 600, 900, WIDE);
       await resizeTo(page, 599, 900, PHONE);
     } finally {
       await context.close();
@@ -198,7 +241,7 @@ describe('home surface follows a fold or unfold without a reload', () => {
     }
   }, 60000);
 
-  it('fills the left rail before using the right gutter and returns to one list on phones', async () => {
+  it('fills the left rail before using the right gutter and returns to one list on narrow screens', async () => {
     const baseUrl = `http://localhost:${server.boundPort}`;
     for (let index = 1; index <= 7; index++) {
       const response = await fetch(`${baseUrl}/api/sessions`, {
@@ -225,7 +268,7 @@ describe('home surface follows a fold or unfold without a reload', () => {
       const original = await labels();
       expect(await right.isVisible()).toBe(false);
 
-      for (const width of [1440, 768, 600]) {
+      for (const width of [1440, 1280]) {
         await page.setViewportSize({ width, height: 520 });
         await right.waitFor({ state: 'visible' });
         await expect.poll(() => left.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
@@ -242,15 +285,19 @@ describe('home surface follows a fold or unfold without a reload', () => {
             nextHeight: first.height + parseFloat(rowGap),
             contentInGutter: leftRect.right > content.left + 1 || right.getBoundingClientRect().left < content.right - 1,
             scrollbarWidth,
+            leftRight: leftRect.right,
+            rightLeft: right.getBoundingClientRect().left,
+            contentLeft: content.left,
+            contentRight: content.right,
           };
         });
         expect(geometry.unusedHeight).toBeLessThan(geometry.nextHeight);
-        expect(geometry.contentInGutter).toBe(false);
+        expect(geometry.contentInGutter, JSON.stringify(geometry)).toBe(false);
         expect(geometry.scrollbarWidth).toBe('none');
         expect(await labels()).toEqual(original);
       }
 
-      await page.setViewportSize({ width: 768, height: 290 });
+      await page.setViewportSize({ width: 1440, height: 290 });
       await expect.poll(() => right.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(1);
       expect(await right.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
       await expect.poll(async () => {
@@ -258,6 +305,14 @@ describe('home surface follows a fold or unfold without a reload', () => {
         await page.mouse.wheel(0, 300);
         return right.evaluate((el) => el.scrollTop);
       }, { timeout: 5000 }).toBeGreaterThan(0);
+
+      for (const width of [1124, 768, 600]) {
+        await resizeTo(page, width, 520, WIDE);
+        await expect.poll(() => left.locator('[data-hs-session]').count()).toBe(8);
+        expect(await right.isVisible()).toBe(false);
+        expect(await labels()).toEqual(original);
+        await assertHomeSessionsNoOverlap(page, `${width}px with eight sessions`);
+      }
 
       await page.setViewportSize({ width: 1440, height: 1120 });
       await right.waitFor({ state: 'hidden', timeout: 5000 });
@@ -273,7 +328,7 @@ describe('home surface follows a fold or unfold without a reload', () => {
       expect(new Set(rects.map(({ x }) => x)).size).toBe(1);
       expect(rects.map(({ top }) => top)).toEqual(rects.map(({ top }) => top).sort((a, b) => a - b));
 
-      await resizeTo(page, 1440, 520, WELCOME);
+      await resizeTo(page, 1440, 520, WIDE);
       const overflowCard = right.locator('[data-hs-session]').first();
       const selected = await overflowCard.getAttribute('data-hs-session');
       await overflowCard.click();

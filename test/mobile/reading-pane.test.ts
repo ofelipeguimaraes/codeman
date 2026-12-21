@@ -27,6 +27,41 @@ describe('Conversation layout', () => {
     await stopTestServer(server);
   });
 
+  it('keeps the conversation draft while the upstream chat composer takes over', async () => {
+    const context = await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
+    const workDir = await mkdtemp(join(tmpdir(), 'codeman-chat-switch-'));
+    let sessionId: string | undefined;
+    try {
+      const response = await context.request.post(`${baseUrl}/api/sessions`, {
+        data: { mode: 'claude', name: 'Chat switch fixture', workingDir: workDir },
+      });
+      expect(response.ok()).toBe(true);
+      sessionId = (await response.json()).data.session.id;
+      await context.request.put(`${baseUrl}/api/settings/preferences`, {
+        data: { settings: { skin: 'claude-like-light', chatViewDefault: false, showChatViewSwitch: true } },
+      });
+      const page = await context.newPage();
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
+      const reading = page.locator('#readingPane');
+      const draft = reading.locator('#readingPaneInput');
+      await draft.fill('Draft in the conversation view');
+      await page.getByRole('button', { name: 'Chat', exact: true }).click();
+      await page.locator('.chat-view-input').waitFor();
+      await reading.waitFor({ state: 'hidden' });
+
+      await page.locator('.chat-view-toggle').getByRole('button', { name: 'Terminal', exact: true }).click();
+      await reading.waitFor();
+      expect(await draft.inputValue()).toBe('Draft in the conversation view');
+      expect(await page.locator('.chat-view-input').isVisible()).toBe(false);
+    } finally {
+      if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+      await context.close();
+      await rm(workDir, { recursive: true, force: true });
+    }
+  });
+
   it('shows full live activity and localized working status in the ChatGPT, Claude and Gemini skins', async () => {
     const context = await (await getBrowser()).newContext({ viewport: { width: 1440, height: 900 } });
     const workDir = await mkdtemp(join(tmpdir(), 'codeman-activity-locale-'));

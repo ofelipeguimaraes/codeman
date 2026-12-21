@@ -169,7 +169,8 @@ Object.assign(CodemanApp.prototype, {
     const pane = document.getElementById('readingPane');
     if (!pane) return;
     const site = this._readingPaneSkin();
-    const eligible = this._readingPaneEligible();
+    const chatShowing = document.body?.classList.contains('chat-view-showing');
+    const eligible = !chatShowing && this._readingPaneEligible();
     const show = eligible && !this._readingPaneHiddenByUser();
     if (!show) {
       this._stopReadingPaneSpeech?.();
@@ -181,7 +182,7 @@ Object.assign(CodemanApp.prototype, {
     document.documentElement.classList.toggle('reading-pane-shown', show);
     const button = document.querySelector('.btn-reading-pane');
     if (button) {
-      button.classList.toggle('btn-reading-pane--hidden', !site);
+      button.classList.toggle('btn-reading-pane--hidden', !site || chatShowing);
       button.setAttribute('aria-pressed', String(show));
     }
     const pill = document.getElementById('readingPaneReturn');
