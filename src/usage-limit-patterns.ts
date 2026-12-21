@@ -15,6 +15,7 @@
  * - `Limit reached · resets 1pm (America/Chicago) · /upgrade to Max…`  (v2.0.55+)
  * - `You've hit your limit · resets 1:40pm (America/New_York)`         (v2.1.x)
  * - `You've hit your weekly limit · resets Mon 12:00am`
+ * - `You've hit your 5-hour limit · resets 3:40pm (America/Sao_Paulo) · out of usage credits`
  * - `You've hit your limit · resets May 5 at 9pm (America/New_York)`
  * - `You're out of extra usage · resets 1pm (America/Los_Angeles)`
  * - `Claude usage limit reached. Your limit will reset at 2pm (America/New_York)` (v1.0.x inline)
@@ -46,7 +47,7 @@ export interface UsageLimitDetection {
  * `\blimit reached` covers all "<X> limit reached" footer variants.
  */
 const LIMIT_PHRASE_PATTERN =
-  /(?:\blimit\s+reached\b|you'?ve\s+hit\s+your\s+(?:\w+\s+)?limit\b|you'?re\s+out\s+of\s+extra\s+usage\b)/gi;
+  /(?:\blimit\s+reached\b|you'?ve\s+hit\s+your\s+(?:[\w-]+\s+)?limit\b|you'?re\s+out\s+of\s+extra\s+usage\b)/gi;
 
 /**
  * Reset-time spec following a limit phrase. Captures:

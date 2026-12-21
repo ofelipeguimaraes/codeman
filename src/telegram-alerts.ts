@@ -48,8 +48,7 @@ const TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const CHAT_ID = /^-?[1-9]\d{0,15}$/;
 const QUIET_MS = 30_000;
 const RECHECK_MS = 5000;
-const API_ERROR_HINT =
-  /■|API\s*Error|usage limit|hit your limit|not logged in|invalid API key|unexpected status|\/login/i;
+const API_ERROR_HINT = /■|API\s*Error|usage limit|hit your|not logged in|invalid API key|unexpected status|\/login/i;
 /** A few words each: an alert is a single line (emoji · what happened · session · host). */
 const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test', string>> = {
   'pt-BR': {
@@ -98,7 +97,7 @@ function failureKind(message: string, fallback: Failure): Failure {
     return 'auth';
   }
   if (
-    /^(?:API Error:\s*)?429\b|(?:unexpected status|HTTP)\s+429\b|\b(?:rate[_ ]limit(?:[_ ]exceeded|_error)?|usage limit|usage_limit_reached|hit your limit|quota exceeded|insufficient_quota|max_output_tokens)\b/i.test(
+    /^(?:API Error:\s*)?429\b|(?:unexpected status|HTTP)\s+429\b|\b(?:rate[_ ]limit(?:[_ ]exceeded|_error)?|usage limit|usage_limit_reached|hit your (?:[\w-]+ )?limit|quota exceeded|insufficient_quota|max_output_tokens)\b/i.test(
       message
     )
   ) {
@@ -136,7 +135,8 @@ export function providerFailure(mode: string, frame: string): Failure | null {
       return /\bretrying\b/i.test(message) ? null : failureKind(message, 'api');
     }
     if (/^(?:Invalid API key\b|Not logged in\b|Please run \/login\b)/i.test(message)) return 'auth';
-    if (/^(?:You(?:'|’)ve hit your limit\b|Claude (?:AI )?usage limit reached\b)/i.test(message)) return 'limit';
+    if (/^(?:You(?:'|’)ve hit your (?:[\w-]+ )?limit\b|Claude (?:AI )?usage limit reached\b)/i.test(message))
+      return 'limit';
   }
   return null;
 }

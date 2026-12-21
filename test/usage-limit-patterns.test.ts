@@ -99,6 +99,7 @@ describe('detectUsageLimitPause', () => {
       ["You've hit your limit · resets 1:40pm (UTC)", 13, 40],
       ["You've hit your session limit · resets 3:45pm", 15, 45],
       ["You've hit your Opus limit · resets 3:45pm", 15, 45],
+      ["You've hit your 5-hour limit · resets 3:40pm (UTC) · out of usage credits", 15, 40],
     ])('parses "%s"', (msg) => {
       const det = detectUsageLimitPause(msg, NOW);
       expect(det).not.toBeNull();

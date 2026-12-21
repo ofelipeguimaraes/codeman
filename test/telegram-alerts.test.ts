@@ -29,6 +29,8 @@ describe('Telegram alerts', () => {
     ['codex', '■ unexpected status 503\n• Reconnecting… 2/5', null],
     ['claude', '  ⎿  API Error: 401 Unauthorized', 'auth'],
     ['claude', "  ⎿  You've hit your limit · resets 6pm", 'limit'],
+    ['claude', "You've hit your 5-hour limit · resets 3:40pm (America/Sao_Paulo) · out of usage credits", 'limit'],
+    ['claude', "You've hit your weekly limit · resets Mon 12:00am", 'limit'],
     ['claude', '  ⎿  API Error: 529 Overloaded', 'unavailable'],
     ['claude', '  ⎿  API Error: 529 Overloaded · Retrying in 2s', null],
     ['claude', '● The test mocked an API Error: 503', null],
