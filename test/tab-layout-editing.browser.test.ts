@@ -284,6 +284,29 @@ describe('grouped rail editing in Chromium', () => {
     expect(selectedBackground).not.toBe(await rowBackground(otherMember));
     await member.hover();
     expect(await rowBackground(member)).toBe(selectedBackground);
+    const setCompletionNotice = (attention: { id: string; kind: string; createdAt: number } | null) =>
+      page.evaluate((notice) => {
+        const app = (window as any).__app;
+        app.sessions.get('three').attention = notice;
+        app._syncHeaderGroupMenu();
+      }, attention);
+    await setCompletionNotice({ id: 'three-complete', kind: 'complete', createdAt: 1000 });
+    const completedRow = otherMember.locator('..');
+    const completionBackground = await rowBackground(otherMember);
+    expect(await completedRow.getAttribute('data-attention-id')).toBe('three-complete');
+    expect(await completedRow.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('rgb(34, 197, 94)');
+    expect(await rowBackground(member)).toBe(selectedBackground);
+    const renameCompleted = completedRow.getByRole('menuitem', { name: 'Rename Three' });
+    await renameCompleted.hover();
+    expect(await rowBackground(otherMember)).toBe(completionBackground);
+    await page.keyboard.press('ArrowDown');
+    await renameCompleted.focus();
+    expect(await renameCompleted.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('solid');
+    for (const button of await completedRow.getByRole('menuitem').all()) {
+      expect(await button.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+    }
+    await setCompletionNotice(null);
+    expect(await completedRow.getAttribute('data-attention-id')).toBeNull();
     const menuLogo = member.locator('.run-mode-dot.antigravity');
     expect(await menuLogo.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(8);
     expect(await menuLogo.evaluate((el) => getComputedStyle(el).backgroundImage)).toMatch(/^url\(/);

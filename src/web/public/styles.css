@@ -4100,6 +4100,11 @@ html[data-tab-orientation='vertical'].tab-rail-compact .session-tab .tab-actions
   background: transparent;
 }
 
+.tab-header-group-menu .tab-group-member[data-attention-id] > button:focus-visible {
+  background: transparent;
+  outline: 2px solid var(--accent);
+}
+
 .tab-rail-action-menu .danger {
   color: var(--red);
 }
@@ -29114,7 +29119,7 @@ html.run-menu-hide-web .run-mode-web-part {
 #sessionTabs .session-tab[data-attention-id],
 #sessionTabs .tab-layout-group-header[data-attention-id],
 #sessionTabs .session-tab-group[data-attention-id],
-[data-group-member-ref][data-attention-id],
+.tab-group-member[data-attention-id],
 #homeSessions .home-sessions-row[data-attention-id],
 #mobileOverview .mobile-overview-row[data-attention-id] {
   border-color: var(--session-attention-color) !important;

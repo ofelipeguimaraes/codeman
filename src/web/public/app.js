@@ -9146,7 +9146,7 @@ class CodemanApp {
       const current = String(button.dataset.groupMemberRef === active);
       if (button.getAttribute('aria-current') !== current) button.setAttribute('aria-current', current);
       const ref = button.dataset.groupMemberRef;
-      this._paintSessionAttention(button, ref?.startsWith('session:') ? this._sessionAttentionForDisplay(ref.slice(8)) : null);
+      this._paintSessionAttention(button.parentElement, ref?.startsWith('session:') ? this._sessionAttentionForDisplay(ref.slice(8)) : null);
     }
     for (const dot of menu.querySelectorAll('[data-group-session-status]')) {
       const id = dot.dataset.groupSessionStatus;
