@@ -1,10 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import type { FastifyInstance } from 'fastify';
 import { MAX_CONCURRENT_STREAMS } from '../../config/voice.js';
 import { ApiErrorCode, createErrorResponse } from '../../types.js';
+import { GROQ_TRANSCRIPTIONS_URL, readGroqKey } from '../../voice-transcription.js';
 import { isAdmin, requireAdmin } from '../route-helpers.js';
 
-const GROQ_TRANSCRIPTIONS_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 // Five minutes at 128 kbps already exceed 4 MiB. MediaRecorder can choose
 // a higher bitrate than requested, so allow room for those recordings too.
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024;
@@ -15,16 +14,6 @@ const AUDIO_EXTENSIONS = new Map([
   ['audio/ogg', 'ogg'],
   ['audio/wav', 'wav'],
 ]);
-
-async function readGroqKey(): Promise<string> {
-  const keyFile = process.env.CODEMAN_GROQ_API_KEY_FILE;
-  if (!keyFile) return process.env.GROQ_API_KEY?.trim() || '';
-  try {
-    return (await readFile(keyFile, 'utf8')).trim();
-  } catch {
-    return '';
-  }
-}
 
 export function registerGroqVoiceRoutes(app: FastifyInstance): void {
   let activeTranscriptions = 0;
