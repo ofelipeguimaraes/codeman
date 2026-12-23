@@ -199,6 +199,8 @@ export class TelegramAlerts {
   private readonly worked = new Set<string>();
   private readonly reported = new Map<string, { turn: number; kind: Failure | 'complete' }>();
   private readonly attention = new Map<string, SessionAttention>();
+  /** The turn each session was last given from Telegram: its answer goes back there without the unseen wait. */
+  private readonly asked = new Map<string, number>();
   private deliveryQueue: Promise<unknown> = Promise.resolve();
   private stopped = false;
   /** Set by the server: posts an alert into its session's topic, with the CLI's last message. */
@@ -339,8 +341,21 @@ export class TelegramAlerts {
     if (session.mode === 'claude') this.schedule(session, failureKind(code, 'api'));
   }
 
+  /**
+   * A reply from Telegram was typed into the session. Whoever asked there waits there, so the answer to
+   * this turn is sent as soon as it is confirmed, whether or not the session is open on a screen.
+   */
+  askedFromTelegram(session: AlertSession): void {
+    this.asked.set(session.id, session.lastSubmitAt);
+  }
+
+  private wasAsked(pending: PendingAlert): boolean {
+    return this.asked.get(pending.session.id) === pending.turn;
+  }
+
   forget(id: string): void {
     this.cancel(id);
+    this.asked.delete(id);
     this.panes.delete(id);
     this.worked.delete(id);
     this.reported.delete(id);
@@ -357,7 +372,8 @@ export class TelegramAlerts {
     if (this.attention.get(id)?.id !== noticeId) return false;
     this.attention.delete(id);
     // Seen on screen: the completion held back for Telegram is no longer news.
-    if (this.pending.get(id)?.noticeId === noticeId) this.cancel(id);
+    const pending = this.pending.get(id);
+    if (pending?.noticeId === noticeId && !this.wasAsked(pending)) this.cancel(id);
     this.attentionChanged?.(id);
     return true;
   }
@@ -372,6 +388,7 @@ export class TelegramAlerts {
     this.pending.clear();
     this.panes.clear();
     this.worked.clear();
+    this.asked.clear();
     this.reported.clear();
     this.attention.clear();
   }
@@ -441,7 +458,8 @@ export class TelegramAlerts {
       if (pending.kind !== 'complete' && !failure) return this.cancel(session.id);
       if (failure) pending.kind = failure;
     }
-    const back = () => pending.kind === 'complete' && (session.lastHumanInputAt ?? 0) > pending.since;
+    const back = () =>
+      pending.kind === 'complete' && !this.wasAsked(pending) && (session.lastHumanInputAt ?? 0) > pending.since;
     if (back()) return this.cancel(session.id);
     const report = this.reported.get(session.id);
     if (
@@ -481,7 +499,7 @@ export class TelegramAlerts {
         if (!valid()) return this.cancel(session.id);
         pending.confirmedAt = Date.now();
       }
-      const unseen = COMPLETE_UNSEEN_MS - (Date.now() - pending.confirmedAt);
+      const unseen = this.wasAsked(pending) ? 0 : COMPLETE_UNSEEN_MS - (Date.now() - pending.confirmedAt);
       if (unseen > 0) return this.arm(pending, unseen);
     }
     const config = this.config;

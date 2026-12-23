@@ -83,6 +83,9 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
 - Alerts go to the session's topic. A completion carries the CLI's last message and still waits for
   the five unseen minutes above. A permission or question is sent at once, with the screen; answer it
   with the option's number.
+- The answer to something you sent from Telegram comes back about 30 seconds after the agent
+  finishes, even with the session open on a screen: the five unseen minutes apply only to prompts
+  sent from Codeman.
 - What you write in the topic is typed into the session as one line. A voice message is transcribed
   (Groq first, Deepgram if that fails) and the bot shows what it heard. Photos and files up to 20 MB
   are saved in `.codeman-telegram/` in the session's folder and their paths are typed.

@@ -236,11 +236,14 @@ describe('replies', () => {
     tg.push({ message_thread_id: threadOf('w2-app'), ...message }, ...rest);
 
   it('types a reply into the session of its topic, once, and marks it', async () => {
+    const replyTyped = vi.fn();
+    bridge = make({ replyTyped });
     await ready();
     reply({ text: 'linha um\nlinha dois' });
     await until(() => sendInput.mock.calls.length);
     await settle();
     expect(sendInput.mock.calls).toEqual([['s2', 'linha um linha dois\r']]);
+    expect(replyTyped.mock.calls).toEqual([['s2']]);
     expect(tg.sent('setMessageReaction')).toHaveLength(1);
   });
 

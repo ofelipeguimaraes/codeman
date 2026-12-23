@@ -223,6 +223,37 @@ describe('Telegram alerts', () => {
     }
   });
 
+  it('answers a prompt sent from Telegram without the unseen wait, even with the session in view', async () => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
+    // A screen showing the session acknowledges every notice the moment it is raised.
+    const alerts: TelegramAlerts = new TelegramAlerts(dir, fetch, async () => 'VPS Linux', undefined, (id) => {
+      const notice = alerts.attentionFor(id);
+      if (notice) alerts.acknowledge(id, notice.id);
+    });
+    await alerts.update({ token, chatId, enabled: true });
+    vi.useFakeTimers();
+    try {
+      const live = { ...session, lastHumanInputAt: Date.now() };
+      alerts.askedFromTelegram(live);
+      alerts.working(live);
+      alerts.idle(live);
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(fetch).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(fetch).toHaveBeenCalledOnce();
+
+      // The next prompt comes from Codeman: the usual rule applies again.
+      live.lastSubmitAt++;
+      alerts.working(live);
+      alerts.idle(live);
+      await vi.advanceTimersByTimeAsync(COMPLETE_UNSEEN_MS * 2);
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('sends a failure after the quiet period even while a completion would still be held back', async () => {
     const { fetch, alerts } = await quietAlerts();
     try {

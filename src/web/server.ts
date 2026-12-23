@@ -691,6 +691,10 @@ export class WebServer extends EventEmitter {
       if (await session.writeViaMux(text, { fromUser: true }).catch(() => false)) return true;
       return session.write(text, { fromUser: true });
     },
+    replyTyped: (id) => {
+      const session = this.sessions.get(id);
+      if (session) this.telegramAlerts.askedFromTelegram(session);
+    },
     closeSession: (id) => this.cleanupSession(id, true, 'telegram_topic_deleted'),
     agentExited: (id) => !!this.sessions.get(id)?.paneExit,
     awaitingChoice: (id) => approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),

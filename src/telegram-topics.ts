@@ -284,6 +284,8 @@ export interface TelegramTopicsDeps {
   config: () => TopicsConfig;
   sessions: () => TopicSession[];
   sendInput: (sessionId: string, text: string) => Promise<boolean>;
+  /** A reply went into the session: its answer is owed to Telegram. */
+  replyTyped?: (sessionId: string) => void;
   closeSession: (sessionId: string) => Promise<void>;
   agentExited: (sessionId: string) => boolean;
   awaitingChoice: (sessionId: string) => boolean;
@@ -770,6 +772,7 @@ export class TelegramTopics {
     // A lone digit answers a dialog by itself: an Enter after it would land on whatever comes next.
     const keys = /^\d\r$/.test(line) && this.deps.awaitingChoice(sessionId) ? line.slice(0, -1) : line;
     if (!(await this.deps.sendInput(sessionId, keys).catch(() => false))) return this.tell(first, this.say('gone'));
+    this.deps.replyTyped?.(sessionId);
     await this.api
       .call('setMessageReaction', {
         chat_id: first.chat.id,
