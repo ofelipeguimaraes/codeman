@@ -1,0 +1,803 @@
+/**
+ * @fileoverview Two-way Telegram topics: one topic per session in the bot's private chat.
+ *
+ * telegram-alerts.ts decides WHEN something is worth saying and owns the settings file; this module
+ * owns the topics, reads the replies and types them into the session. The Discord bridge is the
+ * model, and its pure helpers are reused.
+ *
+ *   - pure: `toTelegramHtml`, `topicName`
+ *   - store: `<data dir>/telegram-topics.json` (0600): sessionId -> topic, topics still to delete, and
+ *     the last update handled. It belongs to one bot and one chat; a change of either starts afresh.
+ *   - IO: `TelegramApi` (injected fetch) and `TelegramTopics` (long polling and the rules)
+ *
+ * Rules the code keeps and the tests pin:
+ *   - Only messages from the configured private chat, sent by its owner, are acted on.
+ *   - A handled update is recorded BEFORE it is typed, so a crash can lose a reply, never repeat it.
+ *   - A session and its topic close together. Telegram tells a bot nothing when a topic is deleted, so
+ *     each topic is probed by renaming it to the name it already has, which leaves no trace in the
+ *     chat and answers TOPIC_ID_INVALID once the topic is gone (measured 2026-12-23).
+ *   - Closing a session is destructive, so it needs that exact answer twice, with topic mode still on,
+ *     and never happens when EVERY topic vanished at once (a cleared chat, not a decision per session).
+ *     A network error or any other answer proves nothing.
+ *   - The token is part of every request URL, so no network error text is ever kept or shown.
+ *
+ * @module telegram-topics
+ */
+
+import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import {
+  ensureReceivedDir,
+  safeAttachmentName,
+  sanitiseReply,
+  splitForDiscord,
+  tablesToCodeBlocks,
+} from './discord-bridge.js';
+import type { AlertLanguage } from './telegram-alerts.js';
+import type { Recording } from './voice-transcription.js';
+import { TELEGRAM_RECEIVED_DIR } from './web/paste-image-gc.js';
+import type { WebhookFetch } from './webhook-notify.js';
+
+const STORE_FILE = 'telegram-topics.json';
+const REQUEST_TIMEOUT_MS = 10_000;
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+const POLL_SECONDS = 50;
+/** The Bot API does not let a bot download anything larger. */
+const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_TYPED_CHARS = 8000;
+const MAX_POST_CHARS = 3500;
+const MAX_ANSWER_CHARS = 60_000;
+/** Telegram keeps updates for 24 h. An answer this old was meant for a screen that has moved on. */
+const MAX_REPLY_AGE_MS = 10 * 60_000;
+/** Every topic is probed about this often, but never faster than one probe per PROBE_MIN_GAP_MS. */
+const PROBE_CYCLE_MS = 30_000;
+const PROBE_MIN_GAP_MS = 5000;
+const CONFIRM_GONE_MS = 3000;
+const DIALOG_DEDUPE_MS = 10_000;
+
+const TEXT: Record<AlertLanguage, Record<string, string>> = {
+  'pt-BR': {
+    dialog: 'Precisa da sua resposta',
+    continues: 'A mensagem continua na aba.',
+    exited: 'O agente dessa sessão já encerrou, então nada foi digitado.',
+    gone: 'Essa sessão não está mais aberta, então nada foi digitado.',
+    unlinked: 'Este tópico não está ligado a uma sessão. Responda no tópico de uma sessão aberta.',
+    stale:
+      'Esta mensagem chegou enquanto o Codeman estava fora do ar e não foi digitada. Envie de novo se ainda valer.',
+    noTranscript: 'Não consegui transcrever o áudio, então nada foi digitado.',
+    silence: 'Não identifiquei fala no áudio, então nada foi digitado.',
+    noFile: 'Não consegui salvar o arquivo (limite de 20 MB, e a sessão precisa ter uma pasta local).',
+    unsupported: 'Só consigo passar texto, áudio, fotos e arquivos para a sessão.',
+    massLoss:
+      'Todos os tópicos foram apagados de uma vez, então não fechei nenhuma sessão. Cada tópico volta no próximo aviso.',
+  },
+  en: {
+    dialog: 'Needs your answer',
+    continues: 'The message continues in the tab.',
+    exited: 'The agent in that session has exited, so nothing was typed.',
+    gone: 'That session is no longer open, so nothing was typed.',
+    unlinked: 'This topic is not linked to a session. Reply in the topic of an open session.',
+    stale: 'This message arrived while Codeman was down and was not typed. Send it again if it still applies.',
+    noTranscript: 'The audio could not be transcribed, so nothing was typed.',
+    silence: 'No speech was found in the audio, so nothing was typed.',
+    noFile: 'The file could not be saved (20 MB limit, and the session needs a local folder).',
+    unsupported: 'Only text, audio, photos and files can be passed to the session.',
+    massLoss: 'All topics were deleted at once, so no session was closed. Each topic comes back with its next alert.',
+  },
+  'zh-CN': {
+    dialog: '需要您的回答',
+    continues: '消息在标签页中继续。',
+    exited: '该会话的代理已退出，未输入任何内容。',
+    gone: '该会话已关闭，未输入任何内容。',
+    unlinked: '此话题未关联会话。请在已打开会话的话题中回复。',
+    stale: '此消息在 Codeman 离线时到达，未输入。如仍需要请重新发送。',
+    noTranscript: '无法转写音频，未输入任何内容。',
+    silence: '音频中未识别到语音，未输入任何内容。',
+    noFile: '无法保存文件（上限 20 MB，且会话需要本地文件夹）。',
+    unsupported: '只能向会话传递文本、音频、照片和文件。',
+    massLoss: '所有话题被同时删除，因此未关闭任何会话。各话题将在下次提醒时重新创建。',
+  },
+};
+
+const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Markdown as Telegram HTML: code blocks, inline code, bold and headings. Anything else stays as text. */
+export function toTelegramHtml(markdown: string): string {
+  return markdown
+    .split(/^(```[^\n]*\n[\s\S]*?^```[ \t]*$)/m)
+    .map((part) => {
+      const fence = /^```[^\n]*\n([\s\S]*?)\n?```[ \t]*$/.exec(part);
+      if (fence) return `<pre>${escapeHtml(fence[1])}</pre>`;
+      const codes: string[] = [];
+      const marked = escapeHtml(part.replace(/[\ue000\ue001]/g, ''))
+        .replace(/`([^`\n]+)`/g, (_, code: string) => `\ue000${codes.push(code) - 1}\ue001`)
+        .replace(/^#{1,6}[ \t]+(.+)$/gm, (_, title: string) => `**${title.replace(/\*\*/g, '')}**`)
+        // Telegram refuses code inside bold, so the code marks go there.
+        .replace(
+          /\*\*(\S(?:[^\n]*?\S)?)\*\*/g,
+          (_, bold: string) => `<b>${bold.replace(/\ue000(\d+)\ue001/g, (_m, i: string) => codes[Number(i)])}</b>`
+        );
+      return marked.replace(/\ue000(\d+)\ue001/g, (_, i: string) => `<code>${codes[Number(i)]}</code>`);
+    })
+    .join('');
+}
+
+/** The tab's description when it has one, else its name. Telegram takes 128 UTF-16 units: 64 code points always fit. */
+export function topicName(sessionName: string, sessionId: string): string {
+  const description = /^(?:w|s)\d+-[a-zA-Z0-9_-]+: (.+)$/s.exec(sessionName)?.[1];
+  const name = (description || sessionName).replace(/\s+/g, ' ').trim() || sessionId.slice(0, 8);
+  return [...name].slice(0, 64).join('');
+}
+
+// ---------------------------------------------------------------------------
+// Bot API
+// ---------------------------------------------------------------------------
+
+/** `status` 0 means the request never got an answer, so its effect is unknown. */
+export class TelegramApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly description: string,
+    readonly retryAfter = 0
+  ) {
+    super(description);
+  }
+  get topicGone(): boolean {
+    return this.status === 400 && /TOPIC_ID_INVALID|message thread not found/i.test(this.description);
+  }
+}
+
+interface ApiAnswer<T> {
+  ok?: boolean;
+  result?: T;
+  description?: string;
+  parameters?: { retry_after?: number };
+}
+
+export class TelegramApi {
+  constructor(
+    private readonly token: string,
+    private readonly fetchImpl: WebhookFetch
+  ) {}
+
+  async call<T>(
+    method: string,
+    params: Record<string, unknown> = {},
+    opts: { timeoutMs?: number; signal?: AbortSignal } = {}
+  ): Promise<T> {
+    const timeout = AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
+    const once = async (): Promise<T> => {
+      let status = 0;
+      let body: ApiAnswer<T> | undefined;
+      try {
+        const res = await this.fetchImpl(new URL(`https://api.telegram.org/bot${this.token}/${method}`), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(params),
+          redirect: 'error',
+          signal: opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout,
+        });
+        status = res.status;
+        body = (await res.json()) as ApiAnswer<T>;
+      } catch {
+        // The error text may carry the URL, and the URL carries the token.
+        if (!status || status < 400) throw new TelegramApiError(0, 'No answer from the Telegram API');
+      }
+      if (body?.ok === true) return body.result as T;
+      throw new TelegramApiError(status, body?.description ?? `HTTP ${status}`, body?.parameters?.retry_after ?? 0);
+    };
+    try {
+      return await once();
+    } catch (err) {
+      const wait = err instanceof TelegramApiError && err.status === 429 ? err.retryAfter : 0;
+      if (wait <= 0 || wait > 30) throw err;
+      await delay(wait * 1000, undefined, { ref: false, signal: opts.signal });
+      return once();
+    }
+  }
+
+  async download(fileId: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    try {
+      const file = await this.call<{ file_path?: string; file_size?: number }>('getFile', { file_id: fileId });
+      const path = file.file_path ?? '';
+      if (!/^[A-Za-z0-9_./-]+$/.test(path) || path.includes('..') || (file.file_size ?? 0) > MAX_DOWNLOAD_BYTES) {
+        return null;
+      }
+      const res = await this.fetchImpl(new URL(`https://api.telegram.org/file/bot${this.token}/${path}`), {
+        redirect: 'error',
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      });
+      if (!res.ok) return null;
+      const data = new Uint8Array(await res.arrayBuffer());
+      return data.byteLength <= MAX_DOWNLOAD_BYTES ? data : null;
+    } catch {
+      return null;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The bridge
+// ---------------------------------------------------------------------------
+
+interface TelegramFile {
+  file_id: string;
+  file_name?: string;
+  mime_type?: string;
+}
+
+export interface TelegramMessage {
+  message_id: number;
+  message_thread_id?: number;
+  media_group_id?: string;
+  date: number;
+  chat: { id: number; type: string };
+  from?: { id: number; is_bot?: boolean };
+  text?: string;
+  caption?: string;
+  voice?: TelegramFile;
+  audio?: TelegramFile;
+  video_note?: TelegramFile;
+  photo?: TelegramFile[];
+  document?: TelegramFile;
+  video?: TelegramFile;
+  sticker?: unknown;
+  location?: unknown;
+  contact?: unknown;
+  poll?: unknown;
+  forum_topic_created?: { name: string };
+}
+
+interface Topic {
+  id: number;
+  name: string;
+}
+
+interface Store {
+  /** `<bot id>:<chat id>`: topics of another bot or chat mean nothing here. */
+  owner: string;
+  topics: Record<string, Topic>;
+  /** Topics of closed sessions whose deletion has not been confirmed yet. */
+  toDelete: number[];
+  lastUpdate: number;
+}
+
+export interface TopicsConfig {
+  /** Alerts and topics are both on, with a token and a private chat. */
+  active: boolean;
+  token: string;
+  chatId: string;
+  language: AlertLanguage;
+}
+
+export interface TopicSession {
+  id: string;
+  name: string;
+  /** Started by another session: its topic waits for the first alert. */
+  spawned?: boolean;
+}
+
+export interface TelegramTopicsDeps {
+  configDir: string;
+  fetchImpl: WebhookFetch;
+  config: () => TopicsConfig;
+  sessions: () => TopicSession[];
+  sendInput: (sessionId: string, text: string) => Promise<boolean>;
+  closeSession: (sessionId: string) => Promise<void>;
+  agentExited: (sessionId: string) => boolean;
+  awaitingChoice: (sessionId: string) => boolean;
+  /** Undefined when the session has no folder on this machine. */
+  sessionDir: (sessionId: string) => string | undefined;
+  transcribe: (rec: Recording, language: string) => Promise<string | null>;
+  /** Waits between polls and probes; tests shorten it. */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+}
+
+export type TopicsState = 'off' | 'connecting' | 'connected' | 'error';
+type Delivery = { ok: true } | { ok: false; error: string };
+
+export class TelegramTopics {
+  private store: Store = { owner: '', topics: {}, toDelete: [], lastUpdate: 0 };
+  private loading?: Promise<void>;
+  private saves: Promise<void> = Promise.resolve();
+  private started = false;
+  /** One per activation; aborting it ends the poll, the probe loop and their waits. */
+  private run?: AbortController;
+  private runKey = '';
+  private api = new TelegramApi('', () => Promise.reject(new Error('off')));
+  private readonly creating = new Map<string, Promise<Topic | null>>();
+  private readonly closedWhileCreating = new Set<string>();
+  /** Creations that got no answer: Telegram may have made the topic anyway. */
+  private readonly unanswered = new Set<string>();
+  private orphans: { id: number; name: string }[] = [];
+  private readonly inbound = new Map<string, Promise<void>>();
+  private readonly lastDialog = new Map<string, number>();
+  private readonly verifying = new Set<string>();
+  state: TopicsState = 'off';
+  error: string | null = null;
+
+  constructor(private readonly deps: TelegramTopicsDeps) {}
+
+  private sleep(ms: number, signal: AbortSignal): Promise<void> {
+    return this.deps.sleep?.(ms, signal) ?? delay(ms, undefined, { ref: false, signal });
+  }
+
+  get active(): boolean {
+    return this.started && !!this.run && this.deps.config().active;
+  }
+
+  private say(key: string): string {
+    return TEXT[this.deps.config().language][key];
+  }
+
+  /** Call once the restored sessions exist: a reply must not find its tab missing. */
+  async start(): Promise<void> {
+    this.started = true;
+    await this.reload();
+  }
+
+  /** Follow the saved settings. Unchanged settings keep the running poll. */
+  async reload(): Promise<void> {
+    if (!this.started) return;
+    await this.load();
+    const cfg = this.deps.config();
+    const key = cfg.active ? `${cfg.token}|${cfg.chatId}` : '';
+    if (key === this.runKey) return;
+    this.halt();
+    this.runKey = key;
+    if (!key) return;
+    this.api = new TelegramApi(cfg.token, this.deps.fetchImpl);
+    const owner = `${cfg.token.split(':')[0]}:${cfg.chatId}`;
+    if (this.store.owner !== owner) {
+      this.store = { owner, topics: {}, toDelete: [], lastUpdate: 0 };
+      await this.save();
+    }
+    const run = (this.run = new AbortController());
+    this.state = 'connecting';
+    void this.poll(run.signal).catch(() => undefined);
+    void this.probeLoop(run.signal).catch(() => undefined);
+    // In the background: saving the settings must not wait for a topic per open session.
+    void (async () => {
+      for (const s of this.deps.sessions()) if (!run.signal.aborted) await this.sessionSeen(s, true);
+    })().catch(() => undefined);
+  }
+
+  private halt(): void {
+    this.run?.abort();
+    this.run = undefined;
+    this.runKey = '';
+    this.state = 'off';
+    this.error = null;
+    this.orphans = [];
+    this.unanswered.clear();
+  }
+
+  stop(): void {
+    this.started = false;
+    this.halt();
+  }
+
+  // --- store ---------------------------------------------------------------
+
+  private load(): Promise<void> {
+    return (this.loading ??= (async () => {
+      try {
+        const raw = JSON.parse(await fs.readFile(join(this.deps.configDir, STORE_FILE), 'utf8')) as Partial<Store>;
+        const topics: Record<string, Topic> = {};
+        for (const [sid, t] of Object.entries(raw.topics ?? {})) {
+          if (Number.isSafeInteger(t?.id) && typeof t.name === 'string') topics[sid] = { id: t.id, name: t.name };
+        }
+        this.store = {
+          owner: typeof raw.owner === 'string' ? raw.owner : '',
+          topics,
+          toDelete: Array.isArray(raw.toDelete) ? raw.toDelete.filter((id) => Number.isSafeInteger(id)) : [],
+          lastUpdate: Number.isSafeInteger(raw.lastUpdate) ? (raw.lastUpdate as number) : 0,
+        };
+      } catch {
+        // First use, or unreadable: sessions get fresh topics.
+      }
+    })());
+  }
+
+  private save(): Promise<void> {
+    this.saves = this.saves.then(async () => {
+      const path = join(this.deps.configDir, STORE_FILE);
+      const tmp = `${path}.${randomUUID()}.tmp`;
+      try {
+        await fs.mkdir(this.deps.configDir, { recursive: true });
+        await fs.writeFile(tmp, JSON.stringify(this.store), { mode: 0o600, flag: 'wx' });
+        await fs.rename(tmp, path);
+      } catch {
+        await fs.unlink(tmp).catch(() => undefined);
+      }
+    });
+    return this.saves;
+  }
+
+  // --- sessions -> topics ----------------------------------------------------
+
+  /** A session was created, restored or changed: make its topic, or follow a rename. */
+  async sessionSeen(session: TopicSession, create = false): Promise<void> {
+    if (!this.active) return;
+    const topic = this.store.topics[session.id];
+    if (!topic) {
+      if (create && !session.spawned) await this.topicFor(session);
+      return;
+    }
+    const name = topicName(session.name, session.id);
+    if (topic.name === name) return;
+    const before = topic.name;
+    topic.name = name; // claimed first: `session:updated` fires many times a second
+    try {
+      await this.edit(topic);
+      await this.save();
+    } catch (err) {
+      if (err instanceof TelegramApiError && err.topicGone) void this.verifyGone(session.id);
+      else topic.name = before; // tried again at the next update
+    }
+  }
+
+  private edit(topic: Topic): Promise<unknown> {
+    return this.api.call('editForumTopic', { ...this.target(topic.id), name: topic.name });
+  }
+
+  private target(threadId?: number): Record<string, unknown> {
+    return { chat_id: Number(this.deps.config().chatId), ...(threadId ? { message_thread_id: threadId } : {}) };
+  }
+
+  /** The session's topic, created when absent. Concurrent callers share one creation. Null when it failed. */
+  private topicFor(session: TopicSession): Promise<Topic | null> {
+    const existing = this.store.topics[session.id];
+    if (existing) return Promise.resolve(existing);
+    const inflight = this.creating.get(session.id);
+    if (inflight) return inflight;
+    const run = this.run;
+    const name = topicName(session.name, session.id);
+    const made = (async () => {
+      try {
+        const res = await this.api.call<{ message_thread_id: number }>('createForumTopic', { ...this.target(), name });
+        const topic = { id: res.message_thread_id, name };
+        if (this.run !== run) return null;
+        if (this.closedWhileCreating.has(session.id)) this.store.toDelete.push(topic.id);
+        else this.store.topics[session.id] = topic;
+        await this.save();
+        return this.store.topics[session.id] ?? null;
+      } catch (err) {
+        if (err instanceof TelegramApiError && err.status === 0) this.unanswered.add(name);
+        return null;
+      } finally {
+        this.creating.delete(session.id);
+        this.closedWhileCreating.delete(session.id);
+      }
+    })();
+    this.creating.set(session.id, made);
+    return made;
+  }
+
+  /** The session was closed for good: its topic goes too. Kept on the list until Telegram confirms. */
+  async sessionDeleted(sessionId: string): Promise<void> {
+    await this.load();
+    this.lastDialog.delete(sessionId);
+    if (this.creating.has(sessionId)) this.closedWhileCreating.add(sessionId);
+    const topic = this.store.topics[sessionId];
+    if (!topic) return;
+    delete this.store.topics[sessionId];
+    this.store.toDelete.push(topic.id);
+    await this.save();
+    await this.flushDeletes();
+  }
+
+  /** Drop topics of sessions that no longer exist. Only after a successful restore. */
+  async prune(liveIds: Iterable<string>): Promise<void> {
+    await this.load();
+    const live = new Set(liveIds);
+    if (live.size === 0) return; // more likely a failed restore than an empty server
+    for (const id of Object.keys(this.store.topics)) if (!live.has(id)) await this.sessionDeleted(id);
+  }
+
+  private async flushDeletes(): Promise<void> {
+    if (!this.active) return;
+    for (const id of [...this.store.toDelete]) {
+      try {
+        await this.api.call('deleteForumTopic', this.target(id));
+      } catch (err) {
+        if (!(err instanceof TelegramApiError && err.topicGone)) return; // later, by the probe loop
+      }
+      this.store.toDelete = this.store.toDelete.filter((x) => x !== id);
+      await this.save();
+    }
+  }
+
+  // --- outbound ----------------------------------------------------------------
+
+  /** Post into the session's topic. `head` is plain text, `answer` Markdown. Null when topics are off. */
+  async post(session: TopicSession, head: string, answer?: string): Promise<Delivery | null> {
+    if (!this.active) return null;
+    const topic = await this.topicFor(session);
+    const parts = answer?.trim()
+      ? splitForDiscord(tablesToCodeBlocks(answer.trim().slice(0, MAX_ANSWER_CHARS)), MAX_POST_CHARS)
+      : [];
+    const posts = parts.map((p) => p.replace('*(The message continues in the tab.)*', `(${this.say('continues')})`));
+    posts[0] = posts.length ? `${head}\n\n${posts[0]}` : head;
+    try {
+      for (const markdown of posts) {
+        // Without a topic (its creation failed) the alert still arrives, in the main chat.
+        await this.sendMarkdown(markdown, topic?.id);
+      }
+      return { ok: true };
+    } catch (err) {
+      const e = err instanceof TelegramApiError ? err : new TelegramApiError(0, 'failed');
+      if (e.topicGone && topic) void this.verifyGone(session.id);
+      return {
+        ok: false,
+        error: e.status
+          ? `O Telegram recusou o envio (HTTP ${e.status}).`
+          : 'Não foi possível conectar à API do Telegram.',
+      };
+    }
+  }
+
+  /** A permission or question dialog: sent at once, with the screen so its options can be read. */
+  async notifyDialog(session: TopicSession, screen: () => string): Promise<void> {
+    if (!this.active) return;
+    const now = Date.now();
+    if (now - (this.lastDialog.get(session.id) ?? 0) < DIALOG_DEDUPE_MS) return;
+    this.lastDialog.set(session.id, now);
+    let tail = '';
+    try {
+      tail = screen().trim().replace(/```/g, "'''");
+    } catch {
+      // the pane went away; the heading alone still says what is needed
+    }
+    const sent = await this.post(
+      session,
+      `💬 ${this.say('dialog')} · ${topicName(session.name, session.id)}`,
+      tail ? `\`\`\`\n${tail}\n\`\`\`` : undefined
+    );
+    if (sent && !sent.ok) this.lastDialog.delete(session.id);
+  }
+
+  private async sendMarkdown(markdown: string, threadId?: number): Promise<void> {
+    const base = { ...this.target(threadId), link_preview_options: { is_disabled: true } };
+    try {
+      await this.api.call('sendMessage', { ...base, text: toTelegramHtml(markdown), parse_mode: 'HTML' });
+    } catch (err) {
+      if (!(err instanceof TelegramApiError && /can't parse entities/i.test(err.description))) throw err;
+      await this.api.call('sendMessage', { ...base, text: markdown });
+    }
+  }
+
+  private async tell(m: TelegramMessage, text: string): Promise<void> {
+    await this.api
+      .call('sendMessage', {
+        ...this.target(m.message_thread_id),
+        text,
+        reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true },
+      })
+      .catch(() => undefined);
+  }
+
+  // --- topics -> sessions ----------------------------------------------------
+
+  private async probeLoop(signal: AbortSignal): Promise<void> {
+    let cursor = 0;
+    while (!signal.aborted) {
+      const count = Object.keys(this.store.topics).length;
+      await this.sleep(Math.max(PROBE_MIN_GAP_MS, PROBE_CYCLE_MS / Math.max(1, count)), signal);
+      await this.flushDeletes();
+      this.collectOrphans();
+      const ids = Object.keys(this.store.topics);
+      if (!ids.length) continue;
+      const id = ids[cursor++ % ids.length];
+      if ((await this.isGone(id)) === true) await this.verifyGone(id);
+    }
+  }
+
+  /** True only for Telegram's own "no such topic"; undefined when it could not be told. */
+  private async isGone(sessionId: string): Promise<boolean | undefined> {
+    const topic = this.store.topics[sessionId];
+    if (!topic) return undefined;
+    try {
+      await this.edit(topic);
+      return false;
+    } catch (err) {
+      return err instanceof TelegramApiError && err.topicGone ? true : undefined;
+    }
+  }
+
+  /** A topic looks deleted: make sure, then close its session. */
+  private async verifyGone(sessionId: string): Promise<void> {
+    const signal = this.run?.signal;
+    if (!signal || this.verifying.has(sessionId)) return;
+    this.verifying.add(sessionId);
+    try {
+      const topic = this.store.topics[sessionId];
+      await this.sleep(CONFIRM_GONE_MS, signal);
+      const me = await this.api.call<{ has_topics_enabled?: boolean }>('getMe');
+      if (me.has_topics_enabled !== true || (await this.isGone(sessionId)) !== true) return;
+      const others = Object.keys(this.store.topics).filter((id) => id !== sessionId);
+      let survivor = others.length === 0;
+      for (const id of others) {
+        const gone = await this.isGone(id);
+        if (gone === undefined) return; // cannot tell a cleared chat from one deleted topic: try later
+        if (!gone) {
+          survivor = true;
+          break;
+        }
+      }
+      if (signal.aborted || this.store.topics[sessionId] !== topic) return;
+      if (!survivor) {
+        this.store.topics = {};
+        await this.save();
+        await this.api.call('sendMessage', { ...this.target(), text: this.say('massLoss') }).catch(() => undefined);
+        return;
+      }
+      delete this.store.topics[sessionId];
+      await this.save();
+      console.log(`[Telegram] Topic deleted, closing session ${sessionId}`);
+      await this.deps.closeSession(sessionId);
+    } catch {
+      // stopped, or no answer: the probe loop comes back to it
+    } finally {
+      this.verifying.delete(sessionId);
+    }
+  }
+
+  /** Delete a topic whose creation timed out here but went through at Telegram. */
+  private collectOrphans(): void {
+    if (this.creating.size > 0) return; // its answer may still be on the way
+    const mapped = new Set(Object.values(this.store.topics).map((t) => t.id));
+    for (const o of this.orphans) if (!mapped.has(o.id)) this.store.toDelete.push(o.id);
+    this.orphans = [];
+  }
+
+  // --- inbound -----------------------------------------------------------------
+
+  private async poll(signal: AbortSignal): Promise<void> {
+    let offset: number | undefined;
+    let failures = 0;
+    while (!signal.aborted) {
+      try {
+        const updates = await this.api.call<{ update_id: number; message?: TelegramMessage }[]>(
+          'getUpdates',
+          { timeout: failures ? 0 : POLL_SECONDS, allowed_updates: ['message'], ...(offset ? { offset } : {}) },
+          { timeoutMs: (POLL_SECONDS + 15) * 1000, signal }
+        );
+        failures = 0;
+        this.state = 'connected';
+        this.error = null;
+        // An empty answer confirmed everything before it. Telegram restarts its ids at random after a
+        // quiet week, so an old offset must not be kept: it would swallow lower ids.
+        if (!updates.length) {
+          offset = undefined;
+          continue;
+        }
+        const last = this.store.lastUpdate;
+        const fresh = updates.filter((u) => u.update_id > last || last - u.update_id > 1000);
+        offset = updates[updates.length - 1].update_id + 1;
+        this.store.lastUpdate = offset - 1;
+        await this.save(); // before typing, so a crash never repeats a reply
+        this.dispatch(fresh.flatMap((u) => (u.message ? [u.message] : [])));
+      } catch (err) {
+        if (signal.aborted) return;
+        failures++;
+        const e = err instanceof TelegramApiError ? err : undefined;
+        this.state = 'error';
+        this.error =
+          e?.status === 409
+            ? 'Outro programa já está lendo as mensagens deste bot. Use um bot por servidor.'
+            : e?.status === 401 || e?.status === 404
+              ? 'O Telegram recusou o token do bot.'
+              : 'Não foi possível ler as mensagens do Telegram.';
+        await this.sleep(Math.min(60_000, Math.max(e?.retryAfter ?? 0, 2 ** Math.min(failures, 6)) * 1000), signal);
+      }
+    }
+  }
+
+  /** Route a batch: one chain per topic, so a voice message being transcribed is not overtaken. */
+  dispatch(messages: TelegramMessage[]): void {
+    const chatId = Number(this.deps.config().chatId);
+    const groups: TelegramMessage[][] = [];
+    for (const m of messages) {
+      if (m.chat?.id !== chatId || m.chat.type !== 'private') continue;
+      const created = m.forum_topic_created;
+      if (created && m.from?.is_bot && m.message_thread_id && this.unanswered.delete(created.name)) {
+        this.orphans.push({ id: m.message_thread_id, name: created.name });
+      }
+      if (m.from?.id !== chatId) continue;
+      const prev = groups[groups.length - 1];
+      // The photos of one album are one reply.
+      if (m.media_group_id && prev?.[0].media_group_id === m.media_group_id) prev.push(m);
+      else groups.push([m]);
+    }
+    for (const group of groups) {
+      const key = String(group[0].message_thread_id ?? 0);
+      const next = (this.inbound.get(key) ?? Promise.resolve())
+        .then(() => this.handleReply(group))
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.inbound.get(key) === next) this.inbound.delete(key);
+        });
+      this.inbound.set(key, next);
+    }
+  }
+
+  private async handleReply(group: TelegramMessage[]): Promise<void> {
+    const first = group[0];
+    const recording = first.voice ?? first.audio ?? first.video_note;
+    const files = group.flatMap((m): { file: TelegramFile; name: string }[] => {
+      const photo = m.photo?.[m.photo.length - 1];
+      const file = photo ?? m.document ?? m.video;
+      return file ? [{ file, name: `${m.message_id}-${file.file_name ?? (photo ? 'photo.jpg' : 'video.mp4')}` }] : [];
+    });
+    const written = group.map((m) => m.text ?? m.caption ?? '').find(Boolean) ?? '';
+    if (!recording && !files.length && !written) {
+      if (first.sticker || first.location || first.contact || first.poll)
+        await this.tell(first, this.say('unsupported'));
+      return; // a service message
+    }
+    const sessionId = Object.keys(this.store.topics).find((id) => this.store.topics[id].id === first.message_thread_id);
+    if (!sessionId) return this.tell(first, this.say('unlinked'));
+    if (Date.now() - first.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(first, this.say('stale'));
+    if (this.deps.agentExited(sessionId)) return this.tell(first, this.say('exited'));
+
+    let text = written;
+    if (recording) {
+      const data = await this.api.download(recording.file_id);
+      const [mimeType, ext] = first.voice
+        ? ['audio/ogg', 'ogg']
+        : first.video_note
+          ? ['video/mp4', 'mp4']
+          : ['audio/mpeg', 'mp3'];
+      const heard =
+        data &&
+        (await this.deps.transcribe(
+          {
+            data,
+            mimeType: recording.mime_type ?? mimeType,
+            fileName: safeAttachmentName(recording.file_name ?? `audio.${ext}`),
+          },
+          this.deps.config().language
+        ));
+      if (!heard) return this.tell(first, this.say(heard === '' ? 'silence' : 'noTranscript'));
+      await this.tell(first, `🎙️ ${heard.slice(0, 4000)}`);
+      text = [written, heard].filter(Boolean).join(' ');
+    }
+    const paths = files.length ? await this.saveFiles(sessionId, files) : [];
+    if (paths.length < files.length) await this.tell(first, this.say('noFile'));
+    const line = sanitiseReply(text, paths, MAX_TYPED_CHARS);
+    if (!line) return;
+    // A lone digit answers a dialog by itself: an Enter after it would land on whatever comes next.
+    const keys = /^\d\r$/.test(line) && this.deps.awaitingChoice(sessionId) ? line.slice(0, -1) : line;
+    if (!(await this.deps.sendInput(sessionId, keys).catch(() => false))) return this.tell(first, this.say('gone'));
+    await this.api
+      .call('setMessageReaction', {
+        chat_id: first.chat.id,
+        message_id: first.message_id,
+        reaction: [{ type: 'emoji', emoji: '👍' }],
+      })
+      .catch(() => undefined);
+  }
+
+  private async saveFiles(sessionId: string, files: { file: TelegramFile; name: string }[]): Promise<string[]> {
+    const dir = this.deps.sessionDir(sessionId);
+    const target = dir ? await ensureReceivedDir(dir, TELEGRAM_RECEIVED_DIR) : null;
+    if (!target) return [];
+    const paths: string[] = [];
+    for (const { file, name } of files) {
+      const data = await this.api.download(file.file_id);
+      if (!data) continue;
+      const dest = join(target, safeAttachmentName(name));
+      try {
+        // 'wx' also refuses a symlink planted at the name.
+        await fs.writeFile(dest, data, { mode: 0o600, flag: 'wx' });
+        paths.push(dest);
+      } catch {
+        // reported by the caller, which counts what was saved
+      }
+    }
+    return paths;
+  }
+}

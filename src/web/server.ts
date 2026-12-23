@@ -50,6 +50,8 @@ import { rebootRestoreRegistry } from './reboot-restore-registry.js';
 import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
 import { WebhookNotifier, readWebhookConfig } from '../webhook-notify.js';
 import { TelegramAlerts } from '../telegram-alerts.js';
+import { TelegramTopics, type TopicSession } from '../telegram-topics.js';
+import { transcribeRecording } from '../voice-transcription.js';
 import { registerTelegramRoutes } from './routes/telegram-routes.js';
 import { registerSessionAttentionRoutes } from './routes/session-attention-routes.js';
 import { DiscordBridge, screenTail } from '../discord-bridge.js';
@@ -677,6 +679,30 @@ export class WebServer extends EventEmitter {
       return session && !session.remote && !session.isAdopted ? session.workingDir : undefined;
     },
   });
+  /** Two-way Telegram topics (one per session); switched on in telegram-alerts.json. Started after the restore. */
+  private telegramTopics = new TelegramTopics({
+    configDir: getDataDir(),
+    fetchImpl: webviewFetch,
+    config: () => this.telegramAlerts.topicsConfig(),
+    sessions: () => [...this.sessions.values()].map((s) => this.topicSession(s)),
+    sendInput: async (sessionId, text) => {
+      const session = this.sessions.get(sessionId);
+      if (!session) return false;
+      if (await session.writeViaMux(text, { fromUser: true }).catch(() => false)) return true;
+      return session.write(text, { fromUser: true });
+    },
+    closeSession: (id) => this.cleanupSession(id, true, 'telegram_topic_deleted'),
+    agentExited: (id) => !!this.sessions.get(id)?.paneExit,
+    awaitingChoice: (id) => approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),
+    sessionDir: (id) => {
+      const session = this.sessions.get(id);
+      return session && !session.remote && !session.isAdopted ? session.workingDir : undefined;
+    },
+    transcribe: transcribeRecording,
+  });
+  private topicSession(session: Session): TopicSession {
+    return { id: session.id, name: session.name, spawned: !!session.parentSessionId };
+  }
   private teamWatcher: TeamWatcher = new TeamWatcher();
   private _orchestratorLoop: import('../orchestrator-loop.js').OrchestratorLoop | null = null;
   private windowTitle: string;
@@ -1570,6 +1596,11 @@ export class WebServer extends EventEmitter {
       hostTitle: () => this.windowTitle,
     });
     registerTelegramRoutes(this.app, this.telegramAlerts);
+    this.telegramAlerts.topics = this.telegramTopics;
+    this.telegramAlerts.answerFor = async (id) => {
+      const session = this.sessions.get(id);
+      return session && (await this.discordFullText(session))?.text;
+    };
     await this.telegramAlerts.load().catch(() => console.warn('[Telegram] Could not load alert settings.'));
     registerDiscordRoutes(this.app, {
       bridge: this.discordBridge,
@@ -2096,6 +2127,7 @@ export class WebServer extends EventEmitter {
       agentInbox.drop(sessionId);
       // A real delete only: a detach (killMux=false) leaves the session running and re-attachable.
       void this.discordBridge.sessionDeleted(sessionId).catch(() => undefined);
+      void this.telegramTopics.sessionDeleted(sessionId).catch(() => undefined);
     }
     sessionWaits.notifySignal(sessionId, 'exit');
     sessionWaits.cancelAll(sessionId);
@@ -3153,6 +3185,12 @@ export class WebServer extends EventEmitter {
         ? this.discordBridge.sessionCreated(id, s.name).then(() => this.discordBridge.sessionRenamed(id, s.name))
         : this.discordBridge.sessionRenamed(id, s.name);
     void run.catch(() => undefined);
+    const live = this.sessions.get(id);
+    if (live) {
+      void this.telegramTopics
+        .sessionSeen(this.topicSession(live), event === SseEvent.SessionCreated)
+        .catch(() => undefined);
+    }
   }
 
   /**
@@ -3470,6 +3508,12 @@ export class WebServer extends EventEmitter {
         host: this.windowTitle,
       })
       .catch(() => undefined);
+
+    if (dcSession && dialogEvent) {
+      void this.telegramTopics
+        .notifyDialog(this.topicSession(dcSession), () => this.discordTail(dcSession, false))
+        .catch(() => undefined);
+    }
 
     const subscriptions = this.pushStore.getAll();
     if (subscriptions.length === 0) return;
@@ -3802,6 +3846,18 @@ export class WebServer extends EventEmitter {
           ]);
         })
         .then(() => this.discordBridge.startStaleSweep())
+        .catch(() => undefined);
+
+      void this.telegramTopics
+        .start()
+        .then(async () => {
+          if (!restored) return; // the same keep set as the Discord prune above
+          await this.telegramTopics.prune([
+            ...this.sessions.keys(),
+            ...Object.keys(this.store.getSessions()),
+            ...rebootRestoreRegistry.list(() => true).map((entry) => entry.sessionId),
+          ]);
+        })
         .catch(() => undefined);
 
       // Instance-scoped reaper: after restore, `docker rm -f` managed containers of
@@ -5095,6 +5151,7 @@ export class WebServer extends EventEmitter {
   async stop(): Promise<void> {
     getLifecycleLog().log({ event: 'server_stopped', sessionId: '*' });
     this.telegramAlerts.stop();
+    this.telegramTopics.stop();
     // Set stopping flag to prevent new timer creation during shutdown
     this.sse.setStopping();
 

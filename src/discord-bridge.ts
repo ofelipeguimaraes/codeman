@@ -144,10 +144,10 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n -
  * A Discord reply as one printable line plus Enter, or null when nothing printable is left. The caller
  * drops the Enter for a lone digit answering a pending dialog.
  */
-export function sanitiseReply(raw: string, files: string[] = []): string | null {
+export function sanitiseReply(raw: string, files: string[] = [], maxChars = MAX_REPLY_CHARS): string | null {
   // eslint-disable-next-line no-control-regex
   const line = raw.replace(/[\r\n\t]+/g, ' ').replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
-  const trimmed = clip(line.trim(), MAX_REPLY_CHARS);
+  const trimmed = clip(line.trim(), maxChars);
   // Paths are ours (a working folder plus a sanitised name), appended after the cap so they are never cut.
   const attached = files.length ? `${trimmed ? ' ' : ''}[attached: ${files.join(', ')}]` : '';
   // eslint-disable-next-line no-control-regex
@@ -779,9 +779,9 @@ export class DiscordGateway {
  * itself with a `.gitignore` of `*`, written once with O_EXCL so an `git add -A` never commits what was
  * sent and a file already there stays the user's.
  */
-export async function ensureReceivedDir(workingDir: string): Promise<string | null> {
+export async function ensureReceivedDir(workingDir: string, name = RECEIVED_DIR): Promise<string | null> {
   if ((await probePathKind(workingDir, { pastCap: true })) !== 'directory') return null;
-  const dir = join(workingDir, RECEIVED_DIR);
+  const dir = join(workingDir, name);
   try {
     const st = await fs.lstat(dir);
     if (st.isSymbolicLink() || !st.isDirectory()) return null;

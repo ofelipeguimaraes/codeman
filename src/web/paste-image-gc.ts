@@ -44,6 +44,8 @@ export const UPLOAD_DIR_NAMES = [UPLOADS_DIR, LEGACY_UPLOADS_DIR];
  * session delete touches it.
  */
 export const DISCORD_RECEIVED_DIR = '.codeman-discord';
+/** The same for files sent from a Telegram topic (telegram-topics.ts). */
+export const TELEGRAM_RECEIVED_DIR = '.codeman-telegram';
 
 /**
  * Every directory a session's uploads sit in, current first. Both consumers

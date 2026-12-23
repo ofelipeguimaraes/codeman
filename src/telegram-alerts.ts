@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { plainFrame } from './session-submit-verifier.js';
+import { TelegramApi, TelegramApiError, type TopicsConfig, type TelegramTopics } from './telegram-topics.js';
 import type { WebhookFetch } from './webhook-notify.js';
 
 export type AlertLanguage = 'pt-BR' | 'en' | 'zh-CN';
@@ -12,6 +13,8 @@ interface TelegramConfig {
   token: string;
   chatId: string;
   language: AlertLanguage;
+  /** One topic per session, with replies typed back (telegram-topics.ts). */
+  topics: boolean;
 }
 
 interface AlertSession {
@@ -50,7 +53,7 @@ export interface SessionAttention {
 type Delivery = { ok: true } | { ok: false; error: string };
 
 export const ALERT_LANGUAGES: readonly AlertLanguage[] = ['pt-BR', 'en', 'zh-CN'];
-const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '', language: 'pt-BR' };
+const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '', language: 'pt-BR', topics: false };
 const TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const CHAT_ID = /^-?[1-9]\d{0,15}$/;
 const QUIET_MS = 30_000;
@@ -198,6 +201,9 @@ export class TelegramAlerts {
   private readonly attention = new Map<string, SessionAttention>();
   private deliveryQueue: Promise<unknown> = Promise.resolve();
   private stopped = false;
+  /** Set by the server: posts an alert into its session's topic, with the CLI's last message. */
+  topics?: Pick<TelegramTopics, 'post' | 'reload' | 'state' | 'error'>;
+  answerFor?: (sessionId: string) => Promise<string | undefined>;
 
   constructor(
     configDir: string,
@@ -216,7 +222,8 @@ export class TelegramAlerts {
         const token = typeof raw?.token === 'string' && TOKEN.test(raw.token) ? raw.token : '';
         const chatId = typeof raw?.chatId === 'string' && CHAT_ID.test(raw.chatId) ? raw.chatId : '';
         const language = isLanguage(raw?.language) ? raw.language : DEFAULT_CONFIG.language;
-        this.config = { token, chatId, language, enabled: !!(token && chatId && raw?.enabled === true) };
+        const enabled = !!(token && chatId && raw?.enabled === true);
+        this.config = { token, chatId, language, enabled, topics: raw?.topics === true };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
@@ -230,8 +237,31 @@ export class TelegramAlerts {
       hasToken: !!this.config.token,
       chatId: this.config.chatId,
       language: this.config.language,
+      topics: this.config.topics,
+      topicsState: this.topics?.state ?? 'off',
+      topicsError: this.topics?.error ?? null,
       lastResult: this.lastResult,
     };
+  }
+
+  /** What the topics bridge runs on. A group chat never qualifies: its members could type into sessions. */
+  topicsConfig(): TopicsConfig {
+    const { enabled, topics, token, chatId, language } = this.config;
+    return { active: enabled && topics && !chatId.startsWith('-'), token, chatId, language };
+  }
+
+  /** Why topics cannot be switched on with this bot, or undefined. */
+  private async topicsProblem(next: TelegramConfig): Promise<string | undefined> {
+    if (next.chatId.startsWith('-')) return 'Os tópicos funcionam só na conversa privada com o bot, não em grupos.';
+    try {
+      const me = await new TelegramApi(next.token, this.fetchImpl).call<{ has_topics_enabled?: boolean }>('getMe');
+      if (me.has_topics_enabled === true) return undefined;
+      return 'Este bot está sem o modo de tópicos. Ative-o nas configurações do bot no @BotFather.';
+    } catch (error) {
+      return error instanceof TelegramApiError && error.status
+        ? `O Telegram recusou o bot (HTTP ${error.status}). Confira o token.`
+        : 'Não foi possível conectar à API do Telegram para conferir os tópicos.';
+    }
   }
 
   update(patch: Partial<TelegramConfig>): Promise<string | undefined> {
@@ -246,6 +276,12 @@ export class TelegramAlerts {
       if (next.enabled && (!next.token || !next.chatId)) {
         return 'Preencha o token do bot e o ID do chat antes de ativar os alertas.';
       }
+      const was = this.config;
+      const topicsChanged = !was.enabled || !was.topics || next.token !== was.token || next.chatId !== was.chatId;
+      if (next.enabled && next.topics && topicsChanged) {
+        const problem = await this.topicsProblem(next);
+        if (problem) return problem;
+      }
       await mkdir(dirname(this.path), { recursive: true });
       const tmp = `${this.path}.${randomUUID()}.tmp`;
       try {
@@ -256,6 +292,7 @@ export class TelegramAlerts {
       }
       if (next.token !== this.config.token || next.chatId !== this.config.chatId) this.lastResult = null;
       this.config = next;
+      await this.topics?.reload();
       return undefined;
     });
     this.writes = write.catch(() => undefined);
@@ -455,11 +492,15 @@ export class TelegramAlerts {
             pending.kind === 'complete'
               ? telegramCompletionText(session, host, config.language)
               : telegramFailureText(session, host, pending.kind, config.language);
-          return this.send(text, () => {
-            if (!valid()) return false;
-            this.reported.set(session.id, { turn, kind: pending.kind });
-            return true;
-          });
+          return this.send(
+            text,
+            () => {
+              if (!valid()) return false;
+              this.reported.set(session.id, { turn, kind: pending.kind });
+              return true;
+            },
+            { session, complete: pending.kind === 'complete' }
+          );
         }
         return undefined;
       })
@@ -482,11 +523,20 @@ export class TelegramAlerts {
       });
   }
 
-  private send(text: string, valid: () => boolean = () => true): Promise<Delivery> {
+  private send(
+    text: string,
+    valid: () => boolean = () => true,
+    about?: { session: AlertSession; complete: boolean }
+  ): Promise<Delivery> {
     const target = this.config;
     const next = this.deliveryQueue.then(async () => {
       if (this.stopped || this.config !== target || !valid()) {
         return { ok: false, error: 'O envio foi cancelado porque a configuração do Telegram mudou.' } as const;
+      }
+      if (about && this.topics && this.topicsConfig().active) {
+        const answer = about.complete ? await this.answerFor?.(about.session.id).catch(() => undefined) : undefined;
+        const posted = await this.topics.post(about.session, text, answer);
+        if (posted) return (this.lastResult = posted);
       }
       return this.deliver(text, target, valid);
     });
