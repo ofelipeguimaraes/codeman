@@ -1806,17 +1806,19 @@ Object.assign(CodemanApp.prototype, {
     group.hidden = !data;
     if (!data) return;
     this._fillTelegramAlerts(data);
-    this._telegramAlertsStatus(data.lastResult?.ok ? 'Last Telegram delivery succeeded.' : data.lastResult?.error, !!data.lastResult && !data.lastResult.ok);
+    if (data.topicsState === 'error') this._telegramAlertsStatus(data.topicsError, true);
+    else this._telegramAlertsStatus(data.lastResult?.ok ? 'Last Telegram delivery succeeded.' : data.lastResult?.error, !!data.lastResult && !data.lastResult.ok);
   },
 
   _fillTelegramAlerts(data) {
     document.getElementById('telegramAlertsEnabled').checked = data.enabled;
+    document.getElementById('telegramAlertsTopics').checked = data.topics === true;
     document.getElementById('telegramAlertsChat').value = data.chatId;
     document.getElementById('telegramAlertsLanguage').value = data.language || 'pt-BR';
     document.getElementById('telegramAlertsToken').value = '';
     document.getElementById('telegramAlertsTokenHint').textContent = data.hasToken ? 'Bot token saved.' : 'Nothing saved yet.';
     document.getElementById('telegramAlertsRemove').hidden = !data.hasToken;
-    this._telegramAlertsLoaded = { enabled: data.enabled, chatId: data.chatId, language: data.language || 'pt-BR' };
+    this._telegramAlertsLoaded = { enabled: data.enabled, chatId: data.chatId, language: data.language || 'pt-BR', topics: data.topics === true };
   },
 
   _telegramAlertsStatus(message, failed = false) {
@@ -1834,7 +1836,9 @@ Object.assign(CodemanApp.prototype, {
     const token = document.getElementById('telegramAlertsToken').value.trim();
     const language = document.getElementById('telegramAlertsLanguage').value;
     const patch = {};
+    const topics = document.getElementById('telegramAlertsTopics').checked;
     if (enabled !== baseline.enabled) patch.enabled = enabled;
+    if (topics !== baseline.topics) patch.topics = topics;
     if (chatId !== baseline.chatId) patch.chatId = chatId;
     if (language !== baseline.language) patch.language = language;
     if (token) patch.token = token;

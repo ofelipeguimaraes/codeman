@@ -2605,6 +2605,9 @@ window.CodemanPtBr = Object.freeze({
   'Start the bot in Telegram before sending a test.':
     'Abra a conversa com o bot no Telegram e toque em Iniciar antes do teste.',
   'Telegram chat ID': 'ID do chat do Telegram',
+  'One topic per session': 'Um tópico por sessão',
+  "Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic, and deleting a topic closes its session.":
+    'Cada sessão ganha um tópico na conversa privada com o bot. O que você escrever ou falar ali entra na sessão. Fechar a sessão apaga o tópico, e apagar o tópico fecha a sessão.',
   'Alert language': 'Idioma dos alertas',
   'Test sent. Check Telegram.': 'Teste enviado. Confira o Telegram.',
   'Transcribing voice input': 'Transcrevendo áudio',
