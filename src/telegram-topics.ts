@@ -63,7 +63,8 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     exited: 'O agente dessa sessão já encerrou, então nada foi digitado.',
     gone: 'Essa sessão não está mais aberta, então nada foi digitado.',
     unlinked: 'Esta conversa não está ligada a uma sessão. Escreva no tópico de uma sessão ou crie um tópico novo.',
-    pickAgent: 'Este tópico ainda não tem sessão. Qual agente você quer usar?',
+    pickAgent: 'Ainda não há sessão aqui. Qual agente você quer usar?',
+    goTo: '👉 Continue no tópico',
     pickCase: 'Em qual caso você quer trabalhar?',
     typeNumber: 'Digite só o número da opção.',
     invalid: '⚠️ Opção inválida. Escolha uma das opções abaixo.',
@@ -91,7 +92,8 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     exited: 'The agent in that session has exited, so nothing was typed.',
     gone: 'That session is no longer open, so nothing was typed.',
     unlinked: 'This chat is not linked to a session. Write in the topic of a session, or create a new topic.',
-    pickAgent: 'This topic has no session yet. Which agent do you want to use?',
+    pickAgent: 'There is no session here yet. Which agent do you want to use?',
+    goTo: '👉 Go on in the topic',
     pickCase: 'Which case do you want to work on?',
     typeNumber: 'Type only the number of the option.',
     invalid: '⚠️ Invalid option. Choose one of the options below.',
@@ -117,7 +119,8 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     exited: '该会话的代理已退出，未输入任何内容。',
     gone: '该会话已关闭，未输入任何内容。',
     unlinked: '此聊天未关联会话。请在会话的话题中发送，或新建一个话题。',
-    pickAgent: '此话题还没有会话。您想使用哪个代理？',
+    pickAgent: '这里还没有会话。您想使用哪个代理？',
+    goTo: '👉 请在此话题中继续',
     pickCase: '您想在哪个案例中工作？',
     typeNumber: '请只输入选项的数字。',
     invalid: '⚠️ 选项无效。请从以下选项中选择。',
@@ -329,7 +332,7 @@ export interface OpenOptions {
   cases: string[];
 }
 
-/** A topic without a session, while its person picks an agent and a case. Lost on a restart: the next message asks again. */
+/** A topic without a session (or the main chat, 0), while its person picks an agent and a case. Lost on a restart: the next message asks again. */
 interface Setup {
   title?: string;
   /** What they wrote before choosing; typed once the session is open. */
@@ -391,7 +394,7 @@ export class TelegramTopics {
   private readonly lastDialog = new Map<string, number>();
   private readonly verifying = new Set<string>();
   private readonly setups = new Map<number, Setup>();
-  /** Tab name to the topic its session was asked for in. */
+  /** Tab name to the topic its session was asked for in; 0 for the main chat, whose session gets a new topic. */
   private readonly claims = new Map<string, number>();
   /** Topics whose session is starting: a failed start must not delete them. */
   private readonly opening = new Set<number>();
@@ -883,10 +886,16 @@ export class TelegramTopics {
         [agent.label, model, `${this.say('caseWord')}: ${caseName}`].filter(Boolean).join(' · '),
       ];
       if (!setup.request) notes.push('', this.say('writeHere'));
+      const topic = threadId ? null : await this.topicFor({ id: made.id, name: tab });
+      if (topic) {
+        // Asked in the main chat: the conversation goes on in the session's own topic.
+        await this.api.call('sendMessage', { ...this.target(topic.id), text: notes.join('\n') }).catch(() => undefined);
+        notes.push('', `${this.say('goTo')} “${topic.name}”.`);
+      }
       await this.tell(m, notes.join('\n'));
       if (setup.request) {
         if (this.deps.awaitingChoice(made.id)) await this.tell(setup.request[0], this.say('answerFirst'));
-        else await this.handleReply(setup.request, true);
+        else await this.handleReply(setup.request, made.id);
       }
     } finally {
       this.opening.delete(threadId);
@@ -894,8 +903,8 @@ export class TelegramTopics {
     }
   }
 
-  /** `kept`: written before its session existed, so its age says nothing. */
-  private async handleReply(group: TelegramMessage[], kept = false): Promise<void> {
+  /** `openedFor`: the session a message was kept for, whose age and place then say nothing. */
+  private async handleReply(group: TelegramMessage[], openedFor?: string): Promise<void> {
     const first = group[0];
     const recording = first.voice ?? first.audio ?? first.video_note;
     const files = group.flatMap((m): { file: TelegramFile; name: string }[] => {
@@ -904,9 +913,9 @@ export class TelegramTopics {
       return file ? [{ file, name: `${m.message_id}-${file.file_name ?? (photo ? 'photo.jpg' : 'video.mp4')}` }] : [];
     });
     const written = group.map((m) => m.text ?? m.caption ?? '').find(Boolean) ?? '';
-    const sessionId = Object.keys(this.store.topics).find((id) => this.store.topics[id].id === first.message_thread_id);
-    const own = first.message_thread_id;
-    const canOpen = !sessionId && own && this.deps.openOptions && !this.store.toDelete.includes(own);
+    const own = first.message_thread_id ?? 0;
+    const sessionId = openedFor ?? Object.keys(this.store.topics).find((id) => this.store.topics[id].id === own);
+    const canOpen = !sessionId && this.deps.openOptions && !this.store.toDelete.includes(own);
     if (canOpen && first.forum_topic_created) return this.setUp(own, group);
     if (!recording && !files.length && !written) {
       if (first.sticker || first.location || first.contact || first.poll)
@@ -915,7 +924,7 @@ export class TelegramTopics {
     }
     if (canOpen) return this.setUp(own, group);
     if (!sessionId) return this.tell(first, this.say('unlinked'));
-    if (!kept && Date.now() - first.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(first, this.say('stale'));
+    if (!openedFor && Date.now() - first.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(first, this.say('stale'));
     if (this.deps.agentExited(sessionId)) return this.tell(first, this.say('exited'));
 
     let text = written;

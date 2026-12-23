@@ -89,7 +89,8 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
 - What you write in the topic is typed into the session as one line. A voice message is transcribed
   (Groq first, Deepgram if that fails) and the bot shows what it heard. Photos and files up to 20 MB
   are saved in `.codeman-telegram/` in the session's folder and their paths are typed.
-- **A topic you create yourself opens a session.** The bot offers Claude Code and Codex (when installed), then your cases;
+- **A topic you create yourself opens a session**, and so does a message in the main chat, whose
+  session gets a new topic. The bot offers Claude Code and Codex (when installed), then your cases;
   answer each with its number (`0` goes back). The session starts in the case's folder with the same
   settings as the Run button, takes the topic's name, and your first message is typed into it once it
   is ready. Not available in multi-user mode.

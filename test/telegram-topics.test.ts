@@ -388,6 +388,18 @@ describe('a new topic opens a session', () => {
     expect(tg.sent('createForumTopic')).toHaveLength(2); // the person's own topic is the session's
   });
 
+  it('opens from the main chat too, in a topic of its own', async () => {
+    const general = () => tg.sent().filter((p) => !p.message_thread_id).map((p) => p.text as string);
+    for (const text of ['o login falha', '1', '2']) tg.push({ text });
+    await until(() => sendInput.mock.calls.length);
+    expect(sendInput.mock.calls).toEqual([['s9', 'o login falha\r']]);
+    const thread = threadOf('w1-app')!;
+    expect(tg.sent().some((p) => p.message_thread_id === thread && /Sessão aberta/.test(p.text))).toBe(true);
+    expect(general().at(-1)).toMatch(/Continue no tópico “w1-app”/);
+    tg.push({ text: 'mais uma', message_thread_id: thread });
+    await until(() => sendInput.mock.calls.length === 2);
+  });
+
   it('goes back, takes a name for a number, and repeats the question for anything else', async () => {
     say({ text: 'primeira' });
     await heard(/Qual agente/);
