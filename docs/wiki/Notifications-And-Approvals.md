@@ -72,6 +72,32 @@ notice appears: opening the session on any device, typing into it or sending a n
 prompt cancels it. Limit, authentication and API failures are sent right after the
 quiet period, even while the session is in view.
 
+### One Telegram topic per session
+
+**App Settings → Notifications → Telegram → One topic per session** (off by default) turns the
+bot's private chat into a two-way view of your sessions. Turn on topic mode for the bot in
+@BotFather first. It works only in the private chat with the bot, never in a group.
+
+- Every open session gets a topic with the tab's description (or name), and a rename follows. A
+  session started by another session gets its topic with its first alert.
+- Alerts go to the session's topic. A completion carries the CLI's last message and still waits for
+  the five unseen minutes above. A permission or question is sent at once, with the screen; answer it
+  with the option's number.
+- What you write in the topic is typed into the session as one line. A voice message is transcribed
+  (Groq first, Deepgram if that fails) and the bot shows what it heard. Photos and files up to 20 MB
+  are saved in `.codeman-telegram/` in the session's folder and their paths are typed.
+- **Closing a session deletes its topic, with its history, and deleting a topic closes its session**
+  within about a minute (longer with more than ten sessions), even if the agent is working. Telegram
+  does not tell bots about a deleted topic, so Codeman checks for it. If every topic disappears at
+  once, no session is closed.
+- A reply that waited more than 10 minutes because Codeman was down is not typed.
+
+Only one program can read a bot's messages, so use a separate bot for each Codeman server. Whoever
+controls your Telegram account can type into agents that run commands: turn on two-step verification.
+
+Transcription reads its keys from the server's environment: `CODEMAN_GROQ_API_KEY_FILE` or
+`GROQ_API_KEY`, and `CODEMAN_DEEPGRAM_API_KEY_FILE` or `DEEPGRAM_API_KEY`.
+
 ## Window title and OS notifications
 
 The browser tab title is prefixed `codeman:<host>`, so several Codeman instances across
