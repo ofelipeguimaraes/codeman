@@ -66,6 +66,7 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     pickAgent: 'Este tópico ainda não tem sessão. Qual agente você quer usar?',
     pickCase: 'Em qual caso você quer trabalhar?',
     typeNumber: 'Digite só o número da opção.',
+    invalid: '⚠️ Opção inválida. Escolha uma das opções abaixo.',
     back: 'Voltar aos agentes',
     kept: 'Guardei sua mensagem: ela entra na sessão assim que abrir.',
     noCases: 'Nenhum caso cadastrado. Crie um caso no Codeman e escreva aqui de novo.',
@@ -95,6 +96,7 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     pickAgent: 'This topic has no session yet. Which agent do you want to use?',
     pickCase: 'Which case do you want to work on?',
     typeNumber: 'Type only the number of the option.',
+    invalid: '⚠️ Invalid option. Choose one of the options below.',
     back: 'Back to the agents',
     kept: 'Your message is kept: it goes into the session as soon as it opens.',
     noCases: 'There are no cases. Create one in Codeman and write here again.',
@@ -122,6 +124,7 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     pickAgent: '此话题还没有会话。您想使用哪个代理？',
     pickCase: '您想在哪个案例中工作？',
     typeNumber: '请只输入选项的数字。',
+    invalid: '⚠️ 选项无效。请从以下选项中选择。',
     back: '返回代理列表',
     kept: '已保留您的消息：会话打开后将自动输入。',
     noCases: '没有案例。请先在 Codeman 中创建，然后再在此发送消息。',
@@ -858,7 +861,7 @@ export class TelegramTopics {
         return this.tell(first, this.say(setup.options?.agents.length ? 'noCases' : 'unlinked'));
       }
     }
-    return this.ask(first, setup, keep ? this.say('kept') : '');
+    return this.ask(first, setup, keep ? this.say('kept') : asked && !created ? this.say('invalid') : '');
   }
 
   private ask(m: TelegramMessage, setup: Setup, note = ''): Promise<void> {

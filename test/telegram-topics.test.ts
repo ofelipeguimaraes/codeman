@@ -392,9 +392,11 @@ describe('a new topic opens a session', () => {
     say({ text: 'primeira' });
     await heard(/Qual agente/);
     say({ text: '7' });
-    await heard(/Qual agente/, 2);
+    await heard(/Opção inválida[^]*Qual agente/);
     say({ text: 'shell' });
     await heard(/Em qual caso/);
+    say({ text: '9' });
+    await heard(/Opção inválida[^]*Em qual caso/);
     say({ text: '0' });
     await heard(/Qual agente/, 3);
     expect(openSession).not.toHaveBeenCalled();
@@ -413,7 +415,7 @@ describe('a new topic opens a session', () => {
   it('does not take a number left from before a restart as the request', async () => {
     say({ text: '1' });
     await heard(/Qual agente/);
-    expect(told().some((t) => /Guardei/.test(t))).toBe(false);
+    expect(told().some((t) => /Guardei|inválida/.test(t))).toBe(false);
   });
 
   it('keeps the topic and asks again when the session could not start', async () => {
