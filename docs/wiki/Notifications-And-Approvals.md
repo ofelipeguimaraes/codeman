@@ -87,8 +87,8 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
   (Groq first, Deepgram if that fails) and the bot shows what it heard. Photos and files up to 20 MB
   are saved in `.codeman-telegram/` in the session's folder and their paths are typed.
 - **Closing a session deletes its topic, with its history, and deleting a topic closes its session**
-  within about a minute (longer with more than ten sessions), even if the agent is working. Telegram
-  does not tell bots about a deleted topic, so Codeman checks for it. If every topic disappears at
+  even if the agent is working. Telegram does not tell bots about a deleted topic, so Codeman checks
+  one topic every 5 seconds: with ten sessions open, the close can take about a minute. If every topic disappears at
   once, no session is closed.
 - A reply that waited more than 10 minutes because Codeman was down is not typed.
 

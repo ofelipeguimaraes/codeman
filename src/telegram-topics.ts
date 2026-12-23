@@ -51,9 +51,8 @@ const MAX_POST_CHARS = 3500;
 const MAX_ANSWER_CHARS = 60_000;
 /** Telegram keeps updates for 24 h. An answer this old was meant for a screen that has moved on. */
 const MAX_REPLY_AGE_MS = 10 * 60_000;
-/** Every topic is probed about this often, but never faster than one probe per PROBE_MIN_GAP_MS. */
-const PROBE_CYCLE_MS = 30_000;
-const PROBE_MIN_GAP_MS = 5000;
+/** One topic is probed per tick, in turn: a steady 12 calls a minute however many sessions are open. */
+const PROBE_MS = 5000;
 const CONFIRM_GONE_MS = 3000;
 const DIALOG_DEDUPE_MS = 10_000;
 
@@ -584,8 +583,7 @@ export class TelegramTopics {
   private async probeLoop(signal: AbortSignal): Promise<void> {
     let cursor = 0;
     while (!signal.aborted) {
-      const count = Object.keys(this.store.topics).length;
-      await this.sleep(Math.max(PROBE_MIN_GAP_MS, PROBE_CYCLE_MS / Math.max(1, count)), signal);
+      await this.sleep(PROBE_MS, signal);
       await this.flushDeletes();
       this.collectOrphans();
       const ids = Object.keys(this.store.topics);
