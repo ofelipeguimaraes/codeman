@@ -100,7 +100,7 @@ function isLanguage(value: unknown): value is AlertLanguage {
   return typeof value === 'string' && (ALERT_LANGUAGES as readonly string[]).includes(value);
 }
 
-function isSupported(mode: string): boolean {
+export function isSupported(mode: string): boolean {
   return mode === 'codex' || mode === 'claude';
 }
 

@@ -62,7 +62,21 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     continues: 'A mensagem continua na aba.',
     exited: 'O agente dessa sessão já encerrou, então nada foi digitado.',
     gone: 'Essa sessão não está mais aberta, então nada foi digitado.',
-    unlinked: 'Este tópico não está ligado a uma sessão. Responda no tópico de uma sessão aberta.',
+    unlinked: 'Esta conversa não está ligada a uma sessão. Escreva no tópico de uma sessão ou crie um tópico novo.',
+    pickAgent: 'Este tópico ainda não tem sessão. Qual agente você quer usar?',
+    pickCase: 'Em qual caso você quer trabalhar?',
+    typeNumber: 'Digite só o número da opção.',
+    back: 'Voltar aos agentes',
+    kept: 'Guardei sua mensagem: ela entra na sessão assim que abrir.',
+    noCases: 'Nenhum caso cadastrado. Crie um caso no Codeman e escreva aqui de novo.',
+    opening: 'Abrindo a sessão…',
+    openFailed: 'Não consegui abrir a sessão:',
+    opened: 'Sessão aberta',
+    caseWord: 'Caso',
+    writeHere: 'Escreva aqui o que você precisa.',
+    noAnswers: 'As respostas deste agente não chegam aqui. Acompanhe pela aba no Codeman.',
+    shellNotTyped: 'Não digitei sua primeira mensagem, porque o Shell a executaria como comando.',
+    answerFirst: 'O agente está esperando uma resposta, então não digitei sua primeira mensagem. Envie de novo depois.',
     stale:
       'Esta mensagem chegou enquanto o Codeman estava fora do ar e não foi digitada. Envie de novo se ainda valer.',
     noTranscript: 'Não consegui transcrever o áudio, então nada foi digitado.',
@@ -77,7 +91,21 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     continues: 'The message continues in the tab.',
     exited: 'The agent in that session has exited, so nothing was typed.',
     gone: 'That session is no longer open, so nothing was typed.',
-    unlinked: 'This topic is not linked to a session. Reply in the topic of an open session.',
+    unlinked: 'This chat is not linked to a session. Write in the topic of a session, or create a new topic.',
+    pickAgent: 'This topic has no session yet. Which agent do you want to use?',
+    pickCase: 'Which case do you want to work on?',
+    typeNumber: 'Type only the number of the option.',
+    back: 'Back to the agents',
+    kept: 'Your message is kept: it goes into the session as soon as it opens.',
+    noCases: 'There are no cases. Create one in Codeman and write here again.',
+    opening: 'Opening the session…',
+    openFailed: 'The session could not be opened:',
+    opened: 'Session open',
+    caseWord: 'Case',
+    writeHere: 'Write here what you need.',
+    noAnswers: 'The answers of this agent do not arrive here. Follow it in its Codeman tab.',
+    shellNotTyped: 'Your first message was not typed, because the shell would run it as a command.',
+    answerFirst: 'The agent is waiting for an answer, so your first message was not typed. Send it again afterwards.',
     stale: 'This message arrived while Codeman was down and was not typed. Send it again if it still applies.',
     noTranscript: 'The audio could not be transcribed, so nothing was typed.',
     silence: 'No speech was found in the audio, so nothing was typed.',
@@ -90,7 +118,21 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     continues: '消息在标签页中继续。',
     exited: '该会话的代理已退出，未输入任何内容。',
     gone: '该会话已关闭，未输入任何内容。',
-    unlinked: '此话题未关联会话。请在已打开会话的话题中回复。',
+    unlinked: '此聊天未关联会话。请在会话的话题中发送，或新建一个话题。',
+    pickAgent: '此话题还没有会话。您想使用哪个代理？',
+    pickCase: '您想在哪个案例中工作？',
+    typeNumber: '请只输入选项的数字。',
+    back: '返回代理列表',
+    kept: '已保留您的消息：会话打开后将自动输入。',
+    noCases: '没有案例。请先在 Codeman 中创建，然后再在此发送消息。',
+    opening: '正在打开会话…',
+    openFailed: '无法打开会话：',
+    opened: '会话已打开',
+    caseWord: '案例',
+    writeHere: '请在此输入您的需求。',
+    noAnswers: '此代理的回答不会发送到这里。请在 Codeman 标签页中查看。',
+    shellNotTyped: '未输入您的第一条消息，因为 Shell 会将其作为命令执行。',
+    answerFirst: '代理正在等待回答，因此未输入您的第一条消息。请稍后重新发送。',
     stale: '此消息在 Codeman 离线时到达，未输入。如仍需要请重新发送。',
     noTranscript: '无法转写音频，未输入任何内容。',
     silence: '音频中未识别到语音，未输入任何内容。',
@@ -246,7 +288,8 @@ export interface TelegramMessage {
   location?: unknown;
   contact?: unknown;
   poll?: unknown;
-  forum_topic_created?: { name: string };
+  /** `is_name_implicit`: the person gave no name, Telegram made one up. */
+  forum_topic_created?: { name: string; is_name_implicit?: boolean };
 }
 
 interface Topic {
@@ -278,6 +321,30 @@ export interface TopicSession {
   spawned?: boolean;
 }
 
+export interface TopicAgent {
+  id: string;
+  label: string;
+  /** Its input is run as commands, never read as a request. */
+  shell: boolean;
+  /** Its finished turns are reported to Telegram. */
+  answers: boolean;
+}
+
+/** What a person can start from a topic of their own. */
+export interface OpenOptions {
+  agents: TopicAgent[];
+  cases: string[];
+}
+
+/** A topic without a session, while its person picks an agent and a case. Lost on a restart: the next message asks again. */
+interface Setup {
+  title?: string;
+  /** What they wrote before choosing; typed once the session is open. */
+  request?: TelegramMessage[];
+  options?: OpenOptions;
+  agent?: TopicAgent;
+}
+
 export interface TelegramTopicsDeps {
   configDir: string;
   fetchImpl: WebhookFetch;
@@ -287,6 +354,20 @@ export interface TelegramTopicsDeps {
   /** A reply went into the session: its answer is owed to Telegram. */
   replyTyped?: (sessionId: string) => void;
   closeSession: (sessionId: string) => Promise<void>;
+  /** Null when sessions cannot be started from Telegram. */
+  openOptions?: () => Promise<OpenOptions | null>;
+  /**
+   * `claim` takes the new tab's name BEFORE the session exists, so its creation finds the topic. False when
+   * another topic is opening a session under that name.
+   */
+  openSession?: (
+    agentId: string,
+    caseName: string,
+    title: string | undefined,
+    claim: (tabName: string) => boolean
+  ) => Promise<{ id: string } | { error: string }>;
+  /** Resolves once the agent takes input, with the model it reports. */
+  sessionReady?: (sessionId: string) => Promise<string | undefined>;
   agentExited: (sessionId: string) => boolean;
   awaitingChoice: (sessionId: string) => boolean;
   /** Undefined when the session has no folder on this machine. */
@@ -316,6 +397,11 @@ export class TelegramTopics {
   private readonly inbound = new Map<string, Promise<void>>();
   private readonly lastDialog = new Map<string, number>();
   private readonly verifying = new Set<string>();
+  private readonly setups = new Map<number, Setup>();
+  /** Tab name to the topic its session was asked for in. */
+  private readonly claims = new Map<string, number>();
+  /** Topics whose session is starting: a failed start must not delete them. */
+  private readonly opening = new Set<number>();
   state: TopicsState = 'off';
   error: string | null = null;
 
@@ -373,6 +459,7 @@ export class TelegramTopics {
     this.error = null;
     this.orphans = [];
     this.unanswered.clear();
+    this.setups.clear();
   }
 
   stop(): void {
@@ -452,6 +539,14 @@ export class TelegramTopics {
   private topicFor(session: TopicSession): Promise<Topic | null> {
     const existing = this.store.topics[session.id];
     if (existing) return Promise.resolve(existing);
+    const claimed = this.claims.get(session.name);
+    if (claimed) {
+      this.claims.delete(session.name);
+      const topic = { id: claimed, name: topicName(session.name, session.id) };
+      this.store.topics[session.id] = topic;
+      void this.edit(topic).catch(() => undefined);
+      return this.save().then(() => topic);
+    }
     const inflight = this.creating.get(session.id);
     if (inflight) return inflight;
     const run = this.run;
@@ -485,7 +580,7 @@ export class TelegramTopics {
     const topic = this.store.topics[sessionId];
     if (!topic) return;
     delete this.store.topics[sessionId];
-    this.store.toDelete.push(topic.id);
+    if (!this.opening.has(topic.id)) this.store.toDelete.push(topic.id);
     await this.save();
     await this.flushDeletes();
   }
@@ -724,7 +819,93 @@ export class TelegramTopics {
     }
   }
 
-  private async handleReply(group: TelegramMessage[]): Promise<void> {
+  // --- a person's own topic -> a new session ---------------------------------
+
+  /** A topic without a session: ask for the agent, then the case, then open it. */
+  private async setUp(threadId: number, group: TelegramMessage[]): Promise<void> {
+    const first = group[0];
+    const created = first.forum_topic_created;
+    let setup = this.setups.get(threadId);
+    const asked = !!setup?.options;
+    if (!setup) this.setups.set(threadId, (setup = {}));
+    if (created) {
+      if (created.is_name_implicit) return; // the message that made the topic comes next
+      setup.title = topicName(created.name, '') || undefined;
+    }
+
+    const text = (first.text ?? '').trim();
+    const list = setup.agent ? setup.options?.cases : setup.options?.agents.map((a) => a.label);
+    const number = /^\d{1,3}$/.test(text) ? Number(text) : undefined;
+    const pick = asked && list ? (number ?? list.findIndex((o) => o.toLowerCase() === text.toLowerCase()) + 1) : 0;
+    const chosen = list && pick >= 1 && pick <= list.length ? pick - 1 : undefined;
+
+    if (asked && setup.agent && number === 0) {
+      setup.agent = undefined;
+      return this.ask(first, setup);
+    }
+    if (asked && chosen !== undefined) {
+      if (setup.agent) return this.open(threadId, first, setup, setup.options!.cases[chosen]);
+      setup.agent = setup.options!.agents[chosen];
+      return this.ask(first, setup);
+    }
+    // A bare number is an answer (perhaps to a question from before a restart), never the request.
+    const keep = !created && number === undefined && !setup.request;
+    if (keep) setup.request = group;
+    if (!asked) {
+      setup.options = (await this.deps.openOptions?.().catch(() => null)) ?? undefined;
+      if (!setup.options?.agents.length || !setup.options.cases.length) {
+        this.setups.delete(threadId);
+        return this.tell(first, this.say(setup.options?.agents.length ? 'noCases' : 'unlinked'));
+      }
+    }
+    return this.ask(first, setup, keep ? this.say('kept') : '');
+  }
+
+  private ask(m: TelegramMessage, setup: Setup, note = ''): Promise<void> {
+    const { agents, cases } = setup.options!;
+    const options = setup.agent ? cases : agents.map((a) => a.label);
+    const lines = options.map((o, i) => `${i + 1}. ${o}`);
+    if (setup.agent) lines.push(`0. ${this.say('back')}`);
+    const question = `${setup.agent ? `${setup.agent.label} ✓\n` : ''}${this.say(setup.agent ? 'pickCase' : 'pickAgent')}`;
+    return this.tell(m, [note, question, lines.join('\n'), this.say('typeNumber')].filter(Boolean).join('\n\n'));
+  }
+
+  private async open(threadId: number, m: TelegramMessage, setup: Setup, caseName: string): Promise<void> {
+    const agent = setup.agent!;
+    let tab = '';
+    await this.tell(m, this.say('opening'));
+    this.opening.add(threadId);
+    try {
+      const made = await this.deps.openSession!(agent.id, caseName, setup.title, (name) => {
+        if (this.claims.has(name)) return false;
+        tab = name;
+        this.claims.set(name, threadId);
+        return true;
+      }).catch(() => ({ error: 'internal error' }));
+      if ('error' in made) return await this.ask(m, setup, `❌ ${this.say('openFailed')} ${made.error.slice(0, 500)}`);
+      this.setups.delete(threadId);
+      const model = await this.deps.sessionReady?.(made.id).catch(() => undefined);
+      const notes = [
+        `✅ ${this.say('opened')}: ${tab}`,
+        [agent.label, model, `${this.say('caseWord')}: ${caseName}`].filter(Boolean).join(' · '),
+      ];
+      const type = setup.request && !agent.shell;
+      if (setup.request && agent.shell) notes.push('', this.say('shellNotTyped'));
+      else if (!setup.request) notes.push('', this.say('writeHere'));
+      if (!agent.answers) notes.push('', this.say('noAnswers'));
+      await this.tell(m, notes.join('\n'));
+      if (type) {
+        if (this.deps.awaitingChoice(made.id)) await this.tell(setup.request![0], this.say('answerFirst'));
+        else await this.handleReply(setup.request!, true);
+      }
+    } finally {
+      this.opening.delete(threadId);
+      if (this.claims.get(tab) === threadId) this.claims.delete(tab);
+    }
+  }
+
+  /** `kept`: written before its session existed, so its age says nothing. */
+  private async handleReply(group: TelegramMessage[], kept = false): Promise<void> {
     const first = group[0];
     const recording = first.voice ?? first.audio ?? first.video_note;
     const files = group.flatMap((m): { file: TelegramFile; name: string }[] => {
@@ -733,14 +914,18 @@ export class TelegramTopics {
       return file ? [{ file, name: `${m.message_id}-${file.file_name ?? (photo ? 'photo.jpg' : 'video.mp4')}` }] : [];
     });
     const written = group.map((m) => m.text ?? m.caption ?? '').find(Boolean) ?? '';
+    const sessionId = Object.keys(this.store.topics).find((id) => this.store.topics[id].id === first.message_thread_id);
+    const own = first.message_thread_id;
+    const canOpen = !sessionId && own && this.deps.openOptions && !this.store.toDelete.includes(own);
+    if (canOpen && first.forum_topic_created) return this.setUp(own, group);
     if (!recording && !files.length && !written) {
       if (first.sticker || first.location || first.contact || first.poll)
         await this.tell(first, this.say('unsupported'));
       return; // a service message
     }
-    const sessionId = Object.keys(this.store.topics).find((id) => this.store.topics[id].id === first.message_thread_id);
+    if (canOpen) return this.setUp(own, group);
     if (!sessionId) return this.tell(first, this.say('unlinked'));
-    if (Date.now() - first.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(first, this.say('stale'));
+    if (!kept && Date.now() - first.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(first, this.say('stale'));
     if (this.deps.agentExited(sessionId)) return this.tell(first, this.say('exited'));
 
     let text = written;

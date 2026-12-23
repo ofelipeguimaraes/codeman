@@ -89,6 +89,11 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
 - What you write in the topic is typed into the session as one line. A voice message is transcribed
   (Groq first, Deepgram if that fails) and the bot shows what it heard. Photos and files up to 20 MB
   are saved in `.codeman-telegram/` in the session's folder and their paths are typed.
+- **A topic you create yourself opens a session.** The bot lists the installed agents, then your cases;
+  answer each with its number (`0` goes back). The session starts in the case's folder with the same
+  settings as the Run button, takes the topic's name, and your first message is typed into it once it
+  is ready (never into a shell, which would run it). Only Claude and Codex send their answers back to
+  the topic. Not available in multi-user mode.
 - **Closing a session deletes its topic, with its history, and deleting a topic closes its session**
   even if the agent is working. Telegram does not tell bots about a deleted topic, so Codeman checks
   one topic every 5 seconds: with ten sessions open, the close can take about a minute. If every topic disappears at

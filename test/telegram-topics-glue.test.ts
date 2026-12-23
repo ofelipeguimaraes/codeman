@@ -48,3 +48,33 @@ it('deletes the topic on a real close only, and a deleted topic closes like the 
   await deps.closeSession('gone');
   expect(topics.sessionDeleted).toHaveBeenCalledWith('gone');
 });
+
+it('offers the installed agents and the cases, and starts a session through quick-start with our own login', async () => {
+  vi.stubEnv('CODEMAN_PASSWORD', 'pw');
+  try {
+    const { s, deps } = server();
+    const seen: any[] = [];
+    s.app = {
+      inject: async (req: any) => {
+        seen.push(req);
+        const body = req.method === 'GET' ? [{ name: 'app' }] : { success: true, data: { sessionId: 'new' } };
+        return { json: () => body };
+      },
+    };
+    const options = await deps.openOptions();
+    expect(options.cases).toEqual(['app']);
+    expect(options.agents.find((a: any) => a.id === 'shell')).toMatchObject({ shell: true, answers: false });
+
+    s.sessions.set('a', { id: 'a', name: 'w4-app: Outra' });
+    const claim = vi.fn((name: string) => !name.startsWith('w5-')); // w5 is being opened by another topic
+    expect(await deps.openSession('claude', 'app', 'Corrigir login', claim)).toEqual({ id: 'new' });
+    expect(claim.mock.calls).toEqual([['w5-app: Corrigir login'], ['w6-app: Corrigir login']]);
+    expect(seen[1]).toMatchObject({
+      url: '/api/quick-start',
+      headers: { authorization: `Basic ${Buffer.from('admin:pw').toString('base64')}` },
+      payload: { mode: 'claude', caseName: 'app', sessionName: 'w6-app: Corrigir login' },
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

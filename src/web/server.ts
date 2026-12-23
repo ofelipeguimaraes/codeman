@@ -49,8 +49,8 @@ import { probeRebootWorkspaces, resolveRebootConversationIds } from './reboot-re
 import { rebootRestoreRegistry } from './reboot-restore-registry.js';
 import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
 import { WebhookNotifier, readWebhookConfig } from '../webhook-notify.js';
-import { TelegramAlerts } from '../telegram-alerts.js';
-import { TelegramTopics, type TopicSession } from '../telegram-topics.js';
+import { isSupported, TelegramAlerts } from '../telegram-alerts.js';
+import { TelegramTopics, type OpenOptions, type TopicSession } from '../telegram-topics.js';
 import { transcribeRecording } from '../voice-transcription.js';
 import { registerTelegramRoutes } from './routes/telegram-routes.js';
 import { registerSessionAttentionRoutes } from './routes/session-attention-routes.js';
@@ -90,6 +90,7 @@ import { workflowRunWatcher, summarizeRun } from '../workflow-run-watcher.js';
 import { attachmentRegistry, buildFileThumbnailRoute, registerExternalAttachment } from '../attachment-registry.js';
 import { folderAllowedForUser, folderGrants } from '../folder-listing.js';
 import { isOutsideWorktreeRootRefused, loadAttachmentGuardConfig } from '../config/attachment-guard.js';
+import { setTimeout as delay } from 'node:timers/promises';
 import { excludedCliIds, getCli, enabledClis, listClis } from '../config/cli-registry/registry.js';
 import { isCliEntryInstalled, probeStockCliAvailability } from '../utils/cli-installed-probes.js';
 import { readCustomModelHosts, resolveCustomModelContextLength } from '../custom-model-hosts.js';
@@ -696,6 +697,29 @@ export class WebServer extends EventEmitter {
       if (session) this.telegramAlerts.askedFromTelegram(session);
     },
     closeSession: (id) => this.cleanupSession(id, true, 'telegram_topic_deleted'),
+    openOptions: () => this.telegramOpenOptions(),
+    openSession: async (mode, caseName, title, claim) => {
+      const taken = [...this.sessions.values()].map((s) => /^w(\d+)-([a-zA-Z0-9_-]+)/.exec(s.name));
+      let next = Math.max(0, ...taken.map((m) => (m?.[2] === caseName ? Number(m[1]) : 0)));
+      let sessionName: string;
+      do sessionName = `w${++next}-${caseName}${title ? `: ${title}` : ''}`.slice(0, 128);
+      while (!claim(sessionName));
+      const res = await this.injectAsOwner('POST', '/api/quick-start', { mode, caseName, sessionName });
+      const id = res?.data?.sessionId ?? res?.sessionId;
+      return typeof id === 'string' ? { id } : { error: String(res?.error ?? 'no answer') };
+    },
+    sessionReady: async (id) => {
+      let painted = 0;
+      for (const start = Date.now(); Date.now() - start < 25_000; await delay(500)) {
+        const session = this.sessions.get(id);
+        if (!session || getCli(session.mode)?.kind === 'shell') return undefined;
+        const model = session.displayModel?.model;
+        if (/[❯›]|tokens/.test(session.getTerminalBuffer().slice(-4096))) painted ||= Date.now();
+        // The model is reported a moment after the first paint; some CLIs never report one.
+        if (painted && Date.now() - painted > (model ? 2000 : 8000)) return model;
+      }
+      return this.sessions.get(id)?.displayModel?.model;
+    },
     agentExited: (id) => !!this.sessions.get(id)?.paneExit,
     awaitingChoice: (id) => approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),
     sessionDir: (id) => {
@@ -704,6 +728,39 @@ export class WebServer extends EventEmitter {
     },
     transcribe: transcribeRecording,
   });
+  /** The agents and cases the Run menu offers. Null in multi-user mode, where the bot has no user to act as. */
+  private async telegramOpenOptions(): Promise<OpenOptions | null> {
+    if (isMultiUserMode()) return null;
+    const [installed, answer] = await Promise.all([
+      probeStockCliAvailability(),
+      this.injectAsOwner('GET', '/api/cases'),
+    ]);
+    const cases: unknown = Array.isArray(answer) ? answer : answer?.data;
+    return {
+      agents: listClis()
+        .filter((entry) => entry.enabled && isCliEntryInstalled(entry, installed))
+        .sort((a, b) => a.order - b.order)
+        .map((entry) => ({
+          id: entry.id as string,
+          label: entry.label,
+          shell: entry.kind === 'shell',
+          answers: isSupported(entry.id as string),
+        })),
+      cases: (Array.isArray(cases) ? cases : []).map((c: { name: string }) => c.name).slice(0, 100),
+    };
+  }
+  /** One of our own routes, in process, with the server's own login: same checks and defaults as the page. */
+  private async injectAsOwner(method: 'GET' | 'POST', url: string, payload?: object): Promise<any> {
+    const password = process.env.CODEMAN_PASSWORD;
+    const login = Buffer.from(`${process.env.CODEMAN_USERNAME || 'admin'}:${password}`).toString('base64');
+    const res = await this.app.inject({
+      method,
+      url,
+      headers: password ? { authorization: `Basic ${login}` } : {},
+      ...(payload ? { payload } : {}),
+    });
+    return res.json();
+  }
   private topicSession(session: Session): TopicSession {
     return { id: session.id, name: session.name, spawned: !!session.parentSessionId };
   }

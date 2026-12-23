@@ -324,7 +324,7 @@ describe('replies', () => {
     reply({ text: 'velha', date: Date.now() / 1000 - 3600 });
     tg.topics.set(9999, 'criado pela pessoa');
     tg.push({ text: 'solta', message_thread_id: 9999 });
-    await until(() => tg.sent().filter((p) => /fora do ar|não está ligado/.test(p.text)).length === 2);
+    await until(() => tg.sent().filter((p) => /fora do ar|não está ligada/.test(p.text)).length === 2);
     exited = true;
     reply({ text: 'morta' });
     await until(() => tg.sent().some((p) => /já encerrou/.test(p.text)));
@@ -339,6 +339,107 @@ describe('replies', () => {
     expect(bridge.error).not.toContain(TOKEN);
     tg.conflict = false;
     await until(() => bridge.state === 'connected');
+  });
+});
+
+describe('a new topic opens a session', () => {
+  const agents = [
+    { id: 'claude', label: 'Claude Code', shell: false, answers: true },
+    { id: 'shell', label: 'Shell', shell: true, answers: false },
+  ];
+  const THREAD = 9999;
+  let openSession: ReturnType<typeof vi.fn>;
+  const say = (message: Record<string, unknown>) => tg.push({ message_thread_id: THREAD, ...message });
+  const told = () => tg.sent().filter((p) => p.message_thread_id === THREAD).map((p) => p.text as string);
+  const heard = (re: RegExp, n = 1) => until(() => told().filter((t) => re.test(t)).length >= n);
+
+  beforeEach(async () => {
+    // Like the server: the creation event reaches the bridge before openSession answers.
+    openSession = vi.fn(async (_agent, caseName, title, claim) => {
+      const session = { id: 's9', name: `w1-${caseName}${title ? `: ${title}` : ''}` };
+      claim(session.name);
+      open.push(session);
+      await bridge.sessionSeen(session, true);
+      return { id: 's9' };
+    });
+    bridge = make({
+      openOptions: async () => ({ agents, cases: ['site', 'app'] }),
+      openSession: openSession as never,
+      sessionReady: async () => 'Opus 5.6',
+    });
+    await ready();
+    tg.topics.set(THREAD, 'Corrigir login');
+  });
+
+  it('asks for the agent and the case, then opens there and types the first message', async () => {
+    say({ forum_topic_created: { name: 'Corrigir login' } });
+    await heard(/Qual agente[^]*1\. Claude Code\n2\. Shell/);
+    say({ text: 'o login falha', date: Date.now() / 1000 - 3600 });
+    await heard(/Guardei sua mensagem/);
+    say({ text: '1' });
+    await heard(/Claude Code ✓\nEm qual caso[^]*1\. site\n2\. app\n0\. Voltar/);
+    say({ text: '2' });
+    await heard(/Sessão aberta: w1-app: Corrigir login\nClaude Code · Opus 5\.6 · Caso: app/);
+    await until(() => sendInput.mock.calls.length);
+    expect(openSession.mock.calls[0].slice(0, 3)).toEqual(['claude', 'app', 'Corrigir login']);
+    expect(sendInput.mock.calls).toEqual([['s9', 'o login falha\r']]);
+    say({ text: 'e agora?' });
+    await until(() => sendInput.mock.calls.length === 2);
+    expect(tg.sent('createForumTopic')).toHaveLength(2); // the person's own topic is the session's
+  });
+
+  it('goes back, takes a name for a number, and repeats the question for anything else', async () => {
+    say({ text: 'primeira' });
+    await heard(/Qual agente/);
+    say({ text: '7' });
+    await heard(/Qual agente/, 2);
+    say({ text: 'shell' });
+    await heard(/Em qual caso/);
+    say({ text: '0' });
+    await heard(/Qual agente/, 3);
+    expect(openSession).not.toHaveBeenCalled();
+  });
+
+  it('never runs the first message as a shell command', async () => {
+    say({ text: 'apagar tudo' });
+    say({ text: '2' });
+    say({ text: '1' });
+    await heard(/Não digitei sua primeira mensagem/);
+    await heard(/não chegam aqui/);
+    await settle();
+    expect(sendInput).not.toHaveBeenCalled();
+  });
+
+  it('does not take a number left from before a restart as the request', async () => {
+    say({ text: '1' });
+    await heard(/Qual agente/);
+    expect(told().some((t) => /Guardei/.test(t))).toBe(false);
+  });
+
+  it('keeps the topic and asks again when the session could not start', async () => {
+    openSession.mockImplementationOnce(async (_a, caseName, _t, claim) => {
+      claim(`w1-${caseName}`);
+      await bridge.sessionSeen({ id: 's9', name: `w1-${caseName}` }, true);
+      await bridge.sessionDeleted('s9');
+      return { error: 'no tmux' };
+    });
+    say({ text: 'oi' });
+    say({ text: '1' });
+    say({ text: '1' });
+    await heard(/Não consegui abrir a sessão: no tmux[^]*Em qual caso/);
+    await settle();
+    expect(tg.topics.has(THREAD)).toBe(true);
+    say({ text: '1' });
+    await heard(/Sessão aberta/);
+  });
+
+  it('leaves an open dialog alone', async () => {
+    awaiting = true;
+    say({ text: 'oi' });
+    say({ text: '1' });
+    say({ text: '1' });
+    await heard(/esperando uma resposta/);
+    expect(sendInput).not.toHaveBeenCalled();
   });
 });
 
