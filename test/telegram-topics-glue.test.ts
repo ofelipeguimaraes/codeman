@@ -49,7 +49,7 @@ it('deletes the topic on a real close only, and a deleted topic closes like the 
   expect(topics.sessionDeleted).toHaveBeenCalledWith('gone');
 });
 
-it('offers the installed agents and the cases, and starts a session through quick-start with our own login', async () => {
+it('offers the agents that answer and the cases, and starts a session through quick-start with our own login', async () => {
   vi.stubEnv('CODEMAN_PASSWORD', 'pw');
   try {
     const { s, deps } = server();
@@ -63,7 +63,7 @@ it('offers the installed agents and the cases, and starts a session through quic
     };
     const options = await deps.openOptions();
     expect(options.cases).toEqual(['app']);
-    expect(options.agents.find((a: any) => a.id === 'shell')).toMatchObject({ shell: true, answers: false });
+    expect(options.agents.every((a: any) => ['claude', 'codex'].includes(a.id))).toBe(true);
 
     s.sessions.set('a', { id: 'a', name: 'w4-app: Outra' });
     const claim = vi.fn((name: string) => !name.startsWith('w5-')); // w5 is being opened by another topic

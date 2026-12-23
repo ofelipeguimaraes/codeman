@@ -51,8 +51,8 @@ const MAX_POST_CHARS = 3500;
 const MAX_ANSWER_CHARS = 60_000;
 /** Telegram keeps updates for 24 h. An answer this old was meant for a screen that has moved on. */
 const MAX_REPLY_AGE_MS = 10 * 60_000;
-/** One topic is probed per tick, in turn: a steady 12 calls a minute however many sessions are open. */
-const PROBE_MS = 5000;
+/** One topic is probed per tick, in turn: at most 30 calls a minute however many sessions are open. */
+const PROBE_MS = 2000;
 const CONFIRM_GONE_MS = 3000;
 const DIALOG_DEDUPE_MS = 10_000;
 
@@ -75,8 +75,6 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     opened: 'Sessão aberta',
     caseWord: 'Caso',
     writeHere: 'Escreva aqui o que você precisa.',
-    noAnswers: 'As respostas deste agente não chegam aqui. Acompanhe pela aba no Codeman.',
-    shellNotTyped: 'Não digitei sua primeira mensagem, porque o Shell a executaria como comando.',
     answerFirst: 'O agente está esperando uma resposta, então não digitei sua primeira mensagem. Envie de novo depois.',
     stale:
       'Esta mensagem chegou enquanto o Codeman estava fora do ar e não foi digitada. Envie de novo se ainda valer.',
@@ -105,8 +103,6 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     opened: 'Session open',
     caseWord: 'Case',
     writeHere: 'Write here what you need.',
-    noAnswers: 'The answers of this agent do not arrive here. Follow it in its Codeman tab.',
-    shellNotTyped: 'Your first message was not typed, because the shell would run it as a command.',
     answerFirst: 'The agent is waiting for an answer, so your first message was not typed. Send it again afterwards.',
     stale: 'This message arrived while Codeman was down and was not typed. Send it again if it still applies.',
     noTranscript: 'The audio could not be transcribed, so nothing was typed.',
@@ -133,8 +129,6 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     opened: '会话已打开',
     caseWord: '案例',
     writeHere: '请在此输入您的需求。',
-    noAnswers: '此代理的回答不会发送到这里。请在 Codeman 标签页中查看。',
-    shellNotTyped: '未输入您的第一条消息，因为 Shell 会将其作为命令执行。',
     answerFirst: '代理正在等待回答，因此未输入您的第一条消息。请稍后重新发送。',
     stale: '此消息在 Codeman 离线时到达，未输入。如仍需要请重新发送。',
     noTranscript: '无法转写音频，未输入任何内容。',
@@ -320,17 +314,13 @@ export interface TopicsConfig {
 export interface TopicSession {
   id: string;
   name: string;
-  /** Started by another session: its topic waits for the first alert. */
+  /** Started by another session, or a shell: its topic waits for the first alert (a shell has none). */
   spawned?: boolean;
 }
 
 export interface TopicAgent {
   id: string;
   label: string;
-  /** Its input is run as commands, never read as a request. */
-  shell: boolean;
-  /** Its finished turns are reported to Telegram. */
-  answers: boolean;
 }
 
 /** What a person can start from a topic of their own. */
@@ -892,14 +882,11 @@ export class TelegramTopics {
         `✅ ${this.say('opened')}: ${tab}`,
         [agent.label, model, `${this.say('caseWord')}: ${caseName}`].filter(Boolean).join(' · '),
       ];
-      const type = setup.request && !agent.shell;
-      if (setup.request && agent.shell) notes.push('', this.say('shellNotTyped'));
-      else if (!setup.request) notes.push('', this.say('writeHere'));
-      if (!agent.answers) notes.push('', this.say('noAnswers'));
+      if (!setup.request) notes.push('', this.say('writeHere'));
       await this.tell(m, notes.join('\n'));
-      if (type) {
-        if (this.deps.awaitingChoice(made.id)) await this.tell(setup.request![0], this.say('answerFirst'));
-        else await this.handleReply(setup.request!, true);
+      if (setup.request) {
+        if (this.deps.awaitingChoice(made.id)) await this.tell(setup.request[0], this.say('answerFirst'));
+        else await this.handleReply(setup.request, true);
       }
     } finally {
       this.opening.delete(threadId);

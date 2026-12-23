@@ -57,6 +57,8 @@ const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '', 
 const TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const CHAT_ID = /^-?[1-9]\d{0,15}$/;
 const QUIET_MS = 30_000;
+/** The same confirmation for someone waiting in Telegram for the answer. */
+const ASKED_QUIET_MS = 10_000;
 const RECHECK_MS = 5000;
 /**
  * A confirmed completion reaches Telegram only if it stays unseen this long: opening the
@@ -199,7 +201,10 @@ export class TelegramAlerts {
   private readonly worked = new Set<string>();
   private readonly reported = new Map<string, { turn: number; kind: Failure | 'complete' }>();
   private readonly attention = new Map<string, SessionAttention>();
-  /** The turn each session was last given from Telegram: its answer goes back there without the unseen wait. */
+  /**
+   * Sessions that owe Telegram an answer, with the submit that asked. Kept until a completion is sent, never
+   * compared for equality: Claude's own prompt hook stamps the same submit again a moment later.
+   */
   private readonly asked = new Map<string, number>();
   private deliveryQueue: Promise<unknown> = Promise.resolve();
   private stopped = false;
@@ -350,7 +355,11 @@ export class TelegramAlerts {
   }
 
   private wasAsked(pending: PendingAlert): boolean {
-    return this.asked.get(pending.session.id) === pending.turn;
+    return pending.turn >= (this.asked.get(pending.session.id) ?? Infinity);
+  }
+
+  private quietMs(pending: PendingAlert): number {
+    return pending.kind === 'complete' && this.wasAsked(pending) ? ASKED_QUIET_MS : QUIET_MS;
   }
 
   forget(id: string): void {
@@ -426,7 +435,7 @@ export class TelegramAlerts {
       since: Date.now(),
     };
     this.pending.set(session.id, pending);
-    this.arm(pending, QUIET_MS);
+    this.arm(pending, this.quietMs(pending));
   }
 
   private arm(pending: PendingAlert, ms: number): void {
@@ -445,7 +454,7 @@ export class TelegramAlerts {
     }
     if (state.blocked) return this.cancel(session.id);
     if (pending.quietSince === undefined) pending.quietSince = Date.now();
-    const remaining = QUIET_MS - (Date.now() - pending.quietSince);
+    const remaining = this.quietMs(pending) - (Date.now() - pending.quietSince);
     if (remaining > 0) return this.arm(pending, remaining);
     const pane = this.panes.get(session.id);
     if (pane) {
@@ -478,7 +487,7 @@ export class TelegramAlerts {
         !current.busy &&
         !current.blocked &&
         pending.quietSince !== undefined &&
-        Date.now() - pending.quietSince >= QUIET_MS;
+        Date.now() - pending.quietSince >= this.quietMs(pending);
       if (!unchanged || pending.kind === 'complete' || !pane) return unchanged;
       try {
         return providerFailure(session.mode, pane() || '') !== null;
@@ -515,6 +524,7 @@ export class TelegramAlerts {
             () => {
               if (!valid()) return false;
               this.reported.set(session.id, { turn, kind: pending.kind });
+              if (pending.kind === 'complete') this.asked.delete(session.id);
               return true;
             },
             { session, complete: pending.kind === 'complete' }
@@ -533,7 +543,7 @@ export class TelegramAlerts {
           !this.stopped &&
           this.config === config &&
           session.lastSubmitAt === turn &&
-          (current.busy || pending.quietSince === undefined || Date.now() - pending.quietSince < QUIET_MS)
+          (current.busy || pending.quietSince === undefined || Date.now() - pending.quietSince < this.quietMs(pending))
         ) {
           if (current.busy) pending.quietSince = undefined;
           this.arm(pending, RECHECK_MS);

@@ -79,24 +79,23 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
 @BotFather first. It works only in the private chat with the bot, never in a group.
 
 - Every open session gets a topic with the tab's description (or name), and a rename follows. A
-  session started by another session gets its topic with its first alert.
+  session started by another session gets its topic with its first alert. Shell tabs get none.
 - Alerts go to the session's topic. A completion carries the CLI's last message and still waits for
   the five unseen minutes above. A permission or question is sent at once, with the screen; answer it
   with the option's number.
-- The answer to something you sent from Telegram comes back about 30 seconds after the agent
+- The answer to something you sent from Telegram comes back about 10 seconds after the agent
   finishes, even with the session open on a screen: the five unseen minutes apply only to prompts
   sent from Codeman.
 - What you write in the topic is typed into the session as one line. A voice message is transcribed
   (Groq first, Deepgram if that fails) and the bot shows what it heard. Photos and files up to 20 MB
   are saved in `.codeman-telegram/` in the session's folder and their paths are typed.
-- **A topic you create yourself opens a session.** The bot lists the installed agents, then your cases;
+- **A topic you create yourself opens a session.** The bot offers Claude Code and Codex (when installed), then your cases;
   answer each with its number (`0` goes back). The session starts in the case's folder with the same
   settings as the Run button, takes the topic's name, and your first message is typed into it once it
-  is ready (never into a shell, which would run it). Only Claude and Codex send their answers back to
-  the topic. Not available in multi-user mode.
+  is ready. Not available in multi-user mode.
 - **Closing a session deletes its topic, with its history, and deleting a topic closes its session**
   even if the agent is working. Telegram does not tell bots about a deleted topic, so Codeman checks
-  one topic every 5 seconds: with ten sessions open, the close can take about a minute. If every topic disappears at
+  one topic every 2 seconds: with ten sessions open, the close can take about half a minute. If every topic disappears at
   once, no session is closed.
 - A reply that waited more than 10 minutes because Codeman was down is not typed.
 

@@ -344,8 +344,8 @@ describe('replies', () => {
 
 describe('a new topic opens a session', () => {
   const agents = [
-    { id: 'claude', label: 'Claude Code', shell: false, answers: true },
-    { id: 'shell', label: 'Shell', shell: true, answers: false },
+    { id: 'claude', label: 'Claude Code' },
+    { id: 'codex', label: 'Codex' },
   ];
   const THREAD = 9999;
   let openSession: ReturnType<typeof vi.fn>;
@@ -373,7 +373,7 @@ describe('a new topic opens a session', () => {
 
   it('asks for the agent and the case, then opens there and types the first message', async () => {
     say({ forum_topic_created: { name: 'Corrigir login' } });
-    await heard(/Qual agente[^]*1\. Claude Code\n2\. Shell/);
+    await heard(/Qual agente[^]*1\. Claude Code\n2\. Codex/);
     say({ text: 'o login falha', date: Date.now() / 1000 - 3600 });
     await heard(/Guardei sua mensagem/);
     say({ text: '1' });
@@ -393,23 +393,13 @@ describe('a new topic opens a session', () => {
     await heard(/Qual agente/);
     say({ text: '7' });
     await heard(/Opção inválida[^]*Qual agente/);
-    say({ text: 'shell' });
+    say({ text: 'codex' });
     await heard(/Em qual caso/);
     say({ text: '9' });
     await heard(/Opção inválida[^]*Em qual caso/);
     say({ text: '0' });
     await heard(/Qual agente/, 3);
     expect(openSession).not.toHaveBeenCalled();
-  });
-
-  it('never runs the first message as a shell command', async () => {
-    say({ text: 'apagar tudo' });
-    say({ text: '2' });
-    say({ text: '1' });
-    await heard(/Não digitei sua primeira mensagem/);
-    await heard(/não chegam aqui/);
-    await settle();
-    expect(sendInput).not.toHaveBeenCalled();
   });
 
   it('does not take a number left from before a restart as the request', async () => {

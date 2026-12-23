@@ -712,7 +712,7 @@ export class WebServer extends EventEmitter {
       let painted = 0;
       for (const start = Date.now(); Date.now() - start < 25_000; await delay(500)) {
         const session = this.sessions.get(id);
-        if (!session || getCli(session.mode)?.kind === 'shell') return undefined;
+        if (!session) return undefined;
         const model = session.displayModel?.model;
         if (/[❯›]|tokens/.test(session.getTerminalBuffer().slice(-4096))) painted ||= Date.now();
         // The model is reported a moment after the first paint; some CLIs never report one.
@@ -728,7 +728,7 @@ export class WebServer extends EventEmitter {
     },
     transcribe: transcribeRecording,
   });
-  /** The agents and cases the Run menu offers. Null in multi-user mode, where the bot has no user to act as. */
+  /** The agents and cases a topic can start a session with. Null in multi-user mode, where the bot has no user to act as. */
   private async telegramOpenOptions(): Promise<OpenOptions | null> {
     if (isMultiUserMode()) return null;
     const [installed, answer] = await Promise.all([
@@ -738,14 +738,10 @@ export class WebServer extends EventEmitter {
     const cases: unknown = Array.isArray(answer) ? answer : answer?.data;
     return {
       agents: listClis()
-        .filter((entry) => entry.enabled && isCliEntryInstalled(entry, installed))
+        // Only the ones whose answers come back to the topic.
+        .filter((entry) => entry.enabled && isSupported(entry.id as string) && isCliEntryInstalled(entry, installed))
         .sort((a, b) => a.order - b.order)
-        .map((entry) => ({
-          id: entry.id as string,
-          label: entry.label,
-          shell: entry.kind === 'shell',
-          answers: isSupported(entry.id as string),
-        })),
+        .map((entry) => ({ id: entry.id as string, label: entry.label })),
       cases: (Array.isArray(cases) ? cases : []).map((c: { name: string }) => c.name).slice(0, 100),
     };
   }
@@ -762,7 +758,11 @@ export class WebServer extends EventEmitter {
     return res.json();
   }
   private topicSession(session: Session): TopicSession {
-    return { id: session.id, name: session.name, spawned: !!session.parentSessionId };
+    return {
+      id: session.id,
+      name: session.name,
+      spawned: !!session.parentSessionId || getCli(session.mode)?.kind === 'shell',
+    };
   }
   private teamWatcher: TeamWatcher = new TeamWatcher();
   private _orchestratorLoop: import('../orchestrator-loop.js').OrchestratorLoop | null = null;

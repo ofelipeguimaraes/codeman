@@ -235,9 +235,10 @@ describe('Telegram alerts', () => {
     try {
       const live = { ...session, lastHumanInputAt: Date.now() };
       alerts.askedFromTelegram(live);
+      live.lastSubmitAt += 400; // Claude's prompt hook stamps the same submit again
       alerts.working(live);
       alerts.idle(live);
-      await vi.advanceTimersByTimeAsync(29_000);
+      await vi.advanceTimersByTimeAsync(9000);
       expect(fetch).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(2000);
       expect(fetch).toHaveBeenCalledOnce();
