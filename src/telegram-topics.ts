@@ -14,8 +14,12 @@
  *   - Only messages from the configured private chat, sent by its owner, are acted on.
  *   - A handled update is recorded BEFORE it is typed, so a crash can lose a reply, never repeat it.
  *   - A session and its topic close together. Telegram tells a bot nothing when a topic is deleted, so
- *     each topic is probed by renaming it to the name it already has, which leaves no trace in the
- *     chat and answers TOPIC_ID_INVALID once the topic is gone (measured 2026-12-23).
+ *     it is noticed when something is posted there. Never ask on a timer: a probe every 2 seconds got
+ *     the bot refused for 15 hours (429, 2026-12-24), and with it every other program using the token.
+ *     The check renames the topic to the name it already has, which leaves no trace in the chat and
+ *     answers TOPIC_ID_INVALID once the topic is gone (measured 2026-12-23).
+ *   - An idle server makes no call but the long poll, and a method Telegram refused is left alone
+ *     until the time it gave.
  *   - Closing a session is destructive, so it needs that exact answer twice, with topic mode still on,
  *     and never happens when EVERY topic vanished at once (a cleared chat, not a decision per session).
  *     A network error or any other answer proves nothing.
@@ -51,8 +55,10 @@ const MAX_POST_CHARS = 3500;
 const MAX_ANSWER_CHARS = 60_000;
 /** Telegram keeps updates for 24 h. An answer this old was meant for a screen that has moved on. */
 const MAX_REPLY_AGE_MS = 10 * 60_000;
-/** One topic is probed per tick, in turn: at most 30 calls a minute however many sessions are open. */
-const PROBE_MS = 2000;
+/** Unfinished topic deletions are retried this often. With none pending, a tick calls nothing. */
+const CLEANUP_MS = 60_000;
+/** A longer refusal is not waited out in place: the method stays off until it ends. */
+const MAX_WAIT_SECONDS = 30;
 const CONFIRM_GONE_MS = 3000;
 const DIALOG_DEDUPE_MS = 10_000;
 
@@ -198,6 +204,9 @@ interface ApiAnswer<T> {
 }
 
 export class TelegramApi {
+  /** Method to the time its refusal ends. Per method: Telegram may refuse one and answer the others. */
+  private readonly refused = new Map<string, number>();
+
   constructor(
     private readonly token: string,
     private readonly fetchImpl: WebhookFetch
@@ -208,6 +217,8 @@ export class TelegramApi {
     params: Record<string, unknown> = {},
     opts: { timeoutMs?: number; signal?: AbortSignal } = {}
   ): Promise<T> {
+    const left = Math.ceil(((this.refused.get(method) ?? 0) - Date.now()) / 1000);
+    if (left > 0) throw new TelegramApiError(429, `Too Many Requests: retry after ${left}`, left);
     const timeout = AbortSignal.timeout(opts.timeoutMs ?? REQUEST_TIMEOUT_MS);
     const once = async (): Promise<T> => {
       let status = 0;
@@ -227,13 +238,18 @@ export class TelegramApi {
         if (!status || status < 400) throw new TelegramApiError(0, 'No answer from the Telegram API');
       }
       if (body?.ok === true) return body.result as T;
-      throw new TelegramApiError(status, body?.description ?? `HTTP ${status}`, body?.parameters?.retry_after ?? 0);
+      const retryAfter = body?.parameters?.retry_after ?? 0;
+      if (status === 429 && retryAfter > MAX_WAIT_SECONDS) {
+        this.refused.set(method, Date.now() + retryAfter * 1000);
+        console.warn(`[Telegram] ${method} refused for ${retryAfter}s: too many requests`);
+      }
+      throw new TelegramApiError(status, body?.description ?? `HTTP ${status}`, retryAfter);
     };
     try {
       return await once();
     } catch (err) {
       const wait = err instanceof TelegramApiError && err.status === 429 ? err.retryAfter : 0;
-      if (wait <= 0 || wait > 30) throw err;
+      if (wait <= 0 || wait > MAX_WAIT_SECONDS) throw err;
       await delay(wait * 1000, undefined, { ref: false, signal: opts.signal });
       return once();
     }
@@ -369,7 +385,7 @@ export interface TelegramTopicsDeps {
   /** Undefined when the session has no folder on this machine. */
   sessionDir: (sessionId: string) => string | undefined;
   transcribe: (rec: Recording, language: string) => Promise<string | null>;
-  /** Waits between polls and probes; tests shorten it. */
+  /** Waits between polls and cleanups; tests shorten it. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
@@ -381,7 +397,7 @@ export class TelegramTopics {
   private loading?: Promise<void>;
   private saves: Promise<void> = Promise.resolve();
   private started = false;
-  /** One per activation; aborting it ends the poll, the probe loop and their waits. */
+  /** One per activation; aborting it ends the poll, the cleanup loop and their waits. */
   private run?: AbortController;
   private runKey = '';
   private api = new TelegramApi('', () => Promise.reject(new Error('off')));
@@ -440,7 +456,7 @@ export class TelegramTopics {
     const run = (this.run = new AbortController());
     this.state = 'connecting';
     void this.poll(run.signal).catch(() => undefined);
-    void this.probeLoop(run.signal).catch(() => undefined);
+    void this.cleanupLoop(run.signal).catch(() => undefined);
     // In the background: saving the settings must not wait for a topic per open session.
     void (async () => {
       for (const s of this.deps.sessions()) if (!run.signal.aborted) await this.sessionSeen(s, true);
@@ -519,6 +535,8 @@ export class TelegramTopics {
       await this.save();
     } catch (err) {
       if (err instanceof TelegramApiError && err.topicGone) void this.verifyGone(session.id);
+      else if (err instanceof TelegramApiError && err.status === 400)
+        return; // refused for good: do not insist
       else topic.name = before; // tried again at the next update
     }
   }
@@ -595,7 +613,7 @@ export class TelegramTopics {
       try {
         await this.api.call('deleteForumTopic', this.target(id));
       } catch (err) {
-        if (!(err instanceof TelegramApiError && err.topicGone)) return; // later, by the probe loop
+        if (!(err instanceof TelegramApiError && err.topicGone)) return; // later, by the cleanup loop
       }
       this.store.toDelete = this.store.toDelete.filter((x) => x !== id);
       await this.save();
@@ -673,16 +691,11 @@ export class TelegramTopics {
 
   // --- topics -> sessions ----------------------------------------------------
 
-  private async probeLoop(signal: AbortSignal): Promise<void> {
-    let cursor = 0;
+  private async cleanupLoop(signal: AbortSignal): Promise<void> {
     while (!signal.aborted) {
-      await this.sleep(PROBE_MS, signal);
-      await this.flushDeletes();
+      await this.sleep(CLEANUP_MS, signal);
       this.collectOrphans();
-      const ids = Object.keys(this.store.topics);
-      if (!ids.length) continue;
-      const id = ids[cursor++ % ids.length];
-      if ((await this.isGone(id)) === true) await this.verifyGone(id);
+      await this.flushDeletes();
     }
   }
 
@@ -712,7 +725,7 @@ export class TelegramTopics {
       let survivor = others.length === 0;
       for (const id of others) {
         const gone = await this.isGone(id);
-        if (gone === undefined) return; // cannot tell a cleared chat from one deleted topic: try later
+        if (gone === undefined) return; // cannot tell a cleared chat from one deleted topic: the next post tries again
         if (!gone) {
           survivor = true;
           break;
@@ -730,7 +743,7 @@ export class TelegramTopics {
       console.log(`[Telegram] Topic deleted, closing session ${sessionId}`);
       await this.deps.closeSession(sessionId);
     } catch {
-      // stopped, or no answer: the probe loop comes back to it
+      // stopped, or no answer: the next post there finds it again
     } finally {
       this.verifying.delete(sessionId);
     }

@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TelegramAlerts } from '../src/telegram-alerts.js';
-import { TelegramTopics, topicName, toTelegramHtml, type TelegramTopicsDeps } from '../src/telegram-topics.js';
+import {
+  TelegramApi,
+  TelegramTopics,
+  topicName,
+  toTelegramHtml,
+  type TelegramTopicsDeps,
+} from '../src/telegram-topics.js';
 
 const TOKEN = '12345:fixture_bot_credentials_only';
 const CHAT = 987654;
@@ -124,7 +130,8 @@ beforeEach(async () => {
 afterEach(async () => {
   bridge.stop();
   await delay(10);
-  await rm(dir, { recursive: true, force: true });
+  // A save may still be landing.
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
 });
 const ready = async () => {
   await bridge.start();
@@ -197,6 +204,7 @@ describe('a deleted topic closes its session', () => {
   it('closes only that session', async () => {
     await ready();
     tg.topics.delete(threadOf('w2-app')!);
+    await bridge.post(open[1], 'x');
     await until(() => closeSession.mock.calls.length);
     await settle();
     expect(closeSession.mock.calls).toEqual([['s2']]);
@@ -206,10 +214,12 @@ describe('a deleted topic closes its session', () => {
   it('closes no session while Telegram is unreachable or topic mode is off', async () => {
     await ready();
     tg.offline = true;
+    await bridge.post(open[1], 'x');
     await settle();
     tg.topicMode = false;
     tg.topics.delete(threadOf('w2-app')!);
     tg.offline = false;
+    await bridge.post(open[1], 'x');
     await settle();
     expect(closeSession).not.toHaveBeenCalled();
   });
@@ -217,6 +227,7 @@ describe('a deleted topic closes its session', () => {
   it('closes no session when every topic vanished at once', async () => {
     await ready();
     tg.topics.clear();
+    await bridge.post(open[1], 'x');
     await until(() => tg.sent().some((p) => /Todos os tópicos/.test(p.text)));
     await settle();
     expect(closeSession).not.toHaveBeenCalled();
@@ -228,6 +239,45 @@ describe('a deleted topic closes its session', () => {
     expect(await bridge.post(open[1], '✅ Concluído')).toMatchObject({ ok: false });
     await until(() => closeSession.mock.calls.length);
     expect(tg.sent('createForumTopic')).toHaveLength(2);
+  });
+});
+
+describe('stays within the limits of the Bot API', () => {
+  it('calls nothing but the poll while idle, however long it runs', async () => {
+    await ready();
+    const before = tg.calls.filter((c) => c.method !== 'getUpdates').length;
+    await delay(300); // about 150 cleanup ticks here
+    expect(tg.calls.filter((c) => c.method !== 'getUpdates')).toHaveLength(before);
+  });
+
+  it('leaves a refused method alone until the time given, and keeps using the others', async () => {
+    let calls = 0;
+    const api = new TelegramApi(TOKEN, async (url) => {
+      calls++;
+      const refused = String(url).endsWith('/sendMessage');
+      const body = refused
+        ? { ok: false, description: 'Too Many Requests: retry after 55058', parameters: { retry_after: 55058 } }
+        : { ok: true, result: true };
+      return new Response(JSON.stringify(body), { status: refused ? 429 : 200 });
+    });
+    for (let i = 0; i < 5; i++) await expect(api.call('sendMessage')).rejects.toMatchObject({ status: 429 });
+    expect(calls).toBe(1);
+    await expect(api.call('getMe')).resolves.toBe(true);
+    expect(calls).toBe(2);
+  });
+
+  it('does not insist on a name Telegram refuses', async () => {
+    let edits = 0;
+    bridge = make({
+      fetchImpl: async (url, init) => {
+        if (!String(url).endsWith('/editForumTopic')) return tg.fetch(url as URL, init as RequestInit);
+        edits++;
+        return Response.json({ ok: false, description: 'Bad Request: name' }, { status: 400 });
+      },
+    });
+    await ready();
+    for (let i = 0; i < 5; i++) await bridge.sessionSeen({ id: 's2', name: 'w2-app: Outro nome' });
+    expect(edits).toBe(1);
   });
 });
 
