@@ -124,9 +124,12 @@
     'Nothing saved yet.': '尚未保存。',
     'Telegram chat ID': 'Telegram 聊天 ID',
     'Start the bot in Telegram before sending a test.': '发送测试前，请先在 Telegram 中启动机器人。',
+    'Plan usage in Telegram': 'Telegram 中的套餐用量',
+    'What the usage command shows: how much of each limit is spent, or how much is left.':
+      '用量命令显示的内容：每个限额已用多少，或还剩多少。',
     'One topic per session': '每个会话一个话题',
-    "Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic. In the topic, the close command closes the session and usage shows your plan limits; the bot's menu lists both.":
-      '每个会话在机器人的私聊中拥有一个话题。您在其中输入或说出的内容会输入到会话中。关闭会话会删除其话题。在话题中，/close 关闭会话，/usage 显示套餐用量。',
+    "Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic. The bot's menu lists the commands.":
+      '每个会话在机器人的私聊中拥有一个话题。您在其中输入或说出的内容会输入到会话中。关闭会话会删除其话题。机器人的菜单列出了可用命令。',
     'Alert language': '提醒语言',
     'Save and test': '保存并测试',
     'Send test': '发送测试',

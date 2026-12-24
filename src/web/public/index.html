@@ -3695,7 +3695,7 @@
                   <div class="set-row" data-search="telegram topics threads reply voice audio session tópicos responder áudio">
                     <div class="set-row-text">
                       <label class="set-row-label" for="telegramAlertsTopics">One topic per session</label>
-                      <span class="set-row-desc">Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic. In the topic, the close command closes the session and usage shows your plan limits; the bot's menu lists both.</span>
+                      <span class="set-row-desc">Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic. The bot's menu lists the commands.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="telegramAlertsTopics"><span class="slider"></span></label>
                   </div>
@@ -3707,6 +3707,16 @@
                       <option value="pt-BR">Português</option>
                       <option value="en">English</option>
                       <option value="zh-CN">中文</option>
+                    </select>
+                  </div>
+                  <div class="set-row has-field" data-search="telegram usage used remaining left uso usado restante 用量">
+                    <div class="set-row-text">
+                      <label class="set-row-label" for="telegramAlertsUsageMode">Plan usage in Telegram</label>
+                      <span class="set-row-desc">What the usage command shows: how much of each limit is spent, or how much is left.</span>
+                    </div>
+                    <select id="telegramAlertsUsageMode" class="set-select">
+                      <option value="used">Used</option>
+                      <option value="remaining">Remaining</option>
                     </select>
                   </div>
                   <div class="set-row">
