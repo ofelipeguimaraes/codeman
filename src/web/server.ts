@@ -304,8 +304,10 @@ const SSE_CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CODEX_USAGE_POLL_INTERVAL_MS = 5 * 60_000;
 // Read Claude limits directly from Anthropic as well as from the live statusline.
 const CLAUDE_USAGE_POLL_INTERVAL_MS = 10 * 60_000;
-/** Telegram's usage command reuses a reading this recent. */
-const PLAN_USAGE_REUSE_MS = 60_000;
+/** Telegram's usage command reuses a reading this recent: Anthropic refuses reads close together. */
+const PLAN_USAGE_REUSE_MS = 5 * 60_000;
+/** An older reading than this missed a timer read, and is shown as such. */
+const PLAN_USAGE_OLD_MS = 15 * 60_000;
 /** Longest a session's `transcript:update` broadcast waits behind the one before it. */
 const TRANSCRIPT_UPDATE_THROTTLE_MS = 750;
 // Copilot's quota is read over the network from GitHub, and a monthly figure moves slowly.
@@ -684,7 +686,8 @@ export class WebServer extends EventEmitter {
     },
   });
   private readonly claudeUsageState: ClaudeUsageState = {};
-  private planUsageAsked = { at: 0, claude: false };
+  /** Last successful read of each plan, epoch ms. */
+  private readonly planUsageReadAt = { claude: 0, codex: 0 };
   /** Two-way Telegram topics (one per session); switched on in telegram-alerts.json. Started after the restore. */
   private telegramTopics = new TelegramTopics({
     configDir: getDataDir(),
@@ -3758,15 +3761,17 @@ export class WebServer extends EventEmitter {
     return { planUsage: getLatestPlanUsage(), refreshed: results.some(Boolean), enabled };
   }
 
-  /** Claude and Codex usage for whoever asked in Telegram: read now, unless that was done a moment ago. */
+  /** Claude and Codex usage for whoever asked in Telegram: read now, unless there is a recent reading. */
   private async telegramUsage(): Promise<UsageReport> {
-    if (Date.now() - this.planUsageAsked.at > PLAN_USAGE_REUSE_MS) {
-      const at = Date.now();
-      const [claude] = await Promise.all([this.refreshClaudePlanUsage(), this.refreshCodexPlanUsage()]);
-      this.planUsageAsked = { at, claude };
-    }
+    const readAt = this.planUsageReadAt;
+    const due = (at: number) => Date.now() - at > PLAN_USAGE_REUSE_MS;
+    await Promise.all([
+      due(readAt.claude) && this.refreshClaudePlanUsage(),
+      due(readAt.codex) && this.refreshCodexPlanUsage(),
+    ]);
     const latest = getLatestPlanUsage() as (StatusTelemetry & { codex?: StatusTelemetry | null }) | null;
-    return { claude: latest && { ...latest, old: !this.planUsageAsked.claude }, codex: latest?.codex ?? null };
+    const old = Date.now() - readAt.claude > PLAN_USAGE_OLD_MS;
+    return { claude: latest && { ...latest, old }, codex: latest?.codex ?? null };
   }
 
   /** The timers' reads. The setting that shows the chip is also the switch for collecting. */
@@ -3803,6 +3808,7 @@ export class WebServer extends EventEmitter {
       const { usage, planName } = await readClaudePlanUsage(fetch, this.claudeUsageState);
       const snapshot = usage ? setLatestPlanUsage({ ...usage, planName }) : setLatestClaudePlanName(planName);
       if (snapshot) this.publishPlanUsage(snapshot);
+      if (usage) this.planUsageReadAt.claude = Date.now();
       return usage !== null;
     });
   }
@@ -3814,6 +3820,7 @@ export class WebServer extends EventEmitter {
       if (usage || getLatestPlanUsage()?.codex) {
         this.publishPlanUsage(setLatestCodexPlanUsage(usage));
       }
+      if (usage) this.planUsageReadAt.codex = Date.now();
       return usage !== null;
     });
   }

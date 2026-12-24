@@ -128,6 +128,16 @@ describe('Claude plan usage', () => {
     }
   });
 
+  it('waits a while after a refusal that says zero seconds', async () => {
+    login('tok-ok', Date.now() + 3_600_000);
+    const fetchImpl = vi.fn(async () => new Response('', { status: 429, headers: { 'retry-after': '0' } }));
+    const state = {};
+    await readClaudePlanUsage(fetchImpl as unknown as typeof fetch, state);
+    fetchImpl.mockClear();
+    await readClaudePlanUsage(fetchImpl as unknown as typeof fetch, state);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it('maps five_hour and seven_day to the chip windows', () => {
     const t = parseClaudeUsage({
       five_hour: { utilization: 10, resets_at: '2026-11-30T08:00:00+00:00' },

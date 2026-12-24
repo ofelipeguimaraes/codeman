@@ -4,6 +4,7 @@
  * a detach), and the close that a deleted topic asks for. A real WebServer, never started.
  */
 import { expect, it, vi } from 'vitest';
+import { setLatestPlanUsage } from '../src/web/plan-usage-latest.js';
 import { WebServer } from '../src/web/server.js';
 
 function server() {
@@ -77,4 +78,21 @@ it('offers the agents that answer and the cases, and starts a session through qu
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it('answers usage from a recent reading, and reads again only when it has none', async () => {
+  const { s, deps } = server();
+  s.refreshClaudePlanUsage = vi.fn(async () => false);
+  s.refreshCodexPlanUsage = vi.fn(async () => false);
+  s.planUsageReadAt.codex = Date.now();
+  await deps.usage();
+  expect(s.refreshClaudePlanUsage).toHaveBeenCalledOnce();
+  expect(s.refreshCodexPlanUsage).not.toHaveBeenCalled();
+
+  setLatestPlanUsage({ fiveHour: { usedPercentage: 4, resetAt: 1 } });
+  s.planUsageReadAt.claude = Date.now() - 60_000;
+  expect((await deps.usage()).claude).toMatchObject({ fiveHour: { usedPercentage: 4 }, old: false });
+  expect(s.refreshClaudePlanUsage).toHaveBeenCalledOnce();
+  s.planUsageReadAt.claude = Date.now() - 3_600_000;
+  expect((await deps.usage()).claude).toMatchObject({ old: true });
 });

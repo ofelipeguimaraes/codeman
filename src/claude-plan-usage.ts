@@ -23,8 +23,8 @@ import type { StatusTelemetry, UsageWindow } from './usage-telemetry.js';
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 const PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile';
 const PROFILE_TTL_MS = 60 * 60_000;
-/** When a refusal does not say how long. */
-const DEFAULT_REFUSAL_MS = 15 * 60_000;
+/** When a refusal does not say how long: reads seconds apart get a 429 with `retry-after: 0` (measured 2026-12-24). */
+const DEFAULT_REFUSAL_MS = 5 * 60_000;
 const MAX_REFUSAL_MS = 24 * 60 * 60_000;
 const KEYCHAIN_SERVICE = 'Claude Code-credentials';
 
