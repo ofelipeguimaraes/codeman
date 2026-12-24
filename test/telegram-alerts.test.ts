@@ -165,6 +165,33 @@ describe('Telegram alerts', () => {
     return { fetch, activity, alerts };
   }
 
+  it('sends the alerts of a long refusal as one summary when it ends, minus the ones that stopped being news', async () => {
+    const { fetch, alerts } = await quietAlerts();
+    try {
+      const body = { ok: false, parameters: { retry_after: 3600 } };
+      fetch.mockImplementationOnce(async () => Response.json(body, { status: 429 }));
+      const failing = (n: number) => ({ ...session, id: `s${n}`, name: `w${n}-project` });
+      for (const n of [1, 2, 3]) alerts.notifySessionError(failing(n), 'API Error: 503');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fetch).toHaveBeenCalledOnce(); // the others are not even tried
+      alerts.working(failing(2));
+      await vi.advanceTimersByTimeAsync(3600_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+      const { text } = JSON.parse(String(fetch.mock.calls[1][1].body));
+      expect(text.split('\n')).toEqual([
+        '📬 Avisos que o Telegram recusou antes',
+        '',
+        '🔴 API indisponível · w1-project · VPS Linux',
+        '🔴 API indisponível · w3-project · VPS Linux',
+      ]);
+      await vi.advanceTimersByTimeAsync(24 * 3600_000);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      alerts.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it('notifies completion once, only after the session has worked and stayed quiet', async () => {
     const { fetch, alerts } = await quietAlerts();
     try {

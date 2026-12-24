@@ -15,11 +15,8 @@ const telegramSettings = z.object({
 
 export function registerTelegramRoutes(app: FastifyInstance, alerts: TelegramAlerts): void {
   const denied = (req: FastifyRequest) => isMultiUserMode() && !isAdmin(req);
-  const adminOnly = createErrorResponse(ApiErrorCode.FORBIDDEN, 'Apenas administradores podem configurar o Telegram.');
-  const unavailable = createErrorResponse(
-    ApiErrorCode.OPERATION_FAILED,
-    'Não foi possível acessar a configuração do Telegram.'
-  );
+  const adminOnly = createErrorResponse(ApiErrorCode.FORBIDDEN, 'Only administrators can configure Telegram.');
+  const unavailable = createErrorResponse(ApiErrorCode.OPERATION_FAILED, 'Could not access the Telegram settings.');
 
   app.get('/api/telegram-alerts', async (req, reply) => {
     if (denied(req)) return reply.code(403).send(adminOnly);
@@ -35,9 +32,7 @@ export function registerTelegramRoutes(app: FastifyInstance, alerts: TelegramAle
     if (denied(req)) return reply.code(403).send(adminOnly);
     const patch = telegramSettings.safeParse(req.body);
     if (!patch.success) {
-      return reply
-        .code(400)
-        .send(createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Configuração do Telegram inválida.'));
+      return reply.code(400).send(createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Invalid Telegram settings.'));
     }
     try {
       const error = await alerts.update(patch.data);

@@ -18,6 +18,8 @@
  *     the bot refused for 15 hours (429, 2026-12-24), and with it every other program using the token.
  *     The check renames the topic to the name it already has, which leaves no trace in the chat and
  *     answers TOPIC_ID_INVALID once the topic is gone (measured 2026-12-23).
+ *   - A command (`COMMANDS`) is obeyed only in the alert language and only alone in its message; any other
+ *     `/word` belongs to the agent and is typed.
  *   - An idle server makes no call but the long poll, and a method Telegram refused is left alone
  *     until the time it gave.
  *   - Closing a session is destructive, so it needs that exact answer twice, with topic mode still on,
@@ -40,6 +42,7 @@ import {
   tablesToCodeBlocks,
 } from './discord-bridge.js';
 import type { AlertLanguage } from './telegram-alerts.js';
+import type { StatusTelemetry, UsageWindow } from './usage-telemetry.js';
 import type { Recording } from './voice-transcription.js';
 import { TELEGRAM_RECEIVED_DIR } from './web/paste-image-gc.js';
 import type { WebhookFetch } from './webhook-notify.js';
@@ -62,8 +65,32 @@ const MAX_WAIT_SECONDS = 30;
 const CONFIRM_GONE_MS = 3000;
 const DIALOG_DEDUPE_MS = 10_000;
 
+type CommandAction = 'close' | 'usage';
+/** Telegram's menu takes only a-z, 0-9 and _, so a name outside that works typed but is not listed. */
+const COMMANDS: Record<AlertLanguage, Record<string, CommandAction>> = {
+  'pt-BR': { fechar: 'close', encerrar: 'close', uso: 'usage' },
+  en: { close: 'close', end: 'close', usage: 'usage' },
+  'zh-CN': { close: 'close', end: 'close', usage: 'usage', 关闭: 'close', 结束: 'close', 用量: 'usage' },
+};
+
 const TEXT: Record<AlertLanguage, Record<string, string>> = {
   'pt-BR': {
+    closeHelp: 'Fecha a sessão e apaga este tópico',
+    usageHelp: 'Mostra o uso do Claude Code e do Codex',
+    noSession: 'Não há sessão ligada a esta conversa. Envie o comando no tópico da sessão que você quer fechar.',
+    closeFailed: 'Não consegui fechar a sessão. Tente de novo ou feche pelo Codeman.',
+    closedLater: 'Sessão fechada. O Telegram ainda não apagou este tópico: vou tentar de novo sozinho.',
+    usageTitle: 'Uso dos planos',
+    fiveHour: '5 horas',
+    sevenDay: 'Semana',
+    fableWeekly: 'Fable (semana)',
+    used: 'usado',
+    resets: 'Renova em',
+    noUsage: 'Sem dados agora.',
+    oldUsage: 'Não consegui atualizar agora: esta é a última leitura.',
+    day: 'd',
+    hour: 'h',
+    minute: 'min',
     dialog: 'Precisa da sua resposta',
     continues: 'A mensagem continua na aba.',
     exited: 'O agente dessa sessão já encerrou, então nada foi digitado.',
@@ -93,6 +120,22 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
       'Todos os tópicos foram apagados de uma vez, então não fechei nenhuma sessão. Cada tópico volta no próximo aviso.',
   },
   en: {
+    closeHelp: 'Close the session and delete this topic',
+    usageHelp: 'Show Claude Code and Codex usage',
+    noSession: 'No session is linked to this chat. Send the command in the topic of the session you want to close.',
+    closeFailed: 'The session could not be closed. Try again, or close it in Codeman.',
+    closedLater: 'Session closed. Telegram has not deleted this topic yet: it will be tried again.',
+    usageTitle: 'Plan usage',
+    fiveHour: '5 hours',
+    sevenDay: 'Week',
+    fableWeekly: 'Fable (week)',
+    used: 'used',
+    resets: 'Resets in',
+    noUsage: 'No data right now.',
+    oldUsage: 'Could not refresh right now: this is the last reading.',
+    day: 'd',
+    hour: 'h',
+    minute: 'min',
     dialog: 'Needs your answer',
     continues: 'The message continues in the tab.',
     exited: 'The agent in that session has exited, so nothing was typed.',
@@ -120,6 +163,22 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     massLoss: 'All topics were deleted at once, so no session was closed. Each topic comes back with its next alert.',
   },
   'zh-CN': {
+    closeHelp: '关闭会话并删除此话题',
+    usageHelp: '显示 Claude Code 和 Codex 的用量',
+    noSession: '此聊天未关联会话。请在要关闭的会话的话题中发送该命令。',
+    closeFailed: '无法关闭会话。请重试，或在 Codeman 中关闭。',
+    closedLater: '会话已关闭。Telegram 尚未删除此话题，稍后会自动重试。',
+    usageTitle: '套餐用量',
+    fiveHour: '5 小时',
+    sevenDay: '每周',
+    fableWeekly: 'Fable（每周）',
+    used: '已用',
+    resets: '重置倒计时：',
+    noUsage: '暂无数据。',
+    oldUsage: '暂时无法刷新：以下为上次读取的数据。',
+    day: '天',
+    hour: '小时',
+    minute: '分钟',
     dialog: '需要您的回答',
     continues: '消息在标签页中继续。',
     exited: '该会话的代理已退出，未输入任何内容。',
@@ -176,6 +235,48 @@ export function topicName(sessionName: string, sessionId: string): string {
   const description = /^(?:w|s)\d+-[a-zA-Z0-9_-]+: (.+)$/s.exec(sessionName)?.[1];
   const name = (description || sessionName).replace(/\s+/g, ' ').trim() || sessionId.slice(0, 8);
   return [...name].slice(0, 64).join('');
+}
+
+export interface PlanUsage extends StatusTelemetry {
+  /** The refresh failed, so these are the last numbers known. */
+  old?: boolean;
+}
+export type UsageReport = { claude: PlanUsage | null; codex: PlanUsage | null };
+
+/** The usage report as Markdown: one block per plan, one bar per window. */
+export function usageText(report: UsageReport, language: AlertLanguage, now = Date.now()): string {
+  const text = TEXT[language];
+  const left = (ms: number): string => {
+    const minutes = Math.ceil(ms / 60_000);
+    const [d, h, m] = [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60];
+    const parts = d
+      ? [`${d} ${text.day}`, h && `${h} ${text.hour}`]
+      : [h && `${h} ${text.hour}`, m && `${m} ${text.minute}`];
+    return parts.filter(Boolean).join(' ');
+  };
+  const row = (label: string, window?: UsageWindow): string[] => {
+    if (!window) return [];
+    const pct = Math.round(window.usedPercentage);
+    const full = Math.min(10, Math.max(0, Math.round(pct / 10)));
+    return [
+      `${pct >= 90 ? '🔴' : pct >= 70 ? '🟡' : '🟢'} ${label}: **${pct}%** ${text.used}`,
+      `\`${'▰'.repeat(full)}${'▱'.repeat(10 - full)}\``,
+      ...(window.resetAt > now ? [`${text.resets} ${left(window.resetAt - now)}`] : []),
+      '',
+    ];
+  };
+  const plan = (name: string, usage: PlanUsage | null): string => {
+    const rows = [
+      ...row(text.fiveHour, usage?.fiveHour),
+      ...row(text.sevenDay, usage?.sevenDay),
+      ...row(text.fableWeekly, usage?.fableWeekly),
+    ];
+    const note = !rows.length ? text.noUsage : usage?.old ? `⚠️ ${text.oldUsage}` : '';
+    return [`**${name}**${usage?.planName ? ` · ${usage.planName}` : ''}`, ...(note ? [note] : []), '', ...rows]
+      .join('\n')
+      .trim();
+  };
+  return [`📊 **${text.usageTitle}**`, plan('Claude Code', report.claude), plan('Codex', report.codex)].join('\n\n');
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +466,10 @@ export interface TelegramTopicsDeps {
   sendInput: (sessionId: string, text: string) => Promise<boolean>;
   /** A reply went into the session: its answer is owed to Telegram. */
   replyTyped?: (sessionId: string) => void;
-  closeSession: (sessionId: string) => Promise<void>;
+  closeSession: (sessionId: string, reason?: string) => Promise<void>;
+  usage?: () => Promise<UsageReport>;
+  /** Telegram refused a dialog for `retryAfter` seconds: it is owed until then. */
+  missed?: (sessionId: string, line: string, retryAfter: number) => void;
   /** Null when sessions cannot be started from Telegram. */
   openOptions?: () => Promise<OpenOptions | null>;
   /**
@@ -390,12 +494,15 @@ export interface TelegramTopicsDeps {
 }
 
 export type TopicsState = 'off' | 'connecting' | 'connected' | 'error';
-type Delivery = { ok: true } | { ok: false; error: string };
+/** `retryAfter`: seconds until Telegram takes messages again, when it said so. */
+export type Delivery = { ok: true } | { ok: false; error: string; retryAfter?: number };
 
 export class TelegramTopics {
   private store: Store = { owner: '', topics: {}, toDelete: [], lastUpdate: 0 };
   private loading?: Promise<void>;
   private saves: Promise<void> = Promise.resolve();
+  private flushes: Promise<void> = Promise.resolve();
+  private menuFor = '';
   private started = false;
   /** One per activation; aborting it ends the poll, the cleanup loop and their waits. */
   private run?: AbortController;
@@ -443,7 +550,10 @@ export class TelegramTopics {
     await this.load();
     const cfg = this.deps.config();
     const key = cfg.active ? `${cfg.token}|${cfg.chatId}` : '';
-    if (key === this.runKey) return;
+    if (key === this.runKey) {
+      void this.publishCommands();
+      return;
+    }
     this.halt();
     this.runKey = key;
     if (!key) return;
@@ -455,6 +565,7 @@ export class TelegramTopics {
     }
     const run = (this.run = new AbortController());
     this.state = 'connecting';
+    void this.publishCommands();
     void this.poll(run.signal).catch(() => undefined);
     void this.cleanupLoop(run.signal).catch(() => undefined);
     // In the background: saving the settings must not wait for a topic per open session.
@@ -463,10 +574,25 @@ export class TelegramTopics {
     })().catch(() => undefined);
   }
 
+  /** The bot's command menu, in the alert language. Once per activation or change of language. */
+  private async publishCommands(): Promise<void> {
+    const language = this.deps.config().language;
+    if (!this.active || this.menuFor === language) return;
+    this.menuFor = language;
+    const commands = Object.entries(COMMANDS[language])
+      .filter(([command]) => /^[a-z0-9_]+$/.test(command))
+      .map(([command, action]) => ({ command, description: this.say(`${action}Help`) }));
+    const scope = { type: 'chat', chat_id: Number(this.deps.config().chatId) };
+    await this.api.call('setMyCommands', { commands, scope }).catch(() => {
+      this.menuFor = ''; // the commands work without the menu; the next save or start tries again
+    });
+  }
+
   private halt(): void {
     this.run?.abort();
     this.run = undefined;
     this.runKey = '';
+    this.menuFor = '';
     this.state = 'off';
     this.error = null;
     this.orphans = [];
@@ -607,7 +733,12 @@ export class TelegramTopics {
     for (const id of Object.keys(this.store.topics)) if (!live.has(id)) await this.sessionDeleted(id);
   }
 
-  private async flushDeletes(): Promise<void> {
+  /** One at a time, so whoever waits for it knows what is still on the list. */
+  private flushDeletes(): Promise<void> {
+    return (this.flushes = this.flushes.then(() => this.deletePending()));
+  }
+
+  private async deletePending(): Promise<void> {
     if (!this.active) return;
     for (const id of [...this.store.toDelete]) {
       try {
@@ -642,9 +773,8 @@ export class TelegramTopics {
       if (e.topicGone && topic) void this.verifyGone(session.id);
       return {
         ok: false,
-        error: e.status
-          ? `O Telegram recusou o envio (HTTP ${e.status}).`
-          : 'Não foi possível conectar à API do Telegram.',
+        error: e.status ? `Telegram refused the message (HTTP ${e.status}).` : 'Could not reach the Telegram API.',
+        ...(e.status === 429 && e.retryAfter ? { retryAfter: e.retryAfter } : {}),
       };
     }
   }
@@ -661,12 +791,11 @@ export class TelegramTopics {
     } catch {
       // the pane went away; the heading alone still says what is needed
     }
-    const sent = await this.post(
-      session,
-      `💬 ${this.say('dialog')} · ${topicName(session.name, session.id)}`,
-      tail ? `\`\`\`\n${tail}\n\`\`\`` : undefined
-    );
-    if (sent && !sent.ok) this.lastDialog.delete(session.id);
+    const line = `💬 ${this.say('dialog')} · ${topicName(session.name, session.id)}`;
+    const sent = await this.post(session, line, tail ? `\`\`\`\n${tail}\n\`\`\`` : undefined);
+    if (!sent || sent.ok) return;
+    this.lastDialog.delete(session.id);
+    if (sent.retryAfter) this.deps.missed?.(session.id, line, sent.retryAfter);
   }
 
   private async sendMarkdown(markdown: string, threadId?: number): Promise<void> {
@@ -791,10 +920,10 @@ export class TelegramTopics {
         this.state = 'error';
         this.error =
           e?.status === 409
-            ? 'Outro programa já está lendo as mensagens deste bot. Use um bot por servidor.'
+            ? "Another program is already reading this bot's messages. Use one bot per server."
             : e?.status === 401 || e?.status === 404
-              ? 'O Telegram recusou o token do bot.'
-              : 'Não foi possível ler as mensagens do Telegram.';
+              ? 'Telegram refused the bot token.'
+              : 'Could not read the messages from Telegram.';
         await this.sleep(Math.min(60_000, Math.max(e?.retryAfter ?? 0, 2 ** Math.min(failures, 6)) * 1000), signal);
       }
     }
@@ -916,6 +1045,35 @@ export class TelegramTopics {
     }
   }
 
+  /** What a message asks of the bot itself, when it is one of the commands of the alert language. */
+  private commandIn(group: TelegramMessage[]): CommandAction | undefined {
+    const name = group.length === 1 ? /^\/([^\s@/]+)(?:@\w+)?$/.exec((group[0].text ?? '').trim())?.[1] : undefined;
+    const known = COMMANDS[this.deps.config().language];
+    return name && Object.hasOwn(known, name.toLowerCase()) ? known[name.toLowerCase()] : undefined;
+  }
+
+  private async closeByCommand(m: TelegramMessage, sessionId: string | undefined): Promise<void> {
+    const own = m.message_thread_id ?? 0;
+    if (!sessionId) {
+      this.setups.delete(own); // also the way out of a choice nobody wants to finish
+      return this.tell(m, this.say('noSession'));
+    }
+    if (Date.now() - m.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(m, this.say('stale'));
+    try {
+      await this.deps.closeSession(sessionId, 'telegram_command');
+    } catch {
+      return this.tell(m, this.say('closeFailed'));
+    }
+    await this.sessionDeleted(sessionId);
+    await this.flushDeletes();
+    if (this.store.toDelete.includes(own)) await this.tell(m, this.say('closedLater'));
+  }
+
+  private async sendUsage(m: TelegramMessage): Promise<void> {
+    const report = (await this.deps.usage?.().catch(() => undefined)) ?? { claude: null, codex: null };
+    await this.sendMarkdown(usageText(report, this.deps.config().language), m.message_thread_id).catch(() => undefined);
+  }
+
   /** `openedFor`: the session a message was kept for, whose age and place then say nothing. */
   private async handleReply(group: TelegramMessage[], openedFor?: string): Promise<void> {
     const first = group[0];
@@ -928,6 +1086,9 @@ export class TelegramTopics {
     const written = group.map((m) => m.text ?? m.caption ?? '').find(Boolean) ?? '';
     const own = first.message_thread_id ?? 0;
     const sessionId = openedFor ?? Object.keys(this.store.topics).find((id) => this.store.topics[id].id === own);
+    const command = openedFor ? undefined : this.commandIn(group);
+    if (command === 'usage') return this.sendUsage(first);
+    if (command === 'close') return this.closeByCommand(first, sessionId);
     const canOpen = !sessionId && this.deps.openOptions && !this.store.toDelete.includes(own);
     if (canOpen && first.forum_topic_created) return this.setUp(own, group);
     if (!recording && !files.length && !written) {

@@ -3,7 +3,13 @@ import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { plainFrame } from './session-submit-verifier.js';
-import { TelegramApi, TelegramApiError, type TopicsConfig, type TelegramTopics } from './telegram-topics.js';
+import {
+  TelegramApi,
+  TelegramApiError,
+  type Delivery,
+  type TopicsConfig,
+  type TelegramTopics,
+} from './telegram-topics.js';
 import type { WebhookFetch } from './webhook-notify.js';
 
 export type AlertLanguage = 'pt-BR' | 'en' | 'zh-CN';
@@ -50,7 +56,6 @@ export interface SessionAttention {
   kind: Failure | 'complete';
   createdAt: number;
 }
-type Delivery = { ok: true } | { ok: false; error: string };
 
 export const ALERT_LANGUAGES: readonly AlertLanguage[] = ['pt-BR', 'en', 'zh-CN'];
 const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '', language: 'pt-BR', topics: false };
@@ -60,6 +65,11 @@ const QUIET_MS = 30_000;
 /** The same confirmation for someone waiting in Telegram for the answer. */
 const ASKED_QUIET_MS = 10_000;
 const RECHECK_MS = 5000;
+/** A longer refusal is not waited out: the alert goes into the summary sent when it ends. */
+const MAX_WAIT_SECONDS = 30;
+const MISSED_RETRY_MS = 5 * 60_000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const MAX_MESSAGE_CHARS = 4000;
 /**
  * A confirmed completion reaches Telegram only if it stays unseen this long: opening the
  * session (the notice is acknowledged) or typing into it means the user is already there.
@@ -68,7 +78,7 @@ const RECHECK_MS = 5000;
 export const COMPLETE_UNSEEN_MS = 5 * 60_000;
 const API_ERROR_HINT = /■|API\s*Error|usage limit|hit your|not logged in|invalid API key|unexpected status|\/login/i;
 /** A few words each: an alert is a single line (emoji · what happened · session · host). */
-const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test', string>> = {
+const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test' | 'missed', string>> = {
   'pt-BR': {
     complete: 'Concluído',
     auth: 'Falha de autenticação',
@@ -77,6 +87,7 @@ const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test', st
     api: 'Erro na API',
     session: 'Erro na sessão',
     test: 'Teste do Telegram',
+    missed: 'Avisos que o Telegram recusou antes',
   },
   en: {
     complete: 'Completed',
@@ -86,6 +97,7 @@ const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test', st
     api: 'API error',
     session: 'Session error',
     test: 'Telegram test',
+    missed: 'Alerts Telegram refused earlier',
   },
   'zh-CN': {
     complete: '已完成',
@@ -95,6 +107,7 @@ const ALERT_TEXT: Record<AlertLanguage, Record<Failure | 'complete' | 'test', st
     api: 'API 出错',
     session: '会话出错',
     test: 'Telegram 测试',
+    missed: '此前被 Telegram 拒绝的提醒',
   },
 };
 
@@ -207,6 +220,10 @@ export class TelegramAlerts {
    */
   private readonly asked = new Map<string, number>();
   private deliveryQueue: Promise<unknown> = Promise.resolve();
+  /** Session to the alert Telegram refused, sent as one summary later. Dropped once it is no longer news. */
+  private readonly missed = new Map<string, string>();
+  private missedTimer?: NodeJS.Timeout;
+  private refusedUntil = 0;
   private stopped = false;
   /** Set by the server: posts an alert into its session's topic, with the CLI's last message. */
   topics?: Pick<TelegramTopics, 'post' | 'reload' | 'state' | 'error'>;
@@ -259,15 +276,15 @@ export class TelegramAlerts {
 
   /** Why topics cannot be switched on with this bot, or undefined. */
   private async topicsProblem(next: TelegramConfig): Promise<string | undefined> {
-    if (next.chatId.startsWith('-')) return 'Os tópicos funcionam só na conversa privada com o bot, não em grupos.';
+    if (next.chatId.startsWith('-')) return 'Topics work only in the private chat with the bot, not in groups.';
     try {
       const me = await new TelegramApi(next.token, this.fetchImpl).call<{ has_topics_enabled?: boolean }>('getMe');
       if (me.has_topics_enabled === true) return undefined;
-      return 'Este bot está sem o modo de tópicos. Ative-o nas configurações do bot no @BotFather.';
+      return 'Topic mode is off for this bot. Turn it on in the bot settings in @BotFather.';
     } catch (error) {
       return error instanceof TelegramApiError && error.status
-        ? `O Telegram recusou o bot (HTTP ${error.status}). Confira o token.`
-        : 'Não foi possível conectar à API do Telegram para conferir os tópicos.';
+        ? `Telegram refused the bot (HTTP ${error.status}). Check the token.`
+        : 'Could not reach the Telegram API to check the topics.';
     }
   }
 
@@ -275,13 +292,13 @@ export class TelegramAlerts {
     const write = this.writes.then(async () => {
       await this.load();
       const next = { ...this.config, ...patch };
-      if (!isLanguage(next.language)) return 'Idioma dos alertas inválido.';
-      if (next.token && !TOKEN.test(next.token)) return 'O token do bot do Telegram é inválido.';
+      if (!isLanguage(next.language)) return 'Invalid alert language.';
+      if (next.token && !TOKEN.test(next.token)) return 'The Telegram bot token is invalid.';
       if (next.chatId && (!CHAT_ID.test(next.chatId) || !Number.isSafeInteger(Number(next.chatId)))) {
-        return 'Informe o ID numérico do chat do Telegram.';
+        return 'Enter the numeric Telegram chat ID.';
       }
       if (next.enabled && (!next.token || !next.chatId)) {
-        return 'Preencha o token do bot e o ID do chat antes de ativar os alertas.';
+        return 'Fill in the bot token and the chat ID before turning on the alerts.';
       }
       const was = this.config;
       const topicsChanged = !was.enabled || !was.topics || next.token !== was.token || next.chatId !== was.chatId;
@@ -297,7 +314,10 @@ export class TelegramAlerts {
       } finally {
         await unlink(tmp).catch(() => undefined);
       }
-      if (next.token !== this.config.token || next.chatId !== this.config.chatId) this.lastResult = null;
+      if (next.token !== this.config.token || next.chatId !== this.config.chatId) {
+        this.lastResult = null;
+        this.dropMissed();
+      }
       this.config = next;
       await this.topics?.reload();
       return undefined;
@@ -323,6 +343,7 @@ export class TelegramAlerts {
 
   working(session: AlertSession): void {
     this.cancel(session.id);
+    this.missed.delete(session.id);
     if (!this.monitoring || !isSupported(session.mode)) return;
     this.worked.add(session.id);
   }
@@ -364,6 +385,7 @@ export class TelegramAlerts {
 
   forget(id: string): void {
     this.cancel(id);
+    this.missed.delete(id);
     this.asked.delete(id);
     this.panes.delete(id);
     this.worked.delete(id);
@@ -380,6 +402,7 @@ export class TelegramAlerts {
     // A delayed click must never acknowledge a newer event in the same session.
     if (this.attention.get(id)?.id !== noticeId) return false;
     this.attention.delete(id);
+    this.missed.delete(id);
     // Seen on screen: the completion held back for Telegram is no longer news.
     const pending = this.pending.get(id);
     if (pending?.noticeId === noticeId && !this.wasAsked(pending)) this.cancel(id);
@@ -393,6 +416,7 @@ export class TelegramAlerts {
 
   stop(): void {
     this.stopped = true;
+    this.dropMissed();
     for (const pending of this.pending.values()) clearTimeout(pending.timer);
     this.pending.clear();
     this.panes.clear();
@@ -406,7 +430,7 @@ export class TelegramAlerts {
     await this.load();
     const host = await this.hostTitle();
     if (!this.config.token || !this.config.chatId)
-      return { ok: false, error: 'Salve o token do bot e o ID do chat primeiro.' };
+      return { ok: false, error: 'Save the bot token and the chat ID first.' };
     return this.send(`🟢 ${ALERT_TEXT[this.config.language].test} · ${oneLine(host)}`);
   }
 
@@ -551,6 +575,39 @@ export class TelegramAlerts {
       });
   }
 
+  private dropMissed(): void {
+    clearTimeout(this.missedTimer);
+    this.missed.clear();
+    this.refusedUntil = 0;
+  }
+
+  /** Telegram takes nothing for `retryAfter` seconds: keep the alert for the summary. */
+  missedLater(sessionId: string, line: string, retryAfter: number): void {
+    if (this.stopped || retryAfter <= MAX_WAIT_SECONDS) return;
+    this.missed.set(sessionId, line);
+    this.refusedUntil = Date.now() + retryAfter * 1000;
+    this.armMissed(retryAfter * 1000 + 1000);
+  }
+
+  private armMissed(ms: number): void {
+    clearTimeout(this.missedTimer);
+    this.missedTimer = setTimeout(() => void this.sendMissed(), Math.min(ms, MAX_TIMER_MS));
+    this.missedTimer.unref();
+  }
+
+  private async sendMissed(): Promise<void> {
+    if (this.stopped || !this.missed.size) return;
+    if (!this.config.enabled) return this.dropMissed();
+    const owed = [...this.missed];
+    const title = `📬 ${ALERT_TEXT[this.config.language].missed}`;
+    const result = await this.send([title, '', ...owed.map(([, line]) => line)].join('\n').slice(0, MAX_MESSAGE_CHARS));
+    if (result.ok) {
+      for (const [id, line] of owed) if (this.missed.get(id) === line) this.missed.delete(id);
+    } else if (this.missed.size) {
+      this.armMissed(result.retryAfter ? result.retryAfter * 1000 + 1000 : MISSED_RETRY_MS);
+    }
+  }
+
   private send(
     text: string,
     valid: () => boolean = () => true,
@@ -559,14 +616,22 @@ export class TelegramAlerts {
     const target = this.config;
     const next = this.deliveryQueue.then(async () => {
       if (this.stopped || this.config !== target || !valid()) {
-        return { ok: false, error: 'O envio foi cancelado porque a configuração do Telegram mudou.' } as const;
+        return { ok: false, error: 'The message was cancelled because the Telegram settings changed.' } as const;
       }
+      const wait = Math.ceil((this.refusedUntil - Date.now()) / 1000);
+      if (about && wait > 0) {
+        this.missed.set(about.session.id, text);
+        return { ok: false, error: 'Telegram refused the message (HTTP 429).', retryAfter: wait } as const;
+      }
+      let result: Delivery | null = null;
       if (about && this.topics && this.topicsConfig().active) {
         const answer = about.complete ? await this.answerFor?.(about.session.id).catch(() => undefined) : undefined;
-        const posted = await this.topics.post(about.session, text, answer);
-        if (posted) return (this.lastResult = posted);
+        result = await this.topics.post(about.session, text, answer);
+        if (result) this.lastResult = result;
       }
-      return this.deliver(text, target, valid);
+      result ??= await this.deliver(text, target, valid);
+      if (about && !result.ok && result.retryAfter) this.missedLater(about.session.id, text, result.retryAfter);
+      return result;
     });
     this.deliveryQueue = next.catch(() => undefined);
     return next;
@@ -592,7 +657,7 @@ export class TelegramAlerts {
       let response = await request();
       let body = await read(response);
       const retry = body?.parameters?.retry_after;
-      if (response.status === 429 && typeof retry === 'number' && retry > 0 && retry <= 30) {
+      if (response.status === 429 && typeof retry === 'number' && retry > 0 && retry <= MAX_WAIT_SECONDS) {
         await delay(retry * 1000, undefined, { ref: false });
         if (!this.stopped && this.config === target && valid()) {
           response = await request();
@@ -602,10 +667,16 @@ export class TelegramAlerts {
       result =
         response.ok && body?.ok === true
           ? { ok: true }
-          : { ok: false, error: `O Telegram recusou o envio (HTTP ${response.status}). Confira o token e o chat.` };
+          : {
+              ok: false,
+              error: `Telegram refused the message (HTTP ${response.status}). Check the token and the chat.`,
+              ...(response.status === 429 && body?.parameters?.retry_after
+                ? { retryAfter: body.parameters.retry_after }
+                : {}),
+            };
     } catch {
       // Network errors may contain the URL, which carries the token.
-      result = { ok: false, error: 'Não foi possível conectar à API do Telegram.' };
+      result = { ok: false, error: 'Could not reach the Telegram API.' };
     }
     if (this.config.token === token && this.config.chatId === chatId) this.lastResult = result;
     return result;

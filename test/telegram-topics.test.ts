@@ -10,6 +10,7 @@ import {
   TelegramTopics,
   topicName,
   toTelegramHtml,
+  usageText,
   type TelegramTopicsDeps,
 } from '../src/telegram-topics.js';
 
@@ -281,6 +282,144 @@ describe('stays within the limits of the Bot API', () => {
   });
 });
 
+describe('commands', () => {
+  const inTopic = (text: string, name = 'w2-app', extra = {}) =>
+    tg.push({ message_thread_id: threadOf(name), text, ...extra });
+  const speaking = (language: 'pt-BR' | 'en' | 'zh-CN', extra: Partial<TelegramTopicsDeps> = {}) =>
+    make({ config: () => ({ active, token: TOKEN, chatId: String(CHAT), language }), ...extra });
+
+  it.each([
+    ['pt-BR', '/fechar'],
+    ['pt-BR', '/encerrar@some_bot'],
+    ['en', '/close'],
+    ['en', '/End'],
+    ['zh-CN', '/关闭'],
+    ['zh-CN', '/close'],
+  ] as const)('in %s, %s closes only its session and deletes the topic', async (language, text) => {
+    bridge = speaking(language);
+    await ready();
+    exited = true; // a dead agent's session can be closed too
+    inTopic(text);
+    await until(() => tg.topics.size === 1);
+    await settle();
+    expect(closeSession.mock.calls).toEqual([['s2', 'telegram_command']]);
+    expect(threadOf('Ajuste de faturamento')).toBeDefined();
+    expect(tg.sent('deleteForumTopic')).toHaveLength(1);
+    expect(sendInput).not.toHaveBeenCalled();
+    expect(tg.sent()).toHaveLength(0);
+  });
+
+  it('types a command of another language, or one with more text, into the session', async () => {
+    await ready();
+    inTopic('/usage');
+    inTopic('/fechar o arquivo');
+    inTopic('/toString');
+    await until(() => sendInput.mock.calls.length === 3);
+    expect(sendInput.mock.calls.map((c) => c[1])).toEqual(['/usage\r', '/fechar o arquivo\r', '/toString\r']);
+    expect(closeSession).not.toHaveBeenCalled();
+  });
+
+  it('closes nothing from the main chat, or with a command that waited too long', async () => {
+    await ready();
+    tg.push({ text: '/fechar' });
+    inTopic('/fechar', 'w2-app', { date: Date.now() / 1000 - 3600 });
+    await until(() => tg.sent().length === 2);
+    expect(tg.sent()[0].text).toMatch(/Não há sessão/);
+    expect(closeSession).not.toHaveBeenCalled();
+  });
+
+  it('says so when the topic could not be deleted yet', async () => {
+    bridge = make({
+      fetchImpl: async (url, init) =>
+        String(url).endsWith('/deleteForumTopic')
+          ? Response.json({ ok: false, description: 'Too Many Requests', parameters: { retry_after: 900 } }, { status: 429 })
+          : tg.fetch(url as URL, init as RequestInit),
+    });
+    await ready();
+    inTopic('/fechar');
+    await until(() => tg.sent().some((p) => /Sessão fechada/.test(p.text)));
+    expect(closeSession).toHaveBeenCalledOnce();
+  });
+
+  it('publishes the menu in the alert language, once, with the names Telegram takes', async () => {
+    let language: 'zh-CN' | 'pt-BR' = 'zh-CN';
+    bridge = make({ config: () => ({ active, token: TOKEN, chatId: String(CHAT), language }) });
+    await ready();
+    await bridge.reload();
+    await settle();
+    expect(tg.sent('setMyCommands')).toHaveLength(1);
+    expect(tg.sent('setMyCommands')[0]).toMatchObject({
+      scope: { type: 'chat', chat_id: CHAT },
+      commands: [{ command: 'close' }, { command: 'end' }, { command: 'usage' }],
+    });
+    language = 'pt-BR';
+    await bridge.reload();
+    await until(() => tg.sent('setMyCommands').length === 2);
+    const names = tg.sent('setMyCommands')[1].commands.map((c: { command: string }) => c.command);
+    expect(names).toEqual(['fechar', 'encerrar', 'uso']);
+  });
+
+  it('answers usage where it was asked, the main chat included', async () => {
+    const usage = vi.fn(async () => ({ claude: { fiveHour: { usedPercentage: 42, resetAt: 0 } }, codex: null }));
+    bridge = make({ usage });
+    await ready();
+    inTopic('/uso');
+    tg.push({ text: '/uso' });
+    await until(() => tg.sent().length === 2);
+    expect(tg.sent().map((p) => p.message_thread_id).sort()).toEqual([threadOf('w2-app'), undefined]);
+    expect(tg.sent()[0].text).toContain('<b>42%</b> usado');
+    expect(sendInput).not.toHaveBeenCalled();
+  });
+
+  it('lays the usage out by plan and window, in each language', () => {
+    const now = 1_000_000;
+    const report = {
+      claude: {
+        planName: 'Max 20x',
+        fiveHour: { usedPercentage: 42, resetAt: now + 130 * 60_000 },
+        sevenDay: { usedPercentage: 91, resetAt: now + 76 * 3_600_000 },
+        old: true,
+      },
+      codex: null,
+    };
+    expect(usageText(report, 'pt-BR', now)).toBe(
+      [
+        '📊 **Uso dos planos**',
+        '',
+        '**Claude Code** · Max 20x',
+        '⚠️ Não consegui atualizar agora: esta é a última leitura.',
+        '',
+        '🟢 5 horas: **42%** usado',
+        '`▰▰▰▰▱▱▱▱▱▱`',
+        'Renova em 2 h 10 min',
+        '',
+        '🔴 Semana: **91%** usado',
+        '`▰▰▰▰▰▰▰▰▰▱`',
+        'Renova em 3 d 4 h',
+        '',
+        '**Codex**',
+        'Sem dados agora.',
+      ].join('\n')
+    );
+    expect(usageText(report, 'en', now)).toContain('🟢 5 hours: **42%** used');
+    expect(usageText(report, 'zh-CN', now)).toContain('每周');
+  });
+});
+
+it('hands a dialog Telegram refused to the summary', async () => {
+  const missed = vi.fn();
+  bridge = make({
+    missed,
+    fetchImpl: async (url, init) =>
+      String(url).endsWith('/sendMessage')
+        ? Response.json({ ok: false, parameters: { retry_after: 900 } }, { status: 429 })
+        : tg.fetch(url as URL, init as RequestInit),
+  });
+  await ready();
+  await bridge.notifyDialog(open[1], () => 'x');
+  expect(missed.mock.calls).toEqual([['s2', '💬 Precisa da sua resposta · w2-app', 900]]);
+});
+
 describe('replies', () => {
   const reply = (message: Record<string, unknown>, ...rest: any[]) =>
     tg.push({ message_thread_id: threadOf('w2-app'), ...message }, ...rest);
@@ -385,7 +524,7 @@ describe('replies', () => {
     await ready();
     tg.conflict = true;
     await until(() => bridge.state === 'error');
-    expect(bridge.error).toMatch(/Outro programa/);
+    expect(bridge.error).toMatch(/Another program/);
     expect(bridge.error).not.toContain(TOKEN);
     tg.conflict = false;
     await until(() => bridge.state === 'connected');
@@ -538,7 +677,7 @@ describe('settings', () => {
     tg.topicMode = false;
     expect(await alerts.update({ topics: true })).toMatch(/BotFather/);
     tg.topicMode = true;
-    expect(await alerts.update({ topics: true, chatId: '-1001' })).toMatch(/grupos/);
+    expect(await alerts.update({ topics: true, chatId: '-1001' })).toMatch(/groups/);
     expect(await alerts.update({ topics: true })).toBeUndefined();
     expect(alerts.topicsConfig().active).toBe(true);
     expect(await alerts.status()).toMatchObject({ topics: true, topicsState: 'off' });

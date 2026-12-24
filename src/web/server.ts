@@ -50,7 +50,7 @@ import { rebootRestoreRegistry } from './reboot-restore-registry.js';
 import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
 import { WebhookNotifier, readWebhookConfig } from '../webhook-notify.js';
 import { isSupported, TelegramAlerts } from '../telegram-alerts.js';
-import { TelegramTopics, type OpenOptions, type TopicSession } from '../telegram-topics.js';
+import { TelegramTopics, type OpenOptions, type TopicSession, type UsageReport } from '../telegram-topics.js';
 import { transcribeRecording } from '../voice-transcription.js';
 import { registerTelegramRoutes } from './routes/telegram-routes.js';
 import { registerSessionAttentionRoutes } from './routes/session-attention-routes.js';
@@ -218,7 +218,8 @@ import {
   setLatestCopilotPlanUsage,
   setLatestPlanUsage,
 } from './plan-usage-latest.js';
-import { readClaudePlanUsage } from '../claude-plan-usage.js';
+import type { StatusTelemetry } from '../usage-telemetry.js';
+import { readClaudePlanUsage, type ClaudeUsageState } from '../claude-plan-usage.js';
 import { readCodexPlanUsage, resolveCodexBinaryPath } from '../utils/codex-cli-resolver.js';
 import { isCopilotAvailable } from '../utils/copilot-cli-resolver.js';
 import {
@@ -302,7 +303,9 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SSE_CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
 const CODEX_USAGE_POLL_INTERVAL_MS = 5 * 60_000;
 // Read Claude limits directly from Anthropic as well as from the live statusline.
-const CLAUDE_USAGE_POLL_INTERVAL_MS = 2 * 60_000;
+const CLAUDE_USAGE_POLL_INTERVAL_MS = 10 * 60_000;
+/** Telegram's usage command reuses a reading this recent. */
+const PLAN_USAGE_REUSE_MS = 60_000;
 /** Longest a session's `transcript:update` broadcast waits behind the one before it. */
 const TRANSCRIPT_UPDATE_THROTTLE_MS = 750;
 // Copilot's quota is read over the network from GitHub, and a monthly figure moves slowly.
@@ -680,6 +683,8 @@ export class WebServer extends EventEmitter {
       return session && !session.remote && !session.isAdopted ? session.workingDir : undefined;
     },
   });
+  private readonly claudeUsageState: ClaudeUsageState = {};
+  private planUsageAsked = { at: 0, claude: false };
   /** Two-way Telegram topics (one per session); switched on in telegram-alerts.json. Started after the restore. */
   private telegramTopics = new TelegramTopics({
     configDir: getDataDir(),
@@ -696,7 +701,9 @@ export class WebServer extends EventEmitter {
       const session = this.sessions.get(id);
       if (session) this.telegramAlerts.askedFromTelegram(session);
     },
-    closeSession: (id) => this.cleanupSession(id, true, 'telegram_topic_deleted'),
+    closeSession: (id, reason = 'telegram_topic_deleted') => this.cleanupSession(id, true, reason),
+    usage: () => this.telegramUsage(),
+    missed: (id, line, retryAfter) => this.telegramAlerts.missedLater(id, line, retryAfter),
     openOptions: () => this.telegramOpenOptions(),
     openSession: async (mode, caseName, title, claim) => {
       const taken = [...this.sessions.values()].map((s) => /^w(\d+)-([a-zA-Z0-9_-]+)/.exec(s.name));
@@ -3751,6 +3758,22 @@ export class WebServer extends EventEmitter {
     return { planUsage: getLatestPlanUsage(), refreshed: results.some(Boolean), enabled };
   }
 
+  /** Claude and Codex usage for whoever asked in Telegram: read now, unless that was done a moment ago. */
+  private async telegramUsage(): Promise<UsageReport> {
+    if (Date.now() - this.planUsageAsked.at > PLAN_USAGE_REUSE_MS) {
+      const at = Date.now();
+      const [claude] = await Promise.all([this.refreshClaudePlanUsage(), this.refreshCodexPlanUsage()]);
+      this.planUsageAsked = { at, claude };
+    }
+    const latest = getLatestPlanUsage() as (StatusTelemetry & { codex?: StatusTelemetry | null }) | null;
+    return { claude: latest && { ...latest, old: !this.planUsageAsked.claude }, codex: latest?.codex ?? null };
+  }
+
+  /** The timers' reads. The setting that shows the chip is also the switch for collecting. */
+  private async pollPlanUsageIfShown(read: () => Promise<boolean>): Promise<void> {
+    if (await readPlanUsageTelemetryEnabled().catch(() => false)) await read();
+  }
+
   /** A manual request and the timer share the same provider read when they overlap. */
   private pollPlanUsage(
     provider: 'claude' | 'codex' | 'copilot' | 'antigravity',
@@ -3777,7 +3800,7 @@ export class WebServer extends EventEmitter {
    */
   private refreshClaudePlanUsage(): Promise<boolean> {
     return this.pollPlanUsage('claude', async () => {
-      const { usage, planName } = await readClaudePlanUsage();
+      const { usage, planName } = await readClaudePlanUsage(fetch, this.claudeUsageState);
       const snapshot = usage ? setLatestPlanUsage({ ...usage, planName }) : setLatestClaudePlanName(planName);
       if (snapshot) this.publishPlanUsage(snapshot);
       return usage !== null;
@@ -4083,12 +4106,14 @@ export class WebServer extends EventEmitter {
     // These limits belong to the host accounts. Multi-user SSE routing keeps
     // the read-only telemetry admin-only.
     if (!this.testMode) {
-      void this.refreshClaudePlanUsage();
-      this.cleanup.setInterval(() => void this.refreshClaudePlanUsage(), CLAUDE_USAGE_POLL_INTERVAL_MS, {
+      const claude = () => void this.pollPlanUsageIfShown(() => this.refreshClaudePlanUsage());
+      claude();
+      this.cleanup.setInterval(claude, CLAUDE_USAGE_POLL_INTERVAL_MS, {
         description: 'Claude plan-usage refresh',
       });
-      void this.refreshCodexPlanUsage();
-      this.cleanup.setInterval(() => void this.refreshCodexPlanUsage(), CODEX_USAGE_POLL_INTERVAL_MS, {
+      const codex = () => void this.pollPlanUsageIfShown(() => this.refreshCodexPlanUsage());
+      codex();
+      this.cleanup.setInterval(codex, CODEX_USAGE_POLL_INTERVAL_MS, {
         description: 'Codex plan-usage refresh',
       });
       void this.refreshCopilotPlanUsage();

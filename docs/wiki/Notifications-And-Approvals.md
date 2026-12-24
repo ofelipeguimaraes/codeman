@@ -72,6 +72,10 @@ notice appears: opening the session on any device, typing into it or sending a n
 prompt cancels it. Limit, authentication and API failures are sent right after the
 quiet period, even while the session is in view.
 
+If Telegram refuses messages for more than 30 seconds (too many requests), the alerts of that time
+are kept, one per session, and arrive as a single summary when it accepts messages again. An alert is
+dropped when its session goes back to work, is seen on screen or is closed. A server restart loses them.
+
 ### One Telegram topic per session
 
 **App Settings → Notifications → Telegram → One topic per session** (off by default) turns the
@@ -96,7 +100,18 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
   is ready. Not available in multi-user mode.
 - **Closing a session deletes its topic, with its history, and deleting a topic closes its session**
   even if the agent is working. Telegram does not tell bots about a deleted topic, so the session
-  closes when Codeman next posts there. If every topic disappears at once, no session is closed.
+  closes when Codeman next posts there, which may be never: use the command below to close it at once.
+  If every topic disappears at once, no session is closed.
+- **Commands**, in the alert language; the bot's menu lists them:
+
+  | Language   | Close the session and delete its topic | Claude Code and Codex usage |
+  | ---------- | -------------------------------------- | --------------------------- |
+  | Portuguese | `/fechar`, `/encerrar`                 | `/uso`                      |
+  | English    | `/close`, `/end`                       | `/usage`                    |
+  | Chinese    | `/close`, `/end`, `/关闭`, `/结束`     | `/usage`, `/用量`           |
+
+  Any other `/command` is typed into the session. Usage also works in the main chat. In English and
+  Chinese, `/usage` is answered by the bot, not by Claude Code.
 - A reply that waited more than 10 minutes because Codeman was down is not typed.
 
 Only one program can read a bot's messages, so use a separate bot for each Codeman server. Whoever

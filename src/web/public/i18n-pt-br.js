@@ -2606,8 +2606,33 @@ window.CodemanPtBr = Object.freeze({
     'Abra a conversa com o bot no Telegram e toque em Iniciar antes do teste.',
   'Telegram chat ID': 'ID do chat do Telegram',
   'One topic per session': 'Um tópico por sessão',
-  "Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic, and deleting a topic closes its session.":
-    'Cada sessão ganha um tópico na conversa privada com o bot. O que você escrever ou falar ali entra na sessão. Fechar a sessão apaga o tópico, e apagar o tópico fecha a sessão.',
+  "Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic. In the topic, the close command closes the session and usage shows your plan limits; the bot's menu lists both.":
+    'Cada sessão ganha um tópico na conversa privada com o bot. O que você escrever ou falar ali entra na sessão. Fechar a sessão apaga o tópico. No tópico, /fechar ou /encerrar fecha a sessão e /uso mostra o uso dos planos.',
+  'Topics work only in the private chat with the bot, not in groups.':
+    'Os tópicos funcionam só na conversa privada com o bot, não em grupos.',
+  'Topic mode is off for this bot. Turn it on in the bot settings in @BotFather.':
+    'Este bot está sem o modo de tópicos. Ative-o nas configurações do bot no @BotFather.',
+  'Could not reach the Telegram API to check the topics.':
+    'Não foi possível conectar à API do Telegram para conferir os tópicos.',
+  'Invalid alert language.': 'Idioma dos alertas inválido.',
+  'The Telegram bot token is invalid.': 'O token do bot do Telegram é inválido.',
+  'Enter the numeric Telegram chat ID.': 'Informe o ID numérico do chat do Telegram.',
+  'Fill in the bot token and the chat ID before turning on the alerts.':
+    'Preencha o token do bot e o ID do chat antes de ativar os alertas.',
+  'Save the bot token and the chat ID first.': 'Salve o token do bot e o ID do chat primeiro.',
+  'The message was cancelled because the Telegram settings changed.':
+    'O envio foi cancelado porque a configuração do Telegram mudou.',
+  'Could not reach the Telegram API.': 'Não foi possível conectar à API do Telegram.',
+  "Another program is already reading this bot's messages. Use one bot per server.":
+    'Outro programa já está lendo as mensagens deste bot. Use um bot por servidor.',
+  'Telegram refused the bot token.': 'O Telegram recusou o token do bot.',
+  'Could not read the messages from Telegram.': 'Não foi possível ler as mensagens do Telegram.',
+  'Only administrators can configure Telegram.': 'Apenas administradores podem configurar o Telegram.',
+  'Could not access the Telegram settings.': 'Não foi possível acessar a configuração do Telegram.',
+  'Invalid Telegram settings.': 'Configuração do Telegram inválida.',
+  'Saved.': 'Salvo.',
+  'Sending…': 'Enviando…',
+  'Could not send the test.': 'Não foi possível enviar o teste.',
   'Alert language': 'Idioma dos alertas',
   'Test sent. Check Telegram.': 'Teste enviado. Confira o Telegram.',
   'Transcribing voice input': 'Transcrevendo áudio',
