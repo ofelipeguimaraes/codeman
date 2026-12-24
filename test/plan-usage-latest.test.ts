@@ -72,3 +72,14 @@ it('retains the Antigravity quota across other provider updates and clears it in
   expect(latestModule.setLatestStatusLinePlanUsage(claude)).toMatchObject({ ...claude, antigravity });
   expect(latestModule.setLatestAntigravityPlanUsage(null)).toMatchObject({ ...claude, antigravity: null });
 });
+
+it('does not let an idle session put its older numbers over newer ones', () => {
+  const reset = Date.now() + 3_600_000;
+  const at = (usedPercentage: number, resetAt = reset) => ({ usedPercentage, resetAt });
+  latestModule.setLatestPlanUsage({ fiveHour: at(4), sevenDay: at(41) });
+  const report = latestModule.setLatestStatusLinePlanUsage;
+  expect(report({ sevenDay: at(36) })).toMatchObject({ fiveHour: at(4), sevenDay: at(41) });
+  expect(report({ fiveHour: at(97, reset - 5 * 3_600_000) })).toMatchObject({ fiveHour: at(4) });
+  expect(report({ sevenDay: at(43, reset + 1000) })).toMatchObject({ sevenDay: at(43, reset + 1000) });
+  expect(report({ fiveHour: at(1, reset + 5 * 3_600_000) })).toMatchObject({ fiveHour: at(1, reset + 5 * 3_600_000) });
+});

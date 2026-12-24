@@ -12,10 +12,25 @@
  * @module plan-usage-latest
  */
 
-import type { AntigravityPlanUsage } from '../usage-telemetry.js';
+import type { AntigravityPlanUsage, UsageWindow } from '../usage-telemetry.js';
 
 type PlanUsageSnapshot = Record<string, unknown> & { updatedAt?: number };
 let latest: PlanUsageSnapshot | null = null;
+
+/** Reset times of one window differ by moments between sources. */
+const SAME_WINDOW_MS = 5 * 60_000;
+
+/**
+ * A statusline repeats the numbers of its session's last answer, however long ago that was. Usage only
+ * grows until the reset, so of two reports of one window the higher is the newer.
+ */
+function newerWindow(known: UsageWindow | undefined, reported: UsageWindow | undefined): UsageWindow | undefined {
+  if (!known || known.resetAt <= Date.now()) return reported;
+  if (!reported) return known;
+  const later = reported.resetAt - known.resetAt;
+  if (Math.abs(later) <= SAME_WINDOW_MS) return reported.usedPercentage >= known.usedPercentage ? reported : known;
+  return later > 0 ? reported : known;
+}
 
 export function setLatestPlanUsage(value: Record<string, unknown>): Record<string, unknown> {
   // Replace the Claude windows and retain the other providers.
@@ -35,8 +50,14 @@ export function setLatestPlanUsage(value: Record<string, unknown>): Record<strin
 export function setLatestStatusLinePlanUsage(value: Record<string, unknown>): Record<string, unknown> {
   // The poll owns the Claude plan name and Fable window. Statusline reports update the general windows.
   const { fableWeekly, planName } = latest ?? {};
+  const window = (key: 'fiveHour' | 'sevenDay') => {
+    const newer = newerWindow(latest?.[key] as UsageWindow | undefined, value[key] as UsageWindow | undefined);
+    return newer ? { [key]: newer } : {};
+  };
   return setLatestPlanUsage({
     ...value,
+    ...window('fiveHour'),
+    ...window('sevenDay'),
     ...(fableWeekly !== undefined ? { fableWeekly } : {}),
     ...(planName !== undefined ? { planName } : {}),
   });
