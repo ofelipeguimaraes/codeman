@@ -104,13 +104,13 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
   If every topic disappears at once, no session is closed.
 - **Commands**, in the alert language; the bot's menu lists them:
 
-  | Language   | Close the session and delete its topic | Claude Code and Codex usage |
-  | ---------- | -------------------------------------- | --------------------------- |
-  | Portuguese | `/fechar`, `/encerrar`                 | `/uso`                      |
-  | English    | `/close`, `/end`                       | `/usage`                    |
-  | Chinese    | `/close`, `/end`, `/关闭`, `/结束`     | `/usage`, `/用量`           |
+  | Language         | Close the session and delete its topic | Claude Code and Codex usage |
+  | ---------------- | -------------------------------------- | --------------------------- |
+  | Portuguese       | `/fechar`                              | `/uso`                      |
+  | English, Chinese | `/close`                               | `/usage`                    |
 
-  Any other `/command` is typed into the session. Usage also works in the main chat. In English and
+  Any other `/command` is typed into the session. While Telegram refuses the bot's messages, it reacts
+  with 👀 instead of answering. Usage also works in the main chat. In English and
   Chinese, `/usage` is answered by the bot, not by Claude Code.
 - A reply that waited more than 10 minutes because Codeman was down is not typed.
 

@@ -2607,7 +2607,7 @@ window.CodemanPtBr = Object.freeze({
   'Telegram chat ID': 'ID do chat do Telegram',
   'One topic per session': 'Um tópico por sessão',
   "Each session gets a topic in the bot's private chat. What you write or say there is typed into the session. Closing a session deletes its topic. In the topic, the close command closes the session and usage shows your plan limits; the bot's menu lists both.":
-    'Cada sessão ganha um tópico na conversa privada com o bot. O que você escrever ou falar ali entra na sessão. Fechar a sessão apaga o tópico. No tópico, /fechar ou /encerrar fecha a sessão e /uso mostra o uso dos planos.',
+    'Cada sessão ganha um tópico na conversa privada com o bot. O que você escrever ou falar ali entra na sessão. Fechar a sessão apaga o tópico. No tópico, /fechar fecha a sessão e /uso mostra o uso dos planos.',
   'Topics work only in the private chat with the bot, not in groups.':
     'Os tópicos funcionam só na conversa privada com o bot, não em grupos.',
   'Topic mode is off for this bot. Turn it on in the bot settings in @BotFather.':

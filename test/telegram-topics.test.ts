@@ -290,10 +290,8 @@ describe('commands', () => {
 
   it.each([
     ['pt-BR', '/fechar'],
-    ['pt-BR', '/encerrar@some_bot'],
+    ['pt-BR', '/Fechar@some_bot'],
     ['en', '/close'],
-    ['en', '/End'],
-    ['zh-CN', '/关闭'],
     ['zh-CN', '/close'],
   ] as const)('in %s, %s closes only its session and deletes the topic', async (language, text) => {
     bridge = speaking(language);
@@ -314,8 +312,14 @@ describe('commands', () => {
     inTopic('/usage');
     inTopic('/fechar o arquivo');
     inTopic('/toString');
-    await until(() => sendInput.mock.calls.length === 3);
-    expect(sendInput.mock.calls.map((c) => c[1])).toEqual(['/usage\r', '/fechar o arquivo\r', '/toString\r']);
+    inTopic('/encerrar');
+    await until(() => sendInput.mock.calls.length === 4);
+    expect(sendInput.mock.calls.map((c) => c[1])).toEqual([
+      '/usage\r',
+      '/fechar o arquivo\r',
+      '/toString\r',
+      '/encerrar\r',
+    ]);
     expect(closeSession).not.toHaveBeenCalled();
   });
 
@@ -326,6 +330,19 @@ describe('commands', () => {
     await until(() => tg.sent().length === 2);
     expect(tg.sent()[0].text).toMatch(/Não há sessão/);
     expect(closeSession).not.toHaveBeenCalled();
+  });
+
+  it('reacts to a command when Telegram takes no words', async () => {
+    bridge = make({
+      fetchImpl: async (url, init) =>
+        String(url).endsWith('/sendMessage')
+          ? Response.json({ ok: false, parameters: { retry_after: 900 } }, { status: 429 })
+          : tg.fetch(url as URL, init as RequestInit),
+    });
+    await ready();
+    tg.push({ text: '/fechar' });
+    await until(() => tg.sent('setMessageReaction').length);
+    expect(tg.sent('setMessageReaction')[0].reaction).toEqual([{ type: 'emoji', emoji: '👀' }]);
   });
 
   it('says so when the topic could not be deleted yet', async () => {
@@ -350,13 +367,13 @@ describe('commands', () => {
     expect(tg.sent('setMyCommands')).toHaveLength(1);
     expect(tg.sent('setMyCommands')[0]).toMatchObject({
       scope: { type: 'chat', chat_id: CHAT },
-      commands: [{ command: 'close' }, { command: 'end' }, { command: 'usage' }],
+      commands: [{ command: 'close' }, { command: 'usage' }],
     });
     language = 'pt-BR';
     await bridge.reload();
     await until(() => tg.sent('setMyCommands').length === 2);
     const names = tg.sent('setMyCommands')[1].commands.map((c: { command: string }) => c.command);
-    expect(names).toEqual(['fechar', 'encerrar', 'uso']);
+    expect(names).toEqual(['fechar', 'uso']);
   });
 
   it('answers usage where it was asked, the main chat included', async () => {

@@ -66,11 +66,11 @@ const CONFIRM_GONE_MS = 3000;
 const DIALOG_DEDUPE_MS = 10_000;
 
 type CommandAction = 'close' | 'usage';
-/** Telegram's menu takes only a-z, 0-9 and _, so a name outside that works typed but is not listed. */
+/** One name per action. Telegram's menu takes only a-z, 0-9 and _. */
 const COMMANDS: Record<AlertLanguage, Record<string, CommandAction>> = {
-  'pt-BR': { fechar: 'close', encerrar: 'close', uso: 'usage' },
-  en: { close: 'close', end: 'close', usage: 'usage' },
-  'zh-CN': { close: 'close', end: 'close', usage: 'usage', 关闭: 'close', 结束: 'close', 用量: 'usage' },
+  'pt-BR': { fechar: 'close', uso: 'usage' },
+  en: { close: 'close', usage: 'usage' },
+  'zh-CN': { close: 'close', usage: 'usage' },
 };
 
 const TEXT: Record<AlertLanguage, Record<string, string>> = {
@@ -579,9 +579,10 @@ export class TelegramTopics {
     const language = this.deps.config().language;
     if (!this.active || this.menuFor === language) return;
     this.menuFor = language;
-    const commands = Object.entries(COMMANDS[language])
-      .filter(([command]) => /^[a-z0-9_]+$/.test(command))
-      .map(([command, action]) => ({ command, description: this.say(`${action}Help`) }));
+    const commands = Object.entries(COMMANDS[language]).map(([command, action]) => ({
+      command,
+      description: this.say(`${action}Help`),
+    }));
     const scope = { type: 'chat', chat_id: Number(this.deps.config().chatId) };
     await this.api.call('setMyCommands', { commands, scope }).catch(() => {
       this.menuFor = ''; // the commands work without the menu; the next save or start tries again
@@ -814,6 +815,20 @@ export class TelegramTopics {
         ...this.target(m.message_thread_id),
         text,
         reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true },
+      })
+      .catch((err: unknown) => {
+        // Refusals are per method: a reaction still shows the message arrived when words are not accepted.
+        if (err instanceof TelegramApiError && err.status === 429) return this.react(m, '👀');
+        return undefined;
+      });
+  }
+
+  private async react(m: TelegramMessage, emoji: string): Promise<void> {
+    await this.api
+      .call('setMessageReaction', {
+        chat_id: m.chat.id,
+        message_id: m.message_id,
+        reaction: [{ type: 'emoji', emoji }],
       })
       .catch(() => undefined);
   }
@@ -1054,6 +1069,7 @@ export class TelegramTopics {
 
   private async closeByCommand(m: TelegramMessage, sessionId: string | undefined): Promise<void> {
     const own = m.message_thread_id ?? 0;
+    console.log(`[Telegram] Close command: ${sessionId ?? (own ? 'topic without a session' : 'main chat')}`);
     if (!sessionId) {
       this.setups.delete(own); // also the way out of a choice nobody wants to finish
       return this.tell(m, this.say('noSession'));
@@ -1131,13 +1147,7 @@ export class TelegramTopics {
     const keys = /^\d\r$/.test(line) && this.deps.awaitingChoice(sessionId) ? line.slice(0, -1) : line;
     if (!(await this.deps.sendInput(sessionId, keys).catch(() => false))) return this.tell(first, this.say('gone'));
     this.deps.replyTyped?.(sessionId);
-    await this.api
-      .call('setMessageReaction', {
-        chat_id: first.chat.id,
-        message_id: first.message_id,
-        reaction: [{ type: 'emoji', emoji: '👍' }],
-      })
-      .catch(() => undefined);
+    await this.react(first, '👍');
   }
 
   private async saveFiles(sessionId: string, files: { file: TelegramFile; name: string }[]): Promise<string[]> {
