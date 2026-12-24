@@ -688,6 +688,8 @@ export class WebServer extends EventEmitter {
   private readonly claudeUsageState: ClaudeUsageState = {};
   /** Last successful read of each plan, epoch ms. */
   private readonly planUsageReadAt = { claude: 0, codex: 0 };
+  /** The account's own answer. A statusline report from an idle session can put older numbers over it in the chip. */
+  private claudeReading: StatusTelemetry | null = null;
   /** Two-way Telegram topics (one per session); switched on in telegram-alerts.json. Started after the restore. */
   private telegramTopics = new TelegramTopics({
     configDir: getDataDir(),
@@ -3771,7 +3773,8 @@ export class WebServer extends EventEmitter {
     ]);
     const latest = getLatestPlanUsage() as (StatusTelemetry & { codex?: StatusTelemetry | null }) | null;
     const old = Date.now() - readAt.claude > PLAN_USAGE_OLD_MS;
-    return { claude: latest && { ...latest, old }, codex: latest?.codex ?? null };
+    const claude = this.claudeReading ?? latest;
+    return { claude: claude && { ...claude, old }, codex: latest?.codex ?? null };
   }
 
   /** The timers' reads. The setting that shows the chip is also the switch for collecting. */
@@ -3808,7 +3811,10 @@ export class WebServer extends EventEmitter {
       const { usage, planName } = await readClaudePlanUsage(fetch, this.claudeUsageState);
       const snapshot = usage ? setLatestPlanUsage({ ...usage, planName }) : setLatestClaudePlanName(planName);
       if (snapshot) this.publishPlanUsage(snapshot);
-      if (usage) this.planUsageReadAt.claude = Date.now();
+      if (usage) {
+        this.claudeReading = { ...usage, planName };
+        this.planUsageReadAt.claude = Date.now();
+      }
       return usage !== null;
     });
   }

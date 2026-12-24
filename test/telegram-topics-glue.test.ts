@@ -95,4 +95,9 @@ it('answers usage from a recent reading, and reads again only when it has none',
   expect(s.refreshClaudePlanUsage).toHaveBeenCalledOnce();
   s.planUsageReadAt.claude = Date.now() - 3_600_000;
   expect((await deps.usage()).claude).toMatchObject({ old: true });
+
+  // An idle session's statusline must not put its older numbers over the account's answer.
+  s.claudeReading = { sevenDay: { usedPercentage: 41, resetAt: 1 } };
+  setLatestPlanUsage({ sevenDay: { usedPercentage: 36, resetAt: 1 } });
+  expect((await deps.usage()).claude.sevenDay.usedPercentage).toBe(41);
 });
