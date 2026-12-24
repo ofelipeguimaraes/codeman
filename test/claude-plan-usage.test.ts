@@ -95,6 +95,39 @@ describe('Claude plan usage', () => {
     expect(await readClaudePlanUsage(fetchImpl as typeof fetch)).toEqual({ planName: 'Max 20x', usage: null });
   });
 
+  it('asks nothing until a refusal ends, and reads the plan name once an hour', async () => {
+    login('tok-ok', Date.now() + 48 * 3_600_000, { subscriptionType: 'pro' });
+    let refuse = false;
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.endsWith('/profile')
+        ? new Response(JSON.stringify({ organization: { plan_display_name: 'Ultra' } }))
+        : refuse
+          ? new Response('', { status: 429, headers: { 'retry-after': '1800' } })
+          : new Response(JSON.stringify({ five_hour: { utilization: 42, resets_at: '2027-11-30T08:00:00Z' } }))
+    );
+    const state = {};
+    const read = () => readClaudePlanUsage(fetchImpl as unknown as typeof fetch, state);
+    const start = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      await read();
+      expect(await read()).toMatchObject({ planName: 'Ultra', usage: { fiveHour: { usedPercentage: 42 } } });
+      expect(fetchImpl).toHaveBeenCalledTimes(3); // 2 usage, 1 profile
+      refuse = true;
+      await read();
+      expect(await read()).toEqual({ planName: 'Ultra', usage: null });
+      expect(fetchImpl).toHaveBeenCalledTimes(4);
+      refuse = false;
+      clock.mockReturnValue(start + 1_801_000);
+      expect((await read()).usage).not.toBeNull();
+      clock.mockReturnValue(start + 3_601_000);
+      await read();
+      expect(fetchImpl.mock.calls.filter(([url]) => url.endsWith('/profile'))).toHaveLength(2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('maps five_hour and seven_day to the chip windows', () => {
     const t = parseClaudeUsage({
       five_hour: { utilization: 10, resets_at: '2026-11-30T08:00:00+00:00' },

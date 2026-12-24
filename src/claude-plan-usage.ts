@@ -11,7 +11,8 @@
  *     same tool Claude Code uses, so no permission dialog appears)
  *
  * It never refreshes or rewrites the login: an expired token just skips the poll until Claude
- * Code renews it. Only normalized quota windows and the plan name reach the chip.
+ * Code renews it. A refusal (429) is respected until the time given, and the plan name, which hardly ever
+ * changes, is read once an hour. Only normalized quota windows and the plan name reach the chip.
  */
 
 import { execFile } from 'node:child_process';
@@ -21,6 +22,10 @@ import type { StatusTelemetry, UsageWindow } from './usage-telemetry.js';
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 const PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile';
+const PROFILE_TTL_MS = 60 * 60_000;
+/** When a refusal does not say how long. */
+const DEFAULT_REFUSAL_MS = 15 * 60_000;
+const MAX_REFUSAL_MS = 24 * 60 * 60_000;
 const KEYCHAIN_SERVICE = 'Claude Code-credentials';
 
 function readKeychain(): Promise<string | null> {
@@ -70,10 +75,29 @@ function claudePlanName({
   }
 }
 
+/** What one reader remembers between reads; the server keeps one for its lifetime. */
+export interface ClaudeUsageState {
+  refusedUntil?: number;
+  profile?: { token: string; planName: string; at: number };
+}
+
+function noteRefusal(res: Response, state: ClaudeUsageState): void {
+  if (res.status !== 429) return;
+  const header = res.headers.get('retry-after') ?? '';
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  const wait = Number.isFinite(ms) && ms > 0 ? Math.min(ms, MAX_REFUSAL_MS) : DEFAULT_REFUSAL_MS;
+  state.refusedUntil = Math.max(state.refusedUntil ?? 0, Date.now() + wait);
+}
+
 /** A login's cached tier can lag behind upgrades; prefer the current account profile. */
-async function readProfilePlanName(fetchImpl: typeof fetch, init: RequestInit): Promise<string | undefined> {
+async function readProfilePlanName(
+  fetchImpl: typeof fetch,
+  init: RequestInit,
+  state: ClaudeUsageState
+): Promise<string | undefined> {
   try {
     const res = await fetchImpl(PROFILE_URL, init);
+    noteRefusal(res, state);
     if (!res.ok) return undefined;
     const profile = (await res.json()) as {
       organization?: { plan_display_name?: unknown; organization_type?: unknown; rate_limit_tier?: unknown };
@@ -149,23 +173,30 @@ export function parseClaudeUsage(body: unknown): StatusTelemetry | null {
 
 /** Read the plan from Claude's login even when its usage endpoint is temporarily unavailable. */
 export async function readClaudePlanUsage(
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  state: ClaudeUsageState = {}
 ): Promise<{ planName: string | undefined; usage: StatusTelemetry | null }> {
   const login = await readClaudeLogin();
   let planName = login ? claudePlanName(login) : undefined;
   let usage: StatusTelemetry | null = null;
   if (!login?.accessToken) return { planName, usage };
+  const known = state.profile?.token === login.accessToken ? state.profile : undefined;
+  if ((state.refusedUntil ?? 0) > Date.now()) return { planName: known?.planName ?? planName, usage };
   const init = {
     headers: { Authorization: `Bearer ${login.accessToken}`, 'anthropic-beta': 'oauth-2025-04-20' },
     signal: AbortSignal.timeout(15_000),
   };
-  const profilePlanName = readProfilePlanName(fetchImpl, init);
+  const fresh = known && Date.now() - known.at < PROFILE_TTL_MS;
+  const profilePlanName = fresh ? undefined : readProfilePlanName(fetchImpl, init, state);
   try {
     const res = await fetchImpl(USAGE_URL, init);
+    noteRefusal(res, state);
     if (res.ok) usage = parseClaudeUsage(await res.json());
   } catch {
     // An existing quota can still be updated by the statusline or the next account poll.
   }
-  planName = (await profilePlanName) ?? planName;
+  const read = await profilePlanName;
+  if (read) state.profile = { token: login.accessToken, planName: read, at: Date.now() };
+  planName = read ?? known?.planName ?? planName;
   return { planName, usage };
 }

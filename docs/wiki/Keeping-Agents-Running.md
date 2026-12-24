@@ -130,7 +130,9 @@ setting when it spawns the session, never written to disk, which posts Claude's 
 limit data back to Codeman. Your own status line (project-local, project, then
 `~/.claude/settings.json`) is wrapped and printed through, and a `claude` you run by hand
 outside Codeman sees nothing of it. Workspaces an older Codeman wrote the exporter into are
-cleaned up the first time a session starts there. Codex limits come from a read-only poll of
+cleaned up the first time a session starts there. Codeman also reads the Claude limits from
+Anthropic every 10 minutes with Claude Code's own login, and waits as long as asked when refused.
+Plan Usage Limits off stops the Claude and Codex reads. Codex limits come from a read-only poll of
 its own app-server, and the Copilot quota from a read-only request to `api.github.com` every
 10 minutes with Copilot's own token (on by default; Plan Usage Limits off stops it). The
 Antigravity limits are read every 5 minutes from a running Antigravity language server on this
