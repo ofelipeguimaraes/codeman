@@ -367,13 +367,14 @@ describe('commands', () => {
     expect(tg.sent('setMyCommands')).toHaveLength(1);
     expect(tg.sent('setMyCommands')[0]).toMatchObject({
       scope: { type: 'chat', chat_id: CHAT },
-      commands: [{ command: 'close' }, { command: 'usage' }],
     });
+    expect(tg.sent('setMyCommands')[0].commands).toHaveLength(14);
     language = 'pt-BR';
     await bridge.reload();
     await until(() => tg.sent('setMyCommands').length === 2);
     const names = tg.sent('setMyCommands')[1].commands.map((c: { command: string }) => c.command);
-    expect(names).toEqual(['fechar', 'uso']);
+    expect(names).toContain('sessoes');
+    for (const name of names) expect(name).toMatch(/^[a-z0-9_]{1,32}$/);
   });
 
   it('answers usage where it was asked, the main chat included', async () => {
@@ -419,7 +420,220 @@ describe('commands', () => {
       ].join('\n')
     );
     expect(usageText(report, 'en', now)).toContain('🟢 5 hours: **42%** used');
+    const left = usageText(report, 'pt-BR', now, 'remaining');
+    expect(left).toContain('🟢 5 horas: **58%** restante\n`▰▰▰▰▰▰▱▱▱▱`');
+    expect(left).toContain('🔴 Semana: **9%** restante');
     expect(usageText(report, 'zh-CN', now)).toContain('每周');
+  });
+});
+
+describe('commands that act on a session', () => {
+  let info: any;
+  let extra: Partial<TelegramTopicsDeps>;
+  const inTopic = (text: string, more = {}) => tg.push({ message_thread_id: threadOf('w2-app'), text, ...more });
+  const said = (re: RegExp) => until(() => tg.sent().some((p) => re.test(p.text)));
+  const rename = vi.fn(async (_id: string, name: string) => ((open[1].name = `w2-app: ${name}`), true));
+  const typed = () => sendInput.mock.calls.map((c) => c[1]);
+
+  beforeEach(async () => {
+    info = { phase: 'idle', agent: 'Claude Code', modelByName: true, clearCommand: '/clear', model: 'Opus 5.6', activeAt: Date.now() - 600_000 };
+    extra = { info: () => info, lastAnswer: async () => 'Pronto, **corrigi**.', screen: () => '1. gpt\n2. mini', rename };
+    bridge = make(extra);
+    await ready();
+  });
+
+  it('lists the sessions, the status and the help', async () => {
+    tg.push({ text: '/sessoes' });
+    await said(/Sessões abertas<\/b> · 2[^]*Parada<\/b> \(2\)[^]*w2-app[^]*há 1\d min/);
+    info.context = { tokens: 50_000, windowSize: 200_000 };
+    inTopic('/status');
+    await said(/Modelo: Opus 5\.6\n📚 Contexto: 25% usado \(50k \/ 200k\)/);
+    inTopic('/ajuda');
+    await said(/\/silenciar\n/);
+    expect(typed()).toEqual([]);
+  });
+
+  it('shows the last answer of the agent, or says there is none', async () => {
+    inTopic('/tela');
+    await said(/Última resposta<\/b>\n\nPronto, <b>corrigi<\/b>/);
+    extra.lastAnswer = async () => undefined;
+    await settle();
+    bridge.stop();
+    bridge = make(extra);
+    await bridge.start();
+    inTopic('/tela');
+    await said(/Ainda não há resposta/);
+  });
+
+  it('interrupts without closing', async () => {
+    info.phase = 'working';
+    sendInput.mockImplementation(async () => ((info.phase = 'idle'), true));
+    inTopic('/parar');
+    await said(/Interrompi o agente/);
+    expect(typed()).toEqual(['\x1b']);
+    expect(closeSession).not.toHaveBeenCalled();
+  });
+
+  it('starts over only after a yes, and never while the agent works or waits', async () => {
+    inTopic('/limpar');
+    await said(/Começar uma conversa nova[^]*1\. Sim[^]*0\. Cancelar/);
+    inTopic('0');
+    await said(/Cancelado/);
+    inTopic('/limpar');
+    inTopic('1');
+    await said(/Conversa nova iniciada/);
+    expect(typed()).toEqual(['/clear\r']);
+    info.phase = 'working';
+    inTopic('/compactar');
+    await said(/está trabalhando[^]*\/parar/);
+    awaiting = true;
+    inTopic('/limpar');
+    await said(/esperando uma resposta sua/);
+    expect(typed()).toEqual(['/clear\r']);
+  });
+
+  it('forgets its question when words, or a dialog of the agent, come instead', async () => {
+    transcribe.mockResolvedValueOnce('mais uma coisa');
+    inTopic('/limpar');
+    tg.push({ message_thread_id: threadOf('w2-app'), voice: { file_id: 'v' } });
+    inTopic('1');
+    await until(() => typed().length === 2);
+    expect(typed()).toEqual(['mais uma coisa\r', '1\r']);
+    sendInput.mockClear();
+    inTopic('/limpar');
+    inTopic('espera');
+    inTopic('1');
+    await until(() => typed().length === 2);
+    expect(typed()).toEqual(['espera\r', '1\r']);
+    inTopic('/limpar');
+    await until(() => tg.sent().filter((p) => /Sim, começar/.test(p.text)).length === 2);
+    await bridge.notifyDialog(open[1], () => 'Allow?');
+    awaiting = true;
+    inTopic('1');
+    await until(() => typed().length === 3);
+    expect(typed()[2]).toBe('1');
+  });
+
+  it('compacts, and uses the words Codex knows', async () => {
+    Object.assign(info, { modelByName: false, clearCommand: '/new' });
+    inTopic('/compactar');
+    inTopic('/limpar');
+    inTopic('1');
+    await until(() => typed().length === 2);
+    expect(typed()).toEqual(['/compact\r', '/new\r']);
+  });
+
+  it('changes the model by number or by name, and types nothing that is not a name', async () => {
+    sendInput.mockImplementation(async (_id, text: string) => ((info = { ...info, model: text.trim() }), true));
+    inTopic('/modelo');
+    await said(/Modelo em uso: Opus 5\.6[^]*1\. Fable[^]*3\. Sonnet/);
+    inTopic('3');
+    await said(/✅ Modelo em uso: \/model sonnet\nO Claude Code também/);
+    inTopic('/modelo opus[1m]');
+    inTopic('/modelo x; rm -rf');
+    await said(/Não reconheci/);
+    expect(typed()).toEqual(['/model sonnet\r', '/model opus[1m]\r']);
+  });
+
+  it("shows Codex's own list and picks from it with the number alone", async () => {
+    Object.assign(info, { modelByName: false, clearCommand: '/new' });
+    inTopic('/modelo');
+    await said(/<pre>1\. gpt\n2\. mini<\/pre>/);
+    inTopic('2');
+    await until(() => typed().length === 2);
+    inTopic('obrigado');
+    inTopic('2');
+    await until(() => typed().length === 4);
+    expect(typed()).toEqual(['/model\r', '2', 'obrigado\r', '2\r']);
+  });
+
+  it('renames the session and its topic', async () => {
+    inTopic('/renomear');
+    await said(/Escreva o nome novo/);
+    inTopic('/renomear Nota fiscal');
+    await said(/Novo nome: Nota fiscal/);
+    expect(threadOf('Nota fiscal')).toBeDefined();
+    expect(rename).toHaveBeenCalledExactlyOnceWith('s2', 'Nota fiscal');
+  });
+
+  it('pauses the alerts of one session, across restarts, except what Telegram asked', async () => {
+    inTopic('/silenciar 2h');
+    await said(/pausados por 2 h/);
+    expect([bridge.isMuted('s1'), bridge.isMuted('s2')]).toEqual([false, true]);
+    bridge.stop();
+    let owed = false;
+    bridge = make({ ...extra, owed: () => owed });
+    await bridge.start();
+    expect(bridge.isMuted('s2')).toBe(true);
+    const dialogs = () => tg.sent().filter((p) => /Precisa da sua resposta/.test(p.text)).length;
+    await bridge.notifyDialog(open[1], () => 'x');
+    expect(dialogs()).toBe(0);
+    owed = true;
+    await bridge.notifyDialog(open[1], () => 'x');
+    expect(dialogs()).toBe(1);
+    inTopic('/silenciar sempre');
+    await said(/Não entendi o tempo/);
+    inTopic('/silenciar 0');
+    await said(/ligados de novo/);
+    expect(bridge.isMuted('s2')).toBe(false);
+  });
+
+  it('opens a new session from the topic of another, which keeps its own', async () => {
+    const openSession = vi.fn(async (_agent, caseName, title, claim) => {
+      const session = { id: 's9', name: `w1-${caseName}: ${title}` };
+      claim(session.name);
+      open.push(session);
+      await bridge.sessionSeen(session, true);
+      return { id: 's9' };
+    });
+    await settle();
+    bridge.stop();
+    bridge = make({
+      ...extra,
+      openOptions: async () => ({ agents: [{ id: 'claude', label: 'Claude Code' }], cases: ['site'] }),
+      openSession: openSession as never,
+    });
+    await bridge.start();
+    const thread = threadOf('w2-app');
+    inTopic('/nova Corrigir login');
+    await said(/Qual agente[^]*0\. Cancelar/);
+    inTopic('1');
+    inTopic('1');
+    await said(/Continue no tópico “Corrigir login”/);
+    expect(openSession.mock.calls[0].slice(0, 3)).toEqual(['claude', 'site', 'Corrigir login']);
+    expect(threadOf('Corrigir login')).not.toBe(thread);
+    expect(threadOf('w2-app')).toBe(thread);
+    inTopic('/nova');
+    await until(() => tg.sent().filter((p) => /Qual agente/.test(p.text)).length === 2);
+    inTopic('segue com a tarefa');
+    await until(() => typed().length);
+    expect(sendInput.mock.calls).toEqual([['s2', 'segue com a tarefa\r']]);
+  });
+
+  it('reopens a session closed lately, once', async () => {
+    const closed = { id: 's2', name: 'w2-app', mode: 'claude', agent: 'Claude Code', dir: '/x/app', conversation: 'c1', closedAt: Date.now() };
+    const reopenSession = vi.fn(async (c, claim) => {
+      claim(c.name);
+      open.push({ id: 's9', name: c.name });
+      await bridge.sessionSeen({ id: 's9', name: c.name }, true);
+      return { id: 's9', startedOver: true };
+    });
+    await settle();
+    bridge.stop();
+    bridge = make({ ...extra, reopenSession: reopenSession as never });
+    await bridge.start();
+    tg.push({ text: '/retomar' });
+    await said(/Nenhuma sessão fechada/);
+    open.pop();
+    await bridge.sessionDeleted('s2', closed);
+    tg.push({ text: '/retomar' });
+    await said(/1\. w2-app · fechada há 1 min/);
+    tg.push({ text: '1' });
+    await said(/Sessão aberta: w2-app\nClaude Code · app\n⚠️ Não encontrei a conversa anterior/);
+    expect(reopenSession.mock.calls[0][0]).toEqual(closed);
+    await until(() => threadOf('w2-app'));
+    tg.push({ text: '/retomar' });
+    await until(() => tg.sent().filter((p) => /Nenhuma sessão fechada/.test(p.text)).length === 2);
   });
 });
 

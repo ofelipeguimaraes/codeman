@@ -47,7 +47,54 @@ it('deletes the topic on a real close only, and a deleted topic closes like the 
   await s.cleanupSession('gone', false);
   expect(topics.sessionDeleted).not.toHaveBeenCalled();
   await deps.closeSession('gone');
-  expect(topics.sessionDeleted).toHaveBeenCalledWith('gone');
+  expect(topics.sessionDeleted).toHaveBeenCalledWith('gone', undefined);
+});
+
+it('keeps what it takes to reopen a used session, and opens its conversation again', async () => {
+  const { s, deps } = server();
+  const session = { id: 'a', name: 'w1-app', mode: 'claude', workingDir: '/x/app', lastSubmitAt: 1, claudeSessionId: 'c1' };
+  expect(s.closedForTelegram(session)).toMatchObject({ id: 'a', dir: '/x/app', conversation: 'c1' });
+  for (const other of [{ lastSubmitAt: 0 }, { parentSessionId: 'p' }, { mode: 'shell' }, { remote: {} }, { docker: {} }]) {
+    expect(s.closedForTelegram({ ...session, ...other })).toBeUndefined();
+  }
+
+  const seen: any[] = [];
+  let made: any = { id: 'n', resumeSessionId: 'c1' };
+  s.app = {
+    inject: async (req: any) => {
+      seen.push([req.method, req.url, req.payload]);
+      return { json: () => (req.url === '/api/sessions' ? { success: true, data: { session: made } } : { success: true }) };
+    },
+  };
+  const closed = s.closedForTelegram(session);
+  expect(await deps.reopenSession(closed, () => true)).toEqual({ id: 'n', startedOver: false });
+  expect(seen).toEqual([
+    ['POST', '/api/sessions', { workingDir: '/x/app', name: 'w1-app', mode: 'claude', resumeSessionId: 'c1' }],
+    ['POST', '/api/sessions/n/interactive', {}],
+  ]);
+  await deps.reopenSession({ ...closed, mode: 'codex', conversation: 't1' }, () => true);
+  expect(seen[2][2]).toMatchObject({ mode: 'codex', codexConfig: { resumeSessionId: 't1' } });
+  made = { id: 'n' };
+  expect(await deps.reopenSession(closed, () => true)).toEqual({ id: 'n', startedOver: true });
+  expect(await deps.reopenSession(closed, () => false)).toHaveProperty('error');
+});
+
+it('renames keeping the prefix of the tab, and tells the state of a session', async () => {
+  const { s, deps } = server();
+  const session: any = {
+    id: 'a', name: 'w1-app: Velho', mode: 'claude', workingDir: '/x/app', isWorking: false, isBusy: () => false,
+    activeTools: [], taskStats: { running: 0 }, contextReport: { tokens: 5, windowSize: 10 }, lastActivityAt: 7,
+  };
+  s.sessions.set('a', session);
+  s.app = { inject: vi.fn(async (req: any) => ({ json: () => ({ success: true, data: { name: req.payload.name } }) })) };
+  expect(await deps.rename('a', 'Novo')).toBe(true);
+  expect(s.app.inject.mock.calls[0][0]).toMatchObject({ method: 'PUT', payload: { name: 'w1-app: Novo' } });
+  expect(deps.info('a')).toMatchObject({ phase: 'idle', agent: 'Claude Code', modelByName: true, clearCommand: '/clear', folder: 'app', activeAt: 7 });
+  session.isWorking = true;
+  expect(deps.info('a').phase).toBe('working');
+  session.screenBlocked = true;
+  expect(deps.info('a').phase).toBe('waiting');
+  expect(deps.info('zz')).toBeUndefined();
 });
 
 it('offers the agents that answer and the cases, and starts a session through quick-start with our own login', async () => {

@@ -22,10 +22,10 @@ opening the session.
 
 The tab itself changes state:
 
-| State                | Meaning                                                    |
-| -------------------- | ---------------------------------------------------------- |
-| Yellow, blinking     | The agent is waiting for input from you.                    |
-| Red, blinking        | A question or permission prompt is blocking the session.    |
+| State            | Meaning                                                  |
+| ---------------- | -------------------------------------------------------- |
+| Yellow, blinking | The agent is waiting for input from you.                 |
+| Red, blinking    | A question or permission prompt is blocking the session. |
 
 These are a steady colour with a pulse layered on top, not a blink to transparent, so a tab
 needing attention looks that way at every point in the cycle.
@@ -34,7 +34,7 @@ They survive a reload. The alert state is re-seeded from the server on page load
 reloading the dashboard while a permission dialog is blocking a session does not leave you
 with a normal-looking tab.
 
-For Claude sessions, these come from Claude Code's hooks and are precise about *why* the
+For Claude sessions, these come from Claude Code's hooks and are precise about _why_ the
 session stopped; DeepSeek Harness sessions report the same states themselves. Codex has no
 hooks, but its dialogs are distinctive enough to read off the screen, so a Codex session
 waiting on an approval, a question or the "Trust this folder?" prompt turns red too, and
@@ -104,14 +104,31 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
   If every topic disappears at once, no session is closed.
 - **Commands**, in the alert language; the bot's menu lists them:
 
-  | Language         | Close the session and delete its topic | Claude Code and Codex usage |
-  | ---------------- | -------------------------------------- | --------------------------- |
-  | Portuguese       | `/fechar`                              | `/uso`                      |
-  | English, Chinese | `/close`                               | `/usage`                    |
+  | Portuguese          | English, Chinese | What it does                                                                   |
+  | ------------------- | ---------------- | ------------------------------------------------------------------------------ |
+  | `/sessoes`          | `/sessions`      | Open sessions: waiting for you, working or idle, and for how long              |
+  | `/status`           | `/status`        | Model, context used and idle time of this session                              |
+  | `/tela`             | `/screen`        | The agent's last answer                                                        |
+  | `/parar`            | `/stop`          | Interrupts the agent (Esc); the session stays open                             |
+  | `/nova [title]`     | `/new [title]`   | Opens a session: choose the agent and the case                                 |
+  | `/compactar`        | `/compact`       | Summarizes the conversation to free context                                    |
+  | `/limpar`           | `/clear`         | Starts a new conversation, after a confirmation                                |
+  | `/modelo [name]`    | `/model [name]`  | Changes the model; Claude Code also keeps it for new sessions                  |
+  | `/renomear <name>`  | `/rename <name>` | Renames the session and its topic                                              |
+  | `/silenciar [time]` | `/mute [time]`   | Pauses this session's alerts (`30m`, `2h`, `1d`; 1 hour if empty, `0` ends it) |
+  | `/retomar`          | `/resume`        | Reopens a session closed in the last 7 days, with its conversation             |
+  | `/uso`              | `/usage`         | Claude Code and Codex usage                                                    |
+  | `/fechar`           | `/close`         | Closes the session and deletes its topic                                       |
+  | `/ajuda`            | `/help`          | Lists the commands                                                             |
 
-  Any other `/command` is typed into the session. While Telegram refuses the bot's messages, it reacts
-  with 👀 instead of answering. Usage also works in the main chat. In English and
-  Chinese, `/usage` is answered by the bot, not by Claude Code.
+  Any other `/command` is typed into the session. When the bot asks something, answer with the number;
+  words go to the agent and drop the question. Sessions, new, resume, usage and help also work in the main
+  chat. Compact, clear and model wait for the agent to be idle. Codex shows its own list of models: answer
+  with the number. While a session is muted, what you ask from Telegram is still answered. While Telegram
+  refuses the bot's messages, it reacts with 👀 instead of answering.
+
+- **Plan usage in Telegram** (App Settings → Notifications → Telegram) chooses whether the usage command
+  shows how much of each limit is used or how much remains. The color follows what is used either way.
 - A reply that waited more than 10 minutes because Codeman was down is not typed.
 
 Only one program can read a bot's messages, so use a separate bot for each Codeman server. Whoever
@@ -167,7 +184,7 @@ Setup, in **App Settings → Notifications → Webhook**:
 
 1. Pick the **Service**. ntfy gets a title, a priority and a tag per urgency; Slack and
    Discord get a bold title line; **Generic JSON** posts `{ event, title, body, urgency,
-   sessionId, sessionName, host, at }`.
+sessionId, sessionName, host, at }`.
 2. Paste the **Webhook URL** and turn on **Send alerts to a webhook**.
 3. Press **Save**, either the group's own button or the main Settings Save, then **Send test**.
    Send test saves anything you changed first, so it always tests what is on screen.

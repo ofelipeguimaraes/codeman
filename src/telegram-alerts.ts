@@ -9,6 +9,7 @@ import {
   type Delivery,
   type TopicsConfig,
   type TelegramTopics,
+  type UsageMode,
 } from './telegram-topics.js';
 import type { WebhookFetch } from './webhook-notify.js';
 
@@ -21,6 +22,8 @@ interface TelegramConfig {
   language: AlertLanguage;
   /** One topic per session, with replies typed back (telegram-topics.ts). */
   topics: boolean;
+  /** How the usage command tells the plan limits. */
+  usageMode: UsageMode;
 }
 
 interface AlertSession {
@@ -58,7 +61,14 @@ export interface SessionAttention {
 }
 
 export const ALERT_LANGUAGES: readonly AlertLanguage[] = ['pt-BR', 'en', 'zh-CN'];
-const DEFAULT_CONFIG: TelegramConfig = { enabled: false, token: '', chatId: '', language: 'pt-BR', topics: false };
+const DEFAULT_CONFIG: TelegramConfig = {
+  enabled: false,
+  token: '',
+  chatId: '',
+  language: 'pt-BR',
+  topics: false,
+  usageMode: 'used',
+};
 const TOKEN = /^\d{1,20}:[A-Za-z0-9_-]{20,128}$/;
 const CHAT_ID = /^-?[1-9]\d{0,15}$/;
 const QUIET_MS = 30_000;
@@ -226,7 +236,7 @@ export class TelegramAlerts {
   private refusedUntil = 0;
   private stopped = false;
   /** Set by the server: posts an alert into its session's topic, with the CLI's last message. */
-  topics?: Pick<TelegramTopics, 'post' | 'reload' | 'state' | 'error'>;
+  topics?: Pick<TelegramTopics, 'post' | 'reload' | 'state' | 'error'> & Partial<Pick<TelegramTopics, 'isMuted'>>;
   answerFor?: (sessionId: string) => Promise<string | undefined>;
 
   constructor(
@@ -247,7 +257,8 @@ export class TelegramAlerts {
         const chatId = typeof raw?.chatId === 'string' && CHAT_ID.test(raw.chatId) ? raw.chatId : '';
         const language = isLanguage(raw?.language) ? raw.language : DEFAULT_CONFIG.language;
         const enabled = !!(token && chatId && raw?.enabled === true);
-        this.config = { token, chatId, language, enabled, topics: raw?.topics === true };
+        const usageMode = raw?.usageMode === 'remaining' ? 'remaining' : 'used';
+        this.config = { token, chatId, language, enabled, topics: raw?.topics === true, usageMode };
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
@@ -262,6 +273,7 @@ export class TelegramAlerts {
       chatId: this.config.chatId,
       language: this.config.language,
       topics: this.config.topics,
+      usageMode: this.config.usageMode,
       topicsState: this.topics?.state ?? 'off',
       topicsError: this.topics?.error ?? null,
       lastResult: this.lastResult,
@@ -270,8 +282,8 @@ export class TelegramAlerts {
 
   /** What the topics bridge runs on. A group chat never qualifies: its members could type into sessions. */
   topicsConfig(): TopicsConfig {
-    const { enabled, topics, token, chatId, language } = this.config;
-    return { active: enabled && topics && !chatId.startsWith('-'), token, chatId, language };
+    const { enabled, topics, token, chatId, language, usageMode } = this.config;
+    return { active: enabled && topics && !chatId.startsWith('-'), token, chatId, language, usageMode };
   }
 
   /** Why topics cannot be switched on with this bot, or undefined. */
@@ -373,6 +385,11 @@ export class TelegramAlerts {
    */
   askedFromTelegram(session: AlertSession): void {
     this.asked.set(session.id, session.lastSubmitAt);
+  }
+
+  /** Telegram asked this session something that is not answered yet. */
+  owes(sessionId: string): boolean {
+    return this.asked.has(sessionId);
   }
 
   private wasAsked(pending: PendingAlert): boolean {
@@ -615,8 +632,13 @@ export class TelegramAlerts {
   ): Promise<Delivery> {
     const target = this.config;
     const next = this.deliveryQueue.then(async () => {
+      const owed = !!about && this.owes(about.session.id); // `valid` settles it
       if (this.stopped || this.config !== target || !valid()) {
         return { ok: false, error: 'The message was cancelled because the Telegram settings changed.' } as const;
+      }
+      // Paused by the person. What they asked from Telegram is still answered.
+      if (about && !owed && this.topicsConfig().active && this.topics?.isMuted?.(about.session.id)) {
+        return { ok: true } as const;
       }
       const wait = Math.ceil((this.refusedUntil - Date.now()) / 1000);
       if (about && wait > 0) {

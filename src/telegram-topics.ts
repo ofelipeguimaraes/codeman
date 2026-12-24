@@ -18,8 +18,9 @@
  *     the bot refused for 15 hours (429, 2026-12-24), and with it every other program using the token.
  *     The check renames the topic to the name it already has, which leaves no trace in the chat and
  *     answers TOPIC_ID_INVALID once the topic is gone (measured 2026-12-23).
- *   - A command (`COMMANDS`) is obeyed only in the alert language and only alone in its message; any other
- *     `/word` belongs to the agent and is typed.
+ *   - A command (telegram-commands.ts) is obeyed only in the alert language; any other `/word` belongs to
+ *     the agent and is typed. A number answers the bot's own question first, and a dialog of the agent
+ *     drops that question.
  *   - An idle server makes no call but the long poll, and a method Telegram refused is left alone
  *     until the time it gave.
  *   - Closing a session is destructive, so it needs that exact answer twice, with topic mode still on,
@@ -42,6 +43,22 @@ import {
   tablesToCodeBlocks,
 } from './discord-bridge.js';
 import type { AlertLanguage } from './telegram-alerts.js';
+import {
+  CLAUDE_MODELS,
+  COMMAND_TEXT,
+  COMMANDS,
+  commandName,
+  duration,
+  helpText,
+  MODEL_NAME,
+  muteTime,
+  parseCommand,
+  sessionsText,
+  statusText,
+  type Command,
+  type CommandAction,
+  type SessionInfo,
+} from './telegram-commands.js';
 import type { StatusTelemetry, UsageWindow } from './usage-telemetry.js';
 import type { Recording } from './voice-transcription.js';
 import { TELEGRAM_RECEIVED_DIR } from './web/paste-image-gc.js';
@@ -65,19 +82,13 @@ const MAX_WAIT_SECONDS = 30;
 const CONFIRM_GONE_MS = 3000;
 const DIALOG_DEDUPE_MS = 10_000;
 
-type CommandAction = 'close' | 'usage';
-/** One name per action. Telegram's menu takes only a-z, 0-9 and _. */
-const COMMANDS: Record<AlertLanguage, Record<string, CommandAction>> = {
-  'pt-BR': { fechar: 'close', uso: 'usage' },
-  en: { close: 'close', usage: 'usage' },
-  'zh-CN': { close: 'close', usage: 'usage' },
-};
+/** A numbered question of the bot is forgotten after this: the number then goes to the agent. */
+const QUESTION_MS = 5 * 60_000;
+const CLOSED_KEPT = 9;
+const CLOSED_MS = 7 * 24 * 60 * 60_000;
 
 const TEXT: Record<AlertLanguage, Record<string, string>> = {
   'pt-BR': {
-    closeHelp: 'Fecha a sessão e apaga este tópico',
-    usageHelp: 'Mostra o uso do Claude Code e do Codex',
-    noSession: 'Não há sessão ligada a esta conversa. Envie o comando no tópico da sessão que você quer fechar.',
     closeFailed: 'Não consegui fechar a sessão. Tente de novo ou feche pelo Codeman.',
     closedLater: 'Sessão fechada. O Telegram ainda não apagou este tópico: vou tentar de novo sozinho.',
     usageTitle: 'Uso dos planos',
@@ -85,12 +96,10 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     sevenDay: 'Semana',
     fableWeekly: 'Fable (semana)',
     used: 'usado',
+    left: 'restante',
     resets: 'Renova em',
     noUsage: 'Sem dados agora.',
     oldUsage: 'Não consegui atualizar agora: esta é a última leitura.',
-    day: 'd',
-    hour: 'h',
-    minute: 'min',
     dialog: 'Precisa da sua resposta',
     continues: 'A mensagem continua na aba.',
     exited: 'O agente dessa sessão já encerrou, então nada foi digitado.',
@@ -120,9 +129,6 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
       'Todos os tópicos foram apagados de uma vez, então não fechei nenhuma sessão. Cada tópico volta no próximo aviso.',
   },
   en: {
-    closeHelp: 'Close the session and delete this topic',
-    usageHelp: 'Show Claude Code and Codex usage',
-    noSession: 'No session is linked to this chat. Send the command in the topic of the session you want to close.',
     closeFailed: 'The session could not be closed. Try again, or close it in Codeman.',
     closedLater: 'Session closed. Telegram has not deleted this topic yet: it will be tried again.',
     usageTitle: 'Plan usage',
@@ -130,12 +136,10 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     sevenDay: 'Week',
     fableWeekly: 'Fable (week)',
     used: 'used',
+    left: 'left',
     resets: 'Resets in',
     noUsage: 'No data right now.',
     oldUsage: 'Could not refresh right now: this is the last reading.',
-    day: 'd',
-    hour: 'h',
-    minute: 'min',
     dialog: 'Needs your answer',
     continues: 'The message continues in the tab.',
     exited: 'The agent in that session has exited, so nothing was typed.',
@@ -163,9 +167,6 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     massLoss: 'All topics were deleted at once, so no session was closed. Each topic comes back with its next alert.',
   },
   'zh-CN': {
-    closeHelp: '关闭会话并删除此话题',
-    usageHelp: '显示 Claude Code 和 Codex 的用量',
-    noSession: '此聊天未关联会话。请在要关闭的会话的话题中发送该命令。',
     closeFailed: '无法关闭会话。请重试，或在 Codeman 中关闭。',
     closedLater: '会话已关闭。Telegram 尚未删除此话题，稍后会自动重试。',
     usageTitle: '套餐用量',
@@ -173,12 +174,10 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     sevenDay: '每周',
     fableWeekly: 'Fable（每周）',
     used: '已用',
+    left: '剩余',
     resets: '重置倒计时：',
     noUsage: '暂无数据。',
     oldUsage: '暂时无法刷新：以下为上次读取的数据。',
-    day: '天',
-    hour: '小时',
-    minute: '分钟',
     dialog: '需要您的回答',
     continues: '消息在标签页中继续。',
     exited: '该会话的代理已退出，未输入任何内容。',
@@ -241,27 +240,28 @@ export interface PlanUsage extends StatusTelemetry {
   /** The refresh failed, so these are the last numbers known. */
   old?: boolean;
 }
+/** Whether usage is told as what is spent or as what is left. */
+export type UsageMode = 'used' | 'remaining';
 export type UsageReport = { claude: PlanUsage | null; codex: PlanUsage | null };
 
 /** The usage report as Markdown: one block per plan, one bar per window. */
-export function usageText(report: UsageReport, language: AlertLanguage, now = Date.now()): string {
+export function usageText(
+  report: UsageReport,
+  language: AlertLanguage,
+  now = Date.now(),
+  mode: UsageMode = 'used'
+): string {
   const text = TEXT[language];
-  const left = (ms: number): string => {
-    const minutes = Math.ceil(ms / 60_000);
-    const [d, h, m] = [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60];
-    const parts = d
-      ? [`${d} ${text.day}`, h && `${h} ${text.hour}`]
-      : [h && `${h} ${text.hour}`, m && `${m} ${text.minute}`];
-    return parts.filter(Boolean).join(' ');
-  };
   const row = (label: string, window?: UsageWindow): string[] => {
     if (!window) return [];
     const pct = Math.round(window.usedPercentage);
-    const full = Math.min(10, Math.max(0, Math.round(pct / 10)));
+    const shown = mode === 'remaining' ? Math.max(0, 100 - pct) : pct;
+    const full = Math.min(10, Math.round(shown / 10));
     return [
-      `${pct >= 90 ? '🔴' : pct >= 70 ? '🟡' : '🟢'} ${label}: **${pct}%** ${text.used}`,
+      // The color follows what is spent either way: red always means almost out.
+      `${pct >= 90 ? '🔴' : pct >= 70 ? '🟡' : '🟢'} ${label}: **${shown}%** ${mode === 'remaining' ? text.left : text.used}`,
       `\`${'▰'.repeat(full)}${'▱'.repeat(10 - full)}\``,
-      ...(window.resetAt > now ? [`${text.resets} ${left(window.resetAt - now)}`] : []),
+      ...(window.resetAt > now ? [`${text.resets} ${duration(window.resetAt - now, language)}`] : []),
       '',
     ];
   };
@@ -421,6 +421,25 @@ interface Store {
   /** Topics of closed sessions whose deletion has not been confirmed yet. */
   toDelete: number[];
   lastUpdate: number;
+  /** Sessions whose alerts are paused, and until when. */
+  muted: Record<string, number>;
+  /** Sessions closed lately, newest first, so one can be reopened. */
+  closed: ClosedSession[];
+}
+
+const emptyStore = (owner = ''): Store => ({ owner, topics: {}, toDelete: [], lastUpdate: 0, muted: {}, closed: [] });
+
+/** What it takes to open a closed session's conversation again. */
+export interface ClosedSession {
+  id: string;
+  name: string;
+  mode: string;
+  /** The name people know the CLI by. */
+  agent: string;
+  dir: string;
+  /** The conversation the CLI was on. */
+  conversation: string;
+  closedAt: number;
 }
 
 export interface TopicsConfig {
@@ -429,6 +448,7 @@ export interface TopicsConfig {
   token: string;
   chatId: string;
   language: AlertLanguage;
+  usageMode?: UsageMode;
 }
 
 export interface TopicSession {
@@ -456,7 +476,18 @@ interface Setup {
   request?: TelegramMessage[];
   options?: OpenOptions;
   agent?: TopicAgent;
+  /** Asked for in the topic of another session: the new one gets a topic of its own. */
+  elsewhere?: boolean;
 }
+
+/** A numbered question of the bot. Lost on a restart: the number then goes to the agent. */
+interface Question {
+  answers: (() => Promise<unknown>)[];
+  until: number;
+}
+
+type Claim = (tabName: string) => boolean;
+type Opened = { id: string; startedOver?: boolean } | { error: string };
 
 export interface TelegramTopicsDeps {
   configDir: string;
@@ -476,12 +507,18 @@ export interface TelegramTopicsDeps {
    * `claim` takes the new tab's name BEFORE the session exists, so its creation finds the topic. False when
    * another topic is opening a session under that name.
    */
-  openSession?: (
-    agentId: string,
-    caseName: string,
-    title: string | undefined,
-    claim: (tabName: string) => boolean
-  ) => Promise<{ id: string } | { error: string }>;
+  openSession?: (agentId: string, caseName: string, title: string | undefined, claim: Claim) => Promise<Opened>;
+  reopenSession?: (closed: ClosedSession, claim: Claim) => Promise<Opened>;
+  /** Undefined when the session is gone. */
+  info?: (sessionId: string) => SessionInfo | undefined;
+  /** The CLI's last message, as Markdown. */
+  lastAnswer?: (sessionId: string) => Promise<string | undefined>;
+  /** The end of the session's screen as it is now. */
+  screen?: (sessionId: string) => string;
+  /** False when the name was refused. `name` is the description; the tab's prefix is kept. */
+  rename?: (sessionId: string, name: string) => Promise<boolean>;
+  /** Telegram asked this session something that is not answered yet. */
+  owed?: (sessionId: string) => boolean;
   /** Resolves once the agent takes input, with the model it reports. */
   sessionReady?: (sessionId: string) => Promise<string | undefined>;
   agentExited: (sessionId: string) => boolean;
@@ -498,7 +535,7 @@ export type TopicsState = 'off' | 'connecting' | 'connected' | 'error';
 export type Delivery = { ok: true } | { ok: false; error: string; retryAfter?: number };
 
 export class TelegramTopics {
-  private store: Store = { owner: '', topics: {}, toDelete: [], lastUpdate: 0 };
+  private store: Store = emptyStore();
   private loading?: Promise<void>;
   private saves: Promise<void> = Promise.resolve();
   private flushes: Promise<void> = Promise.resolve();
@@ -517,6 +554,9 @@ export class TelegramTopics {
   private readonly lastDialog = new Map<string, number>();
   private readonly verifying = new Set<string>();
   private readonly setups = new Map<number, Setup>();
+  private readonly questions = new Map<number, Question>();
+  /** Sessions showing a list of their own CLI, opened from here: a lone digit picks from it. */
+  private readonly pickers = new Map<string, number>();
   /** Tab name to the topic its session was asked for in; 0 for the main chat, whose session gets a new topic. */
   private readonly claims = new Map<string, number>();
   /** Topics whose session is starting: a failed start must not delete them. */
@@ -535,7 +575,8 @@ export class TelegramTopics {
   }
 
   private say(key: string): string {
-    return TEXT[this.deps.config().language][key];
+    const { language } = this.deps.config();
+    return TEXT[language][key] ?? COMMAND_TEXT[language][key];
   }
 
   /** Call once the restored sessions exist: a reply must not find its tab missing. */
@@ -560,7 +601,7 @@ export class TelegramTopics {
     this.api = new TelegramApi(cfg.token, this.deps.fetchImpl);
     const owner = `${cfg.token.split(':')[0]}:${cfg.chatId}`;
     if (this.store.owner !== owner) {
-      this.store = { owner, topics: {}, toDelete: [], lastUpdate: 0 };
+      this.store = emptyStore(owner);
       await this.save();
     }
     const run = (this.run = new AbortController());
@@ -599,6 +640,8 @@ export class TelegramTopics {
     this.orphans = [];
     this.unanswered.clear();
     this.setups.clear();
+    this.questions.clear();
+    this.pickers.clear();
   }
 
   stop(): void {
@@ -621,6 +664,12 @@ export class TelegramTopics {
           topics,
           toDelete: Array.isArray(raw.toDelete) ? raw.toDelete.filter((id) => Number.isSafeInteger(id)) : [],
           lastUpdate: Number.isSafeInteger(raw.lastUpdate) ? (raw.lastUpdate as number) : 0,
+          muted: Object.fromEntries(
+            Object.entries(raw.muted ?? {}).filter(([, until]) => Number.isSafeInteger(until) && until > Date.now())
+          ),
+          closed: (Array.isArray(raw.closed) ? raw.closed : []).filter((c) =>
+            [c?.id, c?.name, c?.mode, c?.agent, c?.dir, c?.conversation].every((v) => typeof v === 'string')
+          ),
         };
       } catch {
         // First use, or unreadable: sessions get fresh topics.
@@ -714,9 +763,16 @@ export class TelegramTopics {
   }
 
   /** The session was closed for good: its topic goes too. Kept on the list until Telegram confirms. */
-  async sessionDeleted(sessionId: string): Promise<void> {
+  async sessionDeleted(sessionId: string, closed?: ClosedSession): Promise<void> {
     await this.load();
     this.lastDialog.delete(sessionId);
+    this.pickers.delete(sessionId);
+    delete this.store.muted[sessionId];
+    if (closed && this.active) {
+      this.store.closed = [closed, ...this.store.closed.filter((c) => c.conversation !== closed.conversation)];
+      this.store.closed.length = Math.min(this.store.closed.length, CLOSED_KEPT);
+      await this.save();
+    }
     if (this.creating.has(sessionId)) this.closedWhileCreating.add(sessionId);
     const topic = this.store.topics[sessionId];
     if (!topic) return;
@@ -782,8 +838,10 @@ export class TelegramTopics {
 
   /** A permission or question dialog: sent at once, with the screen so its options can be read. */
   async notifyDialog(session: TopicSession, screen: () => string): Promise<void> {
-    if (!this.active) return;
+    if (!this.active || (this.isMuted(session.id) && !this.deps.owed?.(session.id))) return;
     const now = Date.now();
+    const thread = this.store.topics[session.id]?.id;
+    if (thread) this.questions.delete(thread); // the next number answers the agent
     if (now - (this.lastDialog.get(session.id) ?? 0) < DIALOG_DEDUPE_MS) return;
     this.lastDialog.set(session.id, now);
     let tail = '';
@@ -797,6 +855,11 @@ export class TelegramTopics {
     if (!sent || sent.ok) return;
     this.lastDialog.delete(session.id);
     if (sent.retryAfter) this.deps.missed?.(session.id, line, sent.retryAfter);
+  }
+
+  /** The person paused this session's alerts. */
+  isMuted(sessionId: string): boolean {
+    return (this.store.muted[sessionId] ?? 0) > Date.now();
   }
 
   private async sendMarkdown(markdown: string, threadId?: number): Promise<void> {
@@ -992,6 +1055,11 @@ export class TelegramTopics {
     const pick = asked && list ? (number ?? list.findIndex((o) => o.toLowerCase() === text.toLowerCase()) + 1) : 0;
     const chosen = list && pick >= 1 && pick <= list.length ? pick - 1 : undefined;
 
+    if (asked && setup.elsewhere && !setup.agent && number === 0) {
+      this.setups.delete(threadId);
+      return this.tell(first, this.say('cancelled'));
+    }
+
     if (asked && setup.agent && number === 0) {
       setup.agent = undefined;
       return this.ask(first, setup);
@@ -1019,62 +1087,315 @@ export class TelegramTopics {
     const options = setup.agent ? cases : agents.map((a) => a.label);
     const lines = options.map((o, i) => `${i + 1}. ${o}`);
     if (setup.agent) lines.push(`0. ${this.say('back')}`);
+    else if (setup.elsewhere) lines.push(`0. ${this.say('cancel')}`);
     const question = `${setup.agent ? `${setup.agent.label} ✓\n` : ''}${this.say(setup.agent ? 'pickCase' : 'pickAgent')}`;
     return this.tell(m, [note, question, lines.join('\n'), this.say('typeNumber')].filter(Boolean).join('\n\n'));
   }
 
-  private async open(threadId: number, m: TelegramMessage, setup: Setup, caseName: string): Promise<void> {
+  private open(threadId: number, m: TelegramMessage, setup: Setup, caseName: string): Promise<void> {
     const agent = setup.agent!;
+    return this.launch(threadId, m, {
+      start: (claim) => this.deps.openSession!(agent.id, caseName, setup.title, claim),
+      about: [agent.label, `${this.say('caseWord')}: ${caseName}`],
+      failed: (error) => this.ask(m, setup, error),
+      request: setup.request,
+      ownTopic: !!setup.elsewhere,
+    });
+  }
+
+  /** Start a session and say where it is. `ownTopic`: this place belongs to another session. */
+  private async launch(
+    threadId: number,
+    m: TelegramMessage,
+    how: {
+      start: (claim: Claim) => Promise<Opened>;
+      about: [agent: string, place: string];
+      failed: (error: string) => Promise<void>;
+      request?: TelegramMessage[];
+      ownTopic: boolean;
+    }
+  ): Promise<void> {
+    const place = how.ownTopic ? 0 : threadId;
     let tab = '';
     await this.tell(m, this.say('opening'));
-    this.opening.add(threadId);
+    if (place) this.opening.add(place);
     try {
-      const made = await this.deps.openSession!(agent.id, caseName, setup.title, (name) => {
-        if (this.claims.has(name)) return false;
-        tab = name;
-        this.claims.set(name, threadId);
-        return true;
-      }).catch(() => ({ error: 'internal error' }));
-      if ('error' in made) return await this.ask(m, setup, `❌ ${this.say('openFailed')} ${made.error.slice(0, 500)}`);
+      const made = await how
+        .start((name) => {
+          if (this.claims.has(name)) return false;
+          tab = name;
+          this.claims.set(name, place);
+          return true;
+        })
+        .catch(() => ({ error: 'internal error' }));
+      if ('error' in made) return await how.failed(`❌ ${this.say('openFailed')} ${made.error.slice(0, 500)}`);
       this.setups.delete(threadId);
       const model = await this.deps.sessionReady?.(made.id).catch(() => undefined);
       const notes = [
         `✅ ${this.say('opened')}: ${tab}`,
-        [agent.label, model, `${this.say('caseWord')}: ${caseName}`].filter(Boolean).join(' · '),
+        [how.about[0], model, how.about[1]].filter(Boolean).join(' · '),
+        ...(made.startedOver ? [`⚠️ ${this.say('startedOver')}`] : []),
       ];
-      if (!setup.request) notes.push('', this.say('writeHere'));
-      const topic = threadId ? null : await this.topicFor({ id: made.id, name: tab });
+      if (!how.request) notes.push('', this.say('writeHere'));
+      const topic = place ? null : await this.topicFor({ id: made.id, name: tab });
       if (topic) {
-        // Asked in the main chat: the conversation goes on in the session's own topic.
+        // Asked somewhere else: the conversation goes on in the session's own topic.
         await this.api.call('sendMessage', { ...this.target(topic.id), text: notes.join('\n') }).catch(() => undefined);
         notes.push('', `${this.say('goTo')} “${topic.name}”.`);
       }
       await this.tell(m, notes.join('\n'));
-      if (setup.request) {
-        if (this.deps.awaitingChoice(made.id)) await this.tell(setup.request[0], this.say('answerFirst'));
-        else await this.handleReply(setup.request, made.id);
+      if (how.request) {
+        if (this.deps.awaitingChoice(made.id)) await this.tell(how.request[0], this.say('answerFirst'));
+        else await this.handleReply(how.request, made.id);
       }
     } finally {
-      this.opening.delete(threadId);
-      if (this.claims.get(tab) === threadId) this.claims.delete(tab);
+      this.opening.delete(place);
+      if (this.claims.get(tab) === place) this.claims.delete(tab);
     }
   }
+
+  // --- commands --------------------------------------------------------------
 
   /** What a message asks of the bot itself, when it is one of the commands of the alert language. */
-  private commandIn(group: TelegramMessage[]): CommandAction | undefined {
-    const name = group.length === 1 ? /^\/([^\s@/]+)(?:@\w+)?$/.exec((group[0].text ?? '').trim())?.[1] : undefined;
-    const known = COMMANDS[this.deps.config().language];
-    return name && Object.hasOwn(known, name.toLowerCase()) ? known[name.toLowerCase()] : undefined;
+  private commandIn(group: TelegramMessage[]): Command | undefined {
+    return group.length === 1 ? parseCommand(group[0].text ?? '', this.deps.config().language) : undefined;
   }
 
-  private async closeByCommand(m: TelegramMessage, sessionId: string | undefined): Promise<void> {
+  private name(action: CommandAction): string {
+    return commandName(action, this.deps.config().language);
+  }
+
+  private markdown(m: TelegramMessage, text: string): Promise<void> {
+    return this.sendMarkdown(text, m.message_thread_id).catch((err: unknown) => {
+      if (err instanceof TelegramApiError && err.status === 429) return this.react(m, '👀');
+      return undefined;
+    });
+  }
+
+  private async runCommand(m: TelegramMessage, { action, text }: Command, sessionId?: string): Promise<void> {
     const own = m.message_thread_id ?? 0;
-    console.log(`[Telegram] Close command: ${sessionId ?? (own ? 'topic without a session' : 'main chat')}`);
+    const { language, usageMode } = this.deps.config();
+    this.questions.delete(own);
+    if (sessionId) this.setups.delete(own); // what was being asked here is over
+    switch (action) {
+      case 'help':
+        return this.markdown(m, helpText(language));
+      case 'usage': {
+        const report = (await this.deps.usage?.().catch(() => undefined)) ?? { claude: null, codex: null };
+        return this.markdown(m, usageText(report, language, Date.now(), usageMode));
+      }
+      case 'sessions':
+        return this.markdown(m, this.listSessions());
+    }
+    const old = Date.now() - m.date * 1000 > MAX_REPLY_AGE_MS;
+    if (action === 'new') return old ? this.tell(m, this.say('stale')) : this.newSession(m, text, !!sessionId);
+    if (action === 'resume') return old ? this.tell(m, this.say('stale')) : this.askReopen(m, !!sessionId);
+    if (action === 'close')
+      console.log(`[Telegram] Close command: ${sessionId ?? (own ? 'topic without a session' : 'main chat')}`);
     if (!sessionId) {
-      this.setups.delete(own); // also the way out of a choice nobody wants to finish
+      if (action === 'close') this.setups.delete(own); // also the way out of a choice nobody wants to finish
       return this.tell(m, this.say('noSession'));
     }
-    if (Date.now() - m.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(m, this.say('stale'));
+    if (old) return this.tell(m, this.say('stale'));
+    switch (action) {
+      case 'close':
+        return this.closeByCommand(m, sessionId);
+      case 'status': {
+        const info = this.deps.info?.(sessionId);
+        if (!info) return this.tell(m, this.say('gone'));
+        const muted = (this.store.muted[sessionId] ?? 0) - Date.now();
+        return this.markdown(m, statusText(this.store.topics[sessionId].name, info, muted, language));
+      }
+      case 'answer':
+        return this.sendLastAnswer(m, sessionId);
+      case 'rename':
+        return this.renameSession(m, sessionId, text);
+      case 'mute':
+        return this.mute(m, sessionId, text);
+      case 'stop':
+        return this.interrupt(m, sessionId);
+    }
+    // The rest is typed into the CLI, which must be ready for it.
+    if (this.deps.agentExited(sessionId)) return this.tell(m, this.say('exited'));
+    const info = this.deps.info?.(sessionId);
+    const blocked = this.deps.awaitingChoice(sessionId) ? 'choice' : info?.phase === 'working' ? 'busy' : '';
+    if (blocked) return this.tell(m, `${this.say(blocked)} ${this.name('stop')}`);
+    if (action === 'model') return this.chooseModel(m, sessionId, text);
+    if (action === 'compact') return this.typeCommand(m, sessionId, '/compact', 'compacting');
+    return this.question(m, this.say('clearAsk'), [
+      [this.say('yes'), () => this.typeCommand(m, sessionId, info?.clearCommand ?? '/clear', 'cleared')],
+    ]);
+  }
+
+  private listSessions(): string {
+    const rows = this.deps.sessions().flatMap((s) => {
+      const info = this.deps.info?.(s.id);
+      return info ? [{ name: topicName(s.name, s.id), info, muted: this.isMuted(s.id) }] : [];
+    });
+    return sessionsText(rows, this.deps.config().language);
+  }
+
+  /** Ask for a number. 0 always gives up; words instead of a number go to the agent. */
+  private question(m: TelegramMessage, title: string, options: [label: string, run: () => Promise<unknown>][]) {
+    this.questions.set(m.message_thread_id ?? 0, {
+      answers: options.map(([, run]) => run),
+      until: Date.now() + QUESTION_MS,
+    });
+    const lines = [...options.map(([label], i) => `${i + 1}. ${label}`), `0. ${this.say('cancel')}`];
+    return this.tell(m, [title, lines.join('\n'), this.say('typeNumber')].join('\n\n'));
+  }
+
+  /** True when the message answered a question of the bot. */
+  private async answered(m: TelegramMessage, written: string): Promise<boolean> {
+    const own = m.message_thread_id ?? 0;
+    const question = this.questions.get(own);
+    const number = /^\d{1,2}$/.test(written.trim()) ? Number(written) : undefined;
+    if (!question || number === undefined || question.until < Date.now()) {
+      if (written) this.questions.delete(own);
+      return false;
+    }
+    const run = question.answers[number - 1];
+    if (number && !run) {
+      await this.tell(m, this.say('invalid'));
+      return true;
+    }
+    this.questions.delete(own);
+    await (run ? run() : this.tell(m, this.say('cancelled')));
+    return true;
+  }
+
+  /** Type one of the CLI's own commands. Its answer is not owed to Telegram. */
+  private async typeCommand(m: TelegramMessage, sessionId: string, command: string, done: string): Promise<void> {
+    const typed = await this.deps.sendInput(sessionId, `${command}\r`).catch(() => false);
+    await this.tell(m, typed ? `✅ ${this.say(done)}` : this.say('gone'));
+  }
+
+  private async sendLastAnswer(m: TelegramMessage, sessionId: string): Promise<void> {
+    const answer = (await this.deps.lastAnswer?.(sessionId).catch(() => undefined))?.trim();
+    const session = this.deps.sessions().find((s) => s.id === sessionId);
+    if (!answer || !session) return this.tell(m, this.say('noAnswer'));
+    const sent = await this.post(session, `💬 **${this.say('lastAnswer')}**`, answer);
+    if (sent && !sent.ok && sent.retryAfter) await this.react(m, '👀');
+  }
+
+  private async interrupt(m: TelegramMessage, sessionId: string): Promise<void> {
+    if (this.deps.agentExited(sessionId)) return this.tell(m, this.say('exited'));
+    const busy = () => this.deps.awaitingChoice(sessionId) || this.deps.info?.(sessionId)?.phase === 'working';
+    const was = busy();
+    this.pickers.delete(sessionId);
+    if (!(await this.deps.sendInput(sessionId, '\x1b').catch(() => false))) return this.tell(m, this.say('gone'));
+    for (let i = 0; was && i < 10 && busy(); i++) await this.pause(500);
+    return this.tell(
+      m,
+      !was ? this.say('notWorking') : busy() ? `⚠️ ${this.say('stopSent')}` : `✋ ${this.say('stopped')}`
+    );
+  }
+
+  private async pause(ms: number): Promise<void> {
+    if (this.run) await this.sleep(ms, this.run.signal);
+  }
+
+  private async chooseModel(m: TelegramMessage, sessionId: string, text: string): Promise<void> {
+    if (text && !MODEL_NAME.test(text)) return this.tell(m, this.say('modelBad'));
+    // Codex takes no name: it opens its own list, whose screen is sent.
+    if (!this.deps.info?.(sessionId)?.modelByName) return this.setModel(m, sessionId, '');
+    if (text) return this.setModel(m, sessionId, text);
+    const now = this.deps.info?.(sessionId)?.model;
+    const title = [now && `${this.say('modelNow')} ${now}`, this.say('modelAsk')].filter(Boolean).join('\n');
+    const options = CLAUDE_MODELS.map((model): [string, () => Promise<unknown>] => [
+      model[0].toUpperCase() + model.slice(1),
+      () => this.setModel(m, sessionId, model),
+    ]);
+    return this.question(m, title, options);
+  }
+
+  private async setModel(m: TelegramMessage, sessionId: string, model: string): Promise<void> {
+    const before = this.deps.info?.(sessionId)?.model;
+    const command = model ? `/model ${model}` : '/model';
+    if (!(await this.deps.sendInput(sessionId, `${command}\r`).catch(() => false))) {
+      return this.tell(m, this.say('gone'));
+    }
+    for (let i = 0; model && i < 8; i++) {
+      await this.pause(500);
+      const now = this.deps.info?.(sessionId)?.model;
+      if (now && now !== before) {
+        return this.tell(m, `✅ ${this.say('modelNow')} ${now}\n${this.say('modelDefault')}`);
+      }
+    }
+    // No change seen: the CLI may be asking to confirm, or the model was already this one.
+    return this.showPicker(m, sessionId);
+  }
+
+  /** The CLI's own list on its screen. A lone digit sent next picks from it. */
+  private async showPicker(m: TelegramMessage, sessionId: string): Promise<void> {
+    await this.pause(1500);
+    this.pickers.set(sessionId, Date.now() + QUESTION_MS);
+    const screen = (this.deps.screen?.(sessionId) ?? '').trim().replace(/```/g, "'''");
+    return this.markdown(m, `${this.say('modelSent')}\n\`\`\`\n${screen}\n\`\`\`\n${this.say('pickNumber')}`);
+  }
+
+  private async renameSession(m: TelegramMessage, sessionId: string, name: string): Promise<void> {
+    if (!name) return this.tell(m, `${this.say('renameHow')} ${this.name('rename')} …`);
+    if (!(await this.deps.rename?.(sessionId, name).catch(() => false))) return this.tell(m, this.say('renameFailed'));
+    const session = this.deps.sessions().find((s) => s.id === sessionId);
+    if (session) await this.sessionSeen(session);
+    return this.tell(m, `✅ ${this.say('renamed')} ${session ? topicName(session.name, sessionId) : name}`);
+  }
+
+  private async mute(m: TelegramMessage, sessionId: string, text: string): Promise<void> {
+    const ms = muteTime(text);
+    if (ms === undefined) return this.tell(m, this.say('muteBad'));
+    if (ms) this.store.muted[sessionId] = Date.now() + ms;
+    else delete this.store.muted[sessionId];
+    await this.save();
+    if (!ms) return this.tell(m, `🔊 ${this.say('muteOff')}`);
+    const time = duration(ms, this.deps.config().language);
+    return this.tell(m, `🔇 ${this.say('muteOn')} ${time}.\n${this.say('muteNote')} ${this.name('mute')} 0`);
+  }
+
+  private async newSession(m: TelegramMessage, title: string, elsewhere: boolean): Promise<void> {
+    const options = await this.deps.openOptions?.().catch(() => null);
+    if (!options?.agents.length) return this.tell(m, this.say('failed'));
+    if (!options.cases.length) return this.tell(m, this.say('noCases'));
+    const setup: Setup = { options, elsewhere, title: title ? topicName(title, '') : undefined };
+    this.setups.set(m.message_thread_id ?? 0, setup);
+    return this.ask(m, setup);
+  }
+
+  private askReopen(m: TelegramMessage, ownTopic: boolean): Promise<void> {
+    const { language } = this.deps.config();
+    const open = new Set(this.deps.sessions().map((s) => s.id));
+    const closed = this.store.closed.filter((c) => Date.now() - c.closedAt < CLOSED_MS && !open.has(c.id));
+    if (!closed.length || !this.deps.reopenSession) return this.tell(m, this.say('nothingClosed'));
+    return this.question(
+      m,
+      this.say('resumeAsk'),
+      closed.map((c) => [
+        `${topicName(c.name, c.id)} · ${this.say('closedAgo')} ${duration(Math.max(1, Date.now() - c.closedAt), language)}`,
+        () => this.reopen(m, c, ownTopic),
+      ])
+    );
+  }
+
+  private async reopen(m: TelegramMessage, closed: ClosedSession, ownTopic: boolean): Promise<void> {
+    let opened = false;
+    await this.launch(m.message_thread_id ?? 0, m, {
+      start: async (claim) => {
+        const made = await this.deps.reopenSession!(closed, claim);
+        opened = !('error' in made);
+        return made;
+      },
+      about: [closed.agent, closed.dir.split('/').pop() ?? ''],
+      failed: (error) => this.tell(m, error),
+      ownTopic,
+    });
+    if (!opened) return;
+    this.store.closed = this.store.closed.filter((c) => c !== closed);
+    await this.save();
+  }
+
+  private async closeByCommand(m: TelegramMessage, sessionId: string): Promise<void> {
+    const own = m.message_thread_id ?? 0;
     try {
       await this.deps.closeSession(sessionId, 'telegram_command');
     } catch {
@@ -1083,11 +1404,6 @@ export class TelegramTopics {
     await this.sessionDeleted(sessionId);
     await this.flushDeletes();
     if (this.store.toDelete.includes(own)) await this.tell(m, this.say('closedLater'));
-  }
-
-  private async sendUsage(m: TelegramMessage): Promise<void> {
-    const report = (await this.deps.usage?.().catch(() => undefined)) ?? { claude: null, codex: null };
-    await this.sendMarkdown(usageText(report, this.deps.config().language), m.message_thread_id).catch(() => undefined);
   }
 
   /** `openedFor`: the session a message was kept for, whose age and place then say nothing. */
@@ -1103,8 +1419,9 @@ export class TelegramTopics {
     const own = first.message_thread_id ?? 0;
     const sessionId = openedFor ?? Object.keys(this.store.topics).find((id) => this.store.topics[id].id === own);
     const command = openedFor ? undefined : this.commandIn(group);
-    if (command === 'usage') return this.sendUsage(first);
-    if (command === 'close') return this.closeByCommand(first, sessionId);
+    if (command) return this.runCommand(first, command, sessionId);
+    if (files.length || recording) this.questions.delete(own);
+    else if (!openedFor && (await this.answered(first, written))) return;
     const canOpen = !sessionId && this.deps.openOptions && !this.store.toDelete.includes(own);
     if (canOpen && first.forum_topic_created) return this.setUp(own, group);
     if (!recording && !files.length && !written) {
@@ -1114,6 +1431,12 @@ export class TelegramTopics {
     }
     if (canOpen) return this.setUp(own, group);
     if (!sessionId) return this.tell(first, this.say('unlinked'));
+    const setup = openedFor ? undefined : this.setups.get(own);
+    if (setup) {
+      // `/new` in a session's topic: only its numbers belong to the bot, words still go to the agent.
+      if (/^\d{1,3}$/.test(written.trim()) && !files.length) return this.setUp(own, group);
+      this.setups.delete(own);
+    }
     if (!openedFor && Date.now() - first.date * 1000 > MAX_REPLY_AGE_MS) return this.tell(first, this.say('stale'));
     if (this.deps.agentExited(sessionId)) return this.tell(first, this.say('exited'));
 
@@ -1144,8 +1467,11 @@ export class TelegramTopics {
     const line = sanitiseReply(text, paths, MAX_TYPED_CHARS);
     if (!line) return;
     // A lone digit answers a dialog by itself: an Enter after it would land on whatever comes next.
-    const keys = /^\d\r$/.test(line) && this.deps.awaitingChoice(sessionId) ? line.slice(0, -1) : line;
+    const picking = (this.pickers.get(sessionId) ?? 0) > Date.now() && /^\d\r$/.test(line);
+    const keys = picking || (/^\d\r$/.test(line) && this.deps.awaitingChoice(sessionId)) ? line.slice(0, -1) : line;
+    if (!picking) this.pickers.delete(sessionId);
     if (!(await this.deps.sendInput(sessionId, keys).catch(() => false))) return this.tell(first, this.say('gone'));
+    if (picking) return this.showPicker(first, sessionId);
     this.deps.replyTyped?.(sessionId);
     await this.react(first, '👍');
   }

@@ -1844,6 +1844,10 @@ export class Session extends EventEmitter {
     this._autoOps.checkAutoClear();
   }
 
+  get contextReport(): ContextReport | null {
+    return this._contextReport;
+  }
+
   /** Prompt-cache keep-warm opt-in; undefined means the app-wide default applies. */
   get keepWarmEnabled(): boolean | undefined {
     return this._keepWarmEnabled;

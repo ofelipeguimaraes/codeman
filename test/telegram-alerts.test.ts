@@ -250,6 +250,39 @@ describe('Telegram alerts', () => {
     }
   });
 
+  it('sends nothing for a muted session, except the answer Telegram asked for', async () => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) =>
+      Response.json({ ok: true, result: { has_topics_enabled: true } })
+    );
+    const alerts = new TelegramAlerts(dir, fetch, async () => 'VPS Linux');
+    const post = vi.fn(async () => ({ ok: true }) as const);
+    alerts.topics = { post, reload: async () => undefined, state: 'connected', error: null, isMuted: () => true };
+    expect(await alerts.update({ token, chatId: '4242', enabled: true, topics: true, usageMode: 'remaining' })).toBeUndefined();
+    expect(alerts.topicsConfig()).toMatchObject({ active: true, usageMode: 'remaining' });
+    fetch.mockClear();
+    vi.useFakeTimers();
+    try {
+      const live = { ...session };
+      alerts.working(live);
+      alerts.idle(live);
+      await vi.advanceTimersByTimeAsync(COMPLETE_UNSEEN_MS * 2);
+      expect(post).not.toHaveBeenCalled();
+      live.lastSubmitAt++;
+      alerts.askedFromTelegram(live);
+      alerts.working(live);
+      alerts.idle(live);
+      await vi.advanceTimersByTimeAsync(11_000);
+      expect(post).toHaveBeenCalledOnce();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      alerts.stop();
+    }
+    const again = new TelegramAlerts(dir, fetch, async () => 'VPS Linux');
+    await again.load();
+    expect((await again.status()).usageMode).toBe('remaining');
+  });
+
   it('answers a prompt sent from Telegram without the unseen wait, even with the session in view', async () => {
     const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json({ ok: true }));
     // A screen showing the session acknowledges every notice the moment it is raised.

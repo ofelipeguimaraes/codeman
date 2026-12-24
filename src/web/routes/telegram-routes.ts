@@ -10,6 +10,7 @@ const telegramSettings = z.object({
   token: z.string().trim().max(150).optional(),
   chatId: z.string().trim().max(17).optional(),
   topics: z.boolean().optional(),
+  usageMode: z.enum(['used', 'remaining']).optional(),
   language: z.enum(ALERT_LANGUAGES as [AlertLanguage, ...AlertLanguage[]]).optional(),
 });
 

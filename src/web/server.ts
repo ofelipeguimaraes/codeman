@@ -38,19 +38,33 @@ import fastifyMultipart from '@fastify/multipart';
 import { pasteImageDirInUseByOtherSession, startPasteImageGc, uploadDirs } from './paste-image-gc.js';
 import { CLEAN_EXIT_CLOSE_REASON, shouldCloseCleanlyExitedSession } from '../pane-exit-sweep.js';
 import { findLiveWorktree, type OutsideWorktreeOptions } from '../live-worktree.js';
-import { join, dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, readFileSync, chmodSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { execSync } from 'node:child_process';
 import { uptime as osUptime } from 'node:os';
-import { looksLikeHostReboot, newestPersistedActivity, planRebootRestore } from '../reboot-restore.js';
+import {
+  looksLikeHostReboot,
+  newestPersistedActivity,
+  planRebootRestore,
+  resumeLaunchFields,
+} from '../reboot-restore.js';
 import { probeRebootWorkspaces, resolveRebootConversationIds } from './reboot-restore-boot.js';
 import { rebootRestoreRegistry } from './reboot-restore-registry.js';
 import { dataPath, getDataDir, CODEMAN_INSTANCE } from '../config/instance.js';
 import { WebhookNotifier, readWebhookConfig } from '../webhook-notify.js';
 import { isSupported, TelegramAlerts } from '../telegram-alerts.js';
-import { TelegramTopics, type OpenOptions, type TopicSession, type UsageReport } from '../telegram-topics.js';
+import { MAX_SESSION_NAME_LENGTH } from '../config/terminal-limits.js';
+import type { SessionInfo } from '../telegram-commands.js';
+import {
+  TelegramTopics,
+  type ClosedSession,
+  type OpenOptions,
+  type TopicSession,
+  type UsageReport,
+} from '../telegram-topics.js';
+import { codexThreadBySessionId, scanCodexSessionsHistory } from '../codex-transcript.js';
 import { transcribeRecording } from '../voice-transcription.js';
 import { registerTelegramRoutes } from './routes/telegram-routes.js';
 import { registerSessionAttentionRoutes } from './routes/session-attention-routes.js';
@@ -65,7 +79,7 @@ import { normalizeBasePath, stripBasePath, joinBasePath } from '../config/base-p
 import { GLYPH, palette } from '../cli-style.js';
 import { getHookSecret } from '../config/hook-secret.js';
 import { EventEmitter } from 'node:events';
-import { Session, isExternalCliMode, type BackgroundTask } from '../session.js';
+import { cliTakesSessionModel, Session, isExternalCliMode, type BackgroundTask } from '../session.js';
 import type { ClaudeMode, SessionAttachmentHistoryItem, SessionState, WorkflowRunInfo } from '../types.js';
 import { RespawnController, RespawnConfig } from '../respawn-controller.js';
 import type { MuxSession, TerminalMultiplexer } from '../mux-interface.js';
@@ -632,29 +646,7 @@ export class WebServer extends EventEmitter {
       const { displayName } = await this.readSettings();
       return (typeof displayName === 'string' && displayName.trim()) || 'codeman';
     },
-    ({ id }) => {
-      const session = this.sessions.get(id);
-      if (!session) return { busy: true, blocked: true };
-      return {
-        busy:
-          session.isWorking ||
-          session.isBusy() ||
-          session.keepAliveTurnActive ||
-          !!session.watching ||
-          session.activeTools.some((tool) => tool.status === 'running') ||
-          session.taskStats.running > 0 ||
-          !!this.respawnControllers.get(id)?.isRunning ||
-          subagentWatcher
-            .getSubagents()
-            .some(
-              (agent) =>
-                !!session.claudeSessionId && agent.sessionId === session.claudeSessionId && agent.status === 'active'
-            ),
-        blocked:
-          session.screenBlocked ||
-          approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),
-      };
-    },
+    ({ id }) => this.telegramActivity(id),
     (id) => {
       const session = this.sessions.get(id);
       if (!session) return;
@@ -732,6 +724,23 @@ export class WebServer extends EventEmitter {
       }
       return this.sessions.get(id)?.displayModel?.model;
     },
+    reopenSession: (closed, claim) => this.reopenFromTelegram(closed, claim),
+    info: (id) => this.telegramSessionInfo(id),
+    lastAnswer: async (id) => {
+      const session = this.sessions.get(id);
+      return session && (await this.discordFullText(session))?.text;
+    },
+    screen: (id) => {
+      const session = this.sessions.get(id);
+      return session ? this.discordTail(session, false) : '';
+    },
+    rename: async (id, name) => {
+      const prefix = /^(?:w|s)\d+-[a-zA-Z0-9_-]+(?=: |$)/.exec(this.sessions.get(id)?.name ?? '')?.[0];
+      const full = (prefix ? `${prefix}: ${name}` : name).slice(0, MAX_SESSION_NAME_LENGTH);
+      const res = await this.injectAsOwner('PUT', `/api/sessions/${id}/name`, { name: full });
+      return typeof (res?.data?.name ?? res?.name) === 'string';
+    },
+    owed: (id) => this.telegramAlerts.owes(id),
     agentExited: (id) => !!this.sessions.get(id)?.paneExit,
     awaitingChoice: (id) => approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),
     sessionDir: (id) => {
@@ -758,7 +767,7 @@ export class WebServer extends EventEmitter {
     };
   }
   /** One of our own routes, in process, with the server's own login: same checks and defaults as the page. */
-  private async injectAsOwner(method: 'GET' | 'POST', url: string, payload?: object): Promise<any> {
+  private async injectAsOwner(method: 'GET' | 'POST' | 'PUT', url: string, payload?: object): Promise<any> {
     const password = process.env.CODEMAN_PASSWORD;
     const login = Buffer.from(`${process.env.CODEMAN_USERNAME || 'admin'}:${password}`).toString('base64');
     const res = await this.app.inject({
@@ -768,6 +777,90 @@ export class WebServer extends EventEmitter {
       ...(payload ? { payload } : {}),
     });
     return res.json();
+  }
+  private telegramActivity(id: string): { busy: boolean; blocked: boolean } {
+    const session = this.sessions.get(id);
+    if (!session) return { busy: true, blocked: true };
+    return {
+      busy:
+        session.isWorking ||
+        session.isBusy() ||
+        session.keepAliveTurnActive ||
+        !!session.watching ||
+        session.activeTools.some((tool) => tool.status === 'running') ||
+        session.taskStats.running > 0 ||
+        !!this.respawnControllers.get(id)?.isRunning ||
+        subagentWatcher
+          .getSubagents()
+          .some(
+            (agent) =>
+              !!session.claudeSessionId && agent.sessionId === session.claudeSessionId && agent.status === 'active'
+          ),
+      blocked:
+        session.screenBlocked ||
+        approvalInbox.listPending().some((item) => item.sessionId === id && item.kind !== 'idle'),
+    };
+  }
+  private telegramSessionInfo(id: string): SessionInfo | undefined {
+    const session = this.sessions.get(id);
+    if (!session) return undefined;
+    const { busy, blocked } = this.telegramActivity(id);
+    return {
+      phase: session.paneExit ? 'exited' : blocked ? 'waiting' : busy ? 'working' : 'idle',
+      agent: getCli(session.mode)?.label ?? session.mode,
+      modelByName: cliTakesSessionModel(session.mode),
+      // Codex only gained /clear lately; /new works in every version.
+      clearCommand: cliTakesSessionModel(session.mode) ? '/clear' : '/new',
+      model: session.displayModel?.model,
+      folder: basename(session.workingDir),
+      context: session.contextReport ?? undefined,
+      activeAt: session.lastActivityAt,
+    };
+  }
+  /** Reopen a closed session on the conversation it was on, with the settings a new session gets. */
+  private async reopenFromTelegram(
+    closed: ClosedSession,
+    claim: (tabName: string) => boolean
+  ): Promise<{ id: string; startedOver?: boolean } | { error: string }> {
+    const name = closed.name.slice(0, 100);
+    if (!claim(name)) return { error: 'it is already being opened' };
+    const record = { id: closed.id, mode: closed.mode } as SessionState;
+    let resume: Record<string, unknown> = resumeLaunchFields(record, closed.conversation);
+    if (!('resumeSessionId' in resume)) {
+      // This CLI names its threads itself: a fresh session does not know its own, the rollout says whose it is.
+      const threads = codexThreadBySessionId(await scanCodexSessionsHistory().catch(() => []));
+      const thread = threads.get(closed.id) ?? (closed.conversation === closed.id ? undefined : closed.conversation);
+      resume = thread ? resumeLaunchFields(record, thread) : {};
+    }
+    const res = await this.injectAsOwner('POST', '/api/sessions', {
+      workingDir: closed.dir,
+      name,
+      mode: closed.mode,
+      ...resume,
+    });
+    const made = res?.data?.session ?? res?.session;
+    if (typeof made?.id !== 'string') return { error: String(res?.error ?? 'no answer') };
+    const started = await this.injectAsOwner('POST', `/api/sessions/${made.id}/interactive`, {});
+    if (started?.success === false) {
+      await this.cleanupSession(made.id, true, 'telegram_reopen_failed');
+      return { error: String(started.error ?? 'no answer') };
+    }
+    return { id: made.id, startedOver: !(made.resumeSessionId ?? made.codexConfig?.resumeSessionId) };
+  }
+  /** What Telegram needs to reopen this session later. Undefined for a worker, one never used, or one not on this machine. */
+  private closedForTelegram(session: Session | undefined): ClosedSession | undefined {
+    if (!session || !isSupported(session.mode) || session.remote || session.docker || session.isAdopted)
+      return undefined;
+    if (session.parentSessionId || !session.lastSubmitAt) return undefined;
+    return {
+      id: session.id,
+      name: session.name,
+      mode: session.mode,
+      agent: getCli(session.mode)?.label ?? session.mode,
+      dir: session.workingDir,
+      conversation: session.claudeSessionId ?? session.id,
+      closedAt: Date.now(),
+    };
   }
   private topicSession(session: Session): TopicSession {
     return {
@@ -2001,6 +2094,7 @@ export class WebServer extends EventEmitter {
       );
     }
     const lifecycleLog = getLifecycleLog();
+    const closed = this.closedForTelegram(session);
     lifecycleLog.log({
       event: killMux ? 'deleted' : 'detached',
       sessionId,
@@ -2200,7 +2294,7 @@ export class WebServer extends EventEmitter {
       agentInbox.drop(sessionId);
       // A real delete only: a detach (killMux=false) leaves the session running and re-attachable.
       void this.discordBridge.sessionDeleted(sessionId).catch(() => undefined);
-      void this.telegramTopics.sessionDeleted(sessionId).catch(() => undefined);
+      void this.telegramTopics.sessionDeleted(sessionId, closed).catch(() => undefined);
     }
     sessionWaits.notifySignal(sessionId, 'exit');
     sessionWaits.cancelAll(sessionId);
