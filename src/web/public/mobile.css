@@ -1240,6 +1240,16 @@ html.mobile-init .file-browser-panel {
     pointer-events: none;
   }
 
+  /* As wide as the screen allows: sized by its text, a long message ran past the left edge. */
+  .toast-container {
+    left: max(12px, var(--safe-area-left));
+    right: max(12px, var(--safe-area-right));
+  }
+
+  .toast {
+    max-width: none;
+  }
+
   html.ios-standalone .toolbar {
     padding-left: max(var(--ios-edge-gutter), calc(0.4rem + var(--safe-area-left)));
     padding-right: max(var(--ios-edge-gutter), calc(0.4rem + var(--safe-area-right)));

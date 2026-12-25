@@ -728,14 +728,15 @@ html.ios-standalone body {
 }
 
 html.ios-standalone {
-  /* The home indicator takes 13px of the 34px iOS reports. The bars that come this
-     close to the edge clear the screen's rounded corners with --ios-edge-gutter. */
-  --safe-area-bottom: min(env(safe-area-inset-bottom, 0px), 14px);
-  --ios-edge-gutter: 20px;
+  /* The bar's own padding keeps its buttons above the home indicator (13px of the
+     34px iOS reports). The bars that come this close to the edge clear
+     the screen's rounded corners with --ios-edge-gutter. */
+  --safe-area-bottom: min(env(safe-area-inset-bottom, 0px), 10px);
+  --ios-edge-gutter: 24px;
   /* An inset at the top means the page runs under the status bar (an icon added while
-     the page asked for black-translucent): iOS blurs about 95px there, so everything
+     the page asked for black-translucent): iOS blurs about 80px there, so everything
      placed from the top starts below it. With the default status bar the inset is 0. */
-  --safe-area-top: calc(env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 28px));
+  --safe-area-top: calc(env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 16px));
   --ios-top-edge: #0a0a0a;
 }
 
@@ -3226,7 +3227,7 @@ html[data-header-stats] .header-system-stats .stat-item[hidden] {
 /* Tunnel Panel Dropdown */
 .tunnel-panel {
   position: fixed;
-  top: 36px;
+  top: calc(36px + var(--safe-area-top));
   right: 12px;
   width: 320px;
   background: var(--bg-card);
@@ -10418,7 +10419,7 @@ kbd {
 /* Toast Notifications */
 .toast-container {
   position: fixed;
-  top: calc(var(--header-height) + 0.5rem);
+  top: calc(var(--header-height) + var(--safe-area-top) + 0.5rem);
   right: 0.5rem;
   display: flex;
   flex-direction: column;
@@ -10921,11 +10922,11 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
 /* Notification Drawer */
 .notification-drawer {
   position: fixed;
-  top: var(--header-height);
+  top: calc(var(--header-height) + var(--safe-area-top));
   right: 0;
   width: 340px;
-  height: calc(100vh - var(--header-height));
-  height: calc(100dvh - var(--header-height));
+  height: calc(100vh - var(--header-height) - var(--safe-area-top));
+  height: calc(100dvh - var(--header-height) - var(--safe-area-top));
   background: var(--bg-card);
   border-left: 1px solid var(--border);
   z-index: 10001;
@@ -12469,7 +12470,7 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
 .project-insights-panel {
   position: fixed;
   right: 20px;
-  top: calc(var(--header-height) + 10px);
+  top: calc(var(--header-height) + var(--safe-area-top) + 10px);
   width: 450px;
   height: 350px;
   min-width: 300px;
@@ -12618,11 +12619,11 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
 
 .file-browser-panel {
   position: fixed;
-  top: calc(var(--header-height) + 10px);
+  top: calc(var(--header-height) + var(--safe-area-top) + 10px);
   right: 20px;
   width: 280px;
-  height: calc(100vh - var(--header-height) - var(--toolbar-height) - 40px);
-  height: calc(100dvh - var(--header-height) - var(--toolbar-height) - 40px);
+  height: calc(100vh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom) - 40px);
+  height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom) - 40px);
   max-height: 600px;
   min-width: 200px;
   min-height: 300px;
@@ -13990,12 +13991,12 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
 /* Approvals Inbox drawer: same shell as the attachment history drawer. */
 .approvals-drawer {
   position: fixed;
-  top: var(--header-height);
+  top: calc(var(--header-height) + var(--safe-area-top));
   right: 0;
   width: 420px;
   max-width: calc(100vw - 24px);
-  height: calc(100vh - var(--header-height) - var(--toolbar-height));
-  height: calc(100dvh - var(--header-height) - var(--toolbar-height));
+  height: calc(100vh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom));
+  height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom));
   background: var(--floating-bg);
   border-left: 1px solid var(--border);
   z-index: 10000;
@@ -17218,12 +17219,12 @@ body.touch-device.cjk-input-visible .main {
 /* Attachment History Drawer */
 .attachment-history-drawer {
   position: fixed;
-  top: var(--header-height);
+  top: calc(var(--header-height) + var(--safe-area-top));
   right: 0;
   width: 390px;
   max-width: calc(100vw - 24px);
-  height: calc(100vh - var(--header-height) - var(--toolbar-height));
-  height: calc(100dvh - var(--header-height) - var(--toolbar-height));
+  height: calc(100vh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom));
+  height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom));
   background: var(--floating-bg);
   border-left: 1px solid var(--border);
   z-index: 10000;
@@ -24416,13 +24417,13 @@ html .toolbar .btn-git-status[aria-expanded='true'] {
 /* Same look as the Files window. Default spot is just left of it so both can be open. */
 .git-status-panel {
   position: fixed;
-  top: calc(var(--header-height) + 10px);
+  top: calc(var(--header-height) + var(--safe-area-top) + 10px);
   /* Just left of the Files window; on a narrow viewport slide right so the left edge never leaves the screen. */
   right: clamp(8px, calc(100vw - 388px), 320px);
   width: 380px;
   max-width: calc(100vw - 16px);
-  height: calc(100vh - var(--header-height) - var(--toolbar-height) - 40px);
-  height: calc(100dvh - var(--header-height) - var(--toolbar-height) - 40px);
+  height: calc(100vh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom) - 40px);
+  height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom) - 40px);
   max-height: 600px;
   min-width: 260px;
   min-height: 220px;
@@ -24857,13 +24858,13 @@ html .toolbar .btn-git-status[aria-expanded='true'] {
 /* Same frame as the Git and Files windows: draggable by the header, resizable at the corner. */
 .edit-history-panel {
   position: fixed;
-  top: calc(var(--header-height) + 10px);
+  top: calc(var(--header-height) + var(--safe-area-top) + 10px);
   /* Left of the Git window's default spot; on a narrow viewport slide right so the left edge stays on screen. */
   right: clamp(8px, calc(100vw - 428px), 410px);
   width: 420px;
   max-width: calc(100vw - 16px);
-  height: calc(100vh - var(--header-height) - var(--toolbar-height) - 40px);
-  height: calc(100dvh - var(--header-height) - var(--toolbar-height) - 40px);
+  height: calc(100vh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom) - 40px);
+  height: calc(100dvh - var(--header-height) - var(--safe-area-top) - var(--toolbar-height) - var(--safe-area-bottom) - 40px);
   max-height: 640px;
   min-width: 260px;
   min-height: 220px;
