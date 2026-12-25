@@ -2493,6 +2493,7 @@ class CodemanApp {
     // silent wait that long is indistinguishable from a hung app.
     this._nextSseRetryAt = Date.now() + delay;
     this._updateConnectionLossUi();
+    void this._reloadIfSignedOut({ auto: true });
     this.sseReconnectTimeout = setTimeout(() => this.connectSSE(), delay);
   }
 
@@ -5533,19 +5534,25 @@ class CodemanApp {
   }
 
   /** A sign-in that ended (sessions live in the server's memory, so a restart ends
-   *  them all) looks like an unreachable server to an EventSource. Retry asks once
-   *  and, on a 401, loads the page again: its 401 body is the sign-in form. The
-   *  header keeps the browser's own password dialog from opening on this probe. */
-  async _reloadIfSignedOut() {
+   *  them all) looks like an unreachable server to an EventSource. Every failed attempt
+   *  and Retry ask once and, on a 401, load the page again: its 401 body is the sign-in
+   *  page. Text not sent yet keeps the page here until the person presses Retry. */
+  async _reloadIfSignedOut({ auto = false } = {}) {
     try {
-      const res = await fetch(CodemanBase.url('/api/status'), {
-        cache: 'no-store',
-        headers: { 'X-Codeman-Login': '1' },
-      });
-      if (res.status === 401) location.reload();
+      const res = await fetch(CodemanBase.url('/api/status'), { cache: 'no-store' });
+      if (res.status !== 401) return;
+      if (auto && this._hasUnsentText()) return;
+      location.reload();
     } catch {
       // Unreachable: the reconnect loop owns that.
     }
+  }
+
+  _hasUnsentText() {
+    if (this._localEchoOverlay?.pendingText) return true;
+    return [...document.querySelectorAll('textarea:not(.xterm-helper-textarea)')].some(
+      (field) => field.offsetParent !== null && field.value.trim() !== ''
+    );
   }
 
   /** "Show cached view": demote the blocking overlay to the banner for the rest

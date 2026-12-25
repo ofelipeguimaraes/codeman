@@ -63,8 +63,8 @@ payload return `{ "success": true, "data": {} }`.
 in a request hook, before any handler runs, and it replies with the bare string
 `Unauthorized` plus `WWW-Authenticate: Basic realm="Codeman"` (on the hook path it is
 `Unauthorized: hook secret required`, without that header). A page load (`GET` with `text/html`
-in `Accept`, outside `/api/` and `/ws/`) gets the same `401` with an HTML sign-in form as its body,
-and a request carrying `X-Codeman-Login` gets it without the challenge header. With trusted-proxy sign-in on (experimental,
+in `Accept`, outside `/api/` and `/ws/`) gets the same `401` with an HTML sign-in page as its body, and a browser (a `User-Agent`
+starting with `Mozilla/`) never gets the challenge header, so its own password dialog stays closed. With trusted-proxy sign-in on (experimental,
 see [Authentication](#authentication)) the same hook has more plain-text replies: a `401`
 without `WWW-Authenticate`, a `403` and a `503` for a refused proxy identity, and a `403`
 or `404` for a `/webview/` or `/html-view/` path without a live capability. There is no `success`, no `error`, and no

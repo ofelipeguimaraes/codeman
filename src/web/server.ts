@@ -220,6 +220,7 @@ import { MAX_PASTE_IMAGE_BYTES } from '../config/buffer-limits.js';
 import { resolveTerminalHistoryConfig } from '../config/terminal-history.js';
 import { SseEvent } from './sse-events.js';
 import { MAX_ROUTE_PARAM_LENGTH, ownerFor } from './route-helpers.js';
+import { loginPageView } from './login-page.js';
 import { readUserPreferences } from './user-preferences.js';
 import { mutateSettingsFile } from './settings-writer.js';
 import { migrateAgentSkillDefault } from './agent-skill-default-migration.js';
@@ -1373,7 +1374,9 @@ export class WebServer extends EventEmitter {
     registerHostGuard(this.app, () => this.getHostPolicy(), this.basePath);
 
     // Auth middleware (Basic Auth + session cookies + rate limiting)
-    const authState = registerAuthMiddleware(this.app, this.https, this.basePath);
+    const authState = registerAuthMiddleware(this.app, this.https, this.basePath, async () =>
+      loginPageView(await this.readSettings(), join(__dirname, 'public'))
+    );
     if (authState) {
       this.authSessions = authState.authSessions;
       this.authFailures = authState.authFailures;
