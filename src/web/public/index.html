@@ -11,7 +11,9 @@
   <meta name="theme-color" content="#11151c">
   <meta name="google" content="notranslate">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- default, never black-translucent: on iOS 26+ that style keeps a system blur over the header (WebKit 317153)
+       and launches the page one status bar short (301108). iOS reads it when the icon is added to the Home Screen. -->
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="apple-touch-icon" href="icon-192.png">
   <!-- use-credentials: the manifest fetch otherwise omits the session cookie, so a password-protected install answers 401 and the browser refuses to install the app. -->
   <link rel="manifest" href="manifest.json" crossorigin="use-credentials">
@@ -50,6 +52,8 @@
   <script defer src="vendor/dompurify.min.js"></script>
   <!-- Synchronous mobile detection — runs before first paint to prevent panel flash -->
   <script>if(window.innerWidth<768||(('ontouchstart' in window||navigator.maxTouchPoints>0)&&window.innerWidth<1024))document.documentElement.classList.add('mobile-init');</script>
+  <!-- Opened from an iOS Home Screen icon (navigator.standalone exists on iOS only) -->
+  <script>if(navigator.standalone===true)document.documentElement.classList.add('ios-standalone');</script>
   <!-- Synchronous skin selection — runs before first paint to prevent theme flash -->
   <script>try{var s=window.__codemanUserPreferences?.settings?.skin??(window.__codemanPreferenceOwner?'daylight-blue':localStorage.getItem('codeman:skin')),a=['og','daylight-green','daylight-blue','paper-gray','solarized-light','catppuccin-latte','rose-pine-dawn','chatgpt-like','claude-like','gemini-like','chatgpt-like-light','chatgpt-like-dark','claude-like-light','claude-like-dark','gemini-like-light','gemini-like-dark'];if(a.indexOf(s)<0)s='daylight-blue';var f=s.replace(/-(light|dark)$/,'');if(f==='chatgpt-like'||f==='claude-like'||f==='gemini-like')s=f+(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'-dark':'-light');document.documentElement.dataset.skin=s;window.__codemanSkin=s;}catch(e){document.documentElement.dataset.skin='daylight-blue';window.__codemanSkin='daylight-blue';}</script>
   <!-- Set the saved document language before the deferred translator loads.
@@ -114,6 +118,8 @@
   </style>
 </head>
 <body>
+  <!-- iOS Home Screen app: gives WebKit the status bar's colour (styles.css, .ios-top-edge) -->
+  <div class="ios-top-edge" aria-hidden="true"></div>
   <!-- Loading skeleton — visible instantly before CSS/JS loads, hidden by app-loaded class -->
   <div class="loading-skeleton">
     <div class="skeleton-header">

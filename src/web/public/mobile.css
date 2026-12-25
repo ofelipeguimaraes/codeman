@@ -1227,6 +1227,19 @@ html.mobile-init .file-browser-panel {
     will-change: transform;
   }
 
+  /* The bar stops above the home indicator; its surface runs on to the screen edge,
+     so the page does not show through underneath. */
+  .toolbar::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: var(--safe-area-bottom);
+    background: inherit;
+    pointer-events: none;
+  }
+
   /* iOS Safari: where position: fixed anchors to a layout viewport that
      extends behind the browser's bottom bar, lift the toolbar by that overlap.
      --chrome-overlap is innerHeight minus the visual viewport height, set in
@@ -3471,6 +3484,14 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
   background: var(--glass-bg);
   border-color: var(--glass-border);
   color: var(--text);
+}
+
+/* iOS Home Screen app: the header is opaque and in the status bar's colour, so the
+   two read as one bar (styles.css, .ios-top-edge). */
+html.ios-standalone[data-skin] .header {
+  background: var(--ios-top-edge);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 /* `.accessory-btn:not(.armed)` on purpose: this selector is (0,3,1) — `:is()`

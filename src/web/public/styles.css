@@ -717,6 +717,48 @@ body {
   overflow: hidden;
 }
 
+/* iOS Home Screen app (html.ios-standalone, set before first paint in index.html).
+   An icon added while the page asked for black-translucent opens with a viewport one
+   status bar short, leaving an empty band at the bottom, until the document is as
+   tall as the screen (WebKit 301108). dvh plus the top inset is the screen height at
+   that launch; lvh caps it afterwards. With the default status bar the inset is 0. */
+html.ios-standalone,
+html.ios-standalone body {
+  min-height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px)));
+}
+
+html.ios-standalone {
+  /* The home indicator needs about 13px of the 34px iOS reports. */
+  --safe-area-bottom: max(
+    calc(env(safe-area-inset-bottom, 0px) - 10px),
+    min(env(safe-area-inset-bottom, 0px), 16px)
+  );
+  --ios-top-edge: #0a0a0a;
+}
+
+html.ios-standalone:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) {
+  --ios-top-edge: var(--bg-card);
+}
+
+/* iOS 26+ blurs the top of an installed app unless a fixed, full-width box over 10px
+   tall sits at the top edge; it then fills the status bar with that box's
+   background-color. background-clip: text keeps the box itself from painting. */
+.ios-top-edge {
+  display: none;
+}
+
+html.ios-standalone .ios-top-edge {
+  display: block;
+  position: fixed;
+  inset: 0 0 auto;
+  height: 12px;
+  background-color: var(--ios-top-edge);
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
+  z-index: 2147483647;
+}
+
 /* App Layout - Terminal First */
 .app {
   display: flex;
