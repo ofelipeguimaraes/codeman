@@ -728,16 +728,22 @@ html.ios-standalone body {
 }
 
 html.ios-standalone {
-  /* The bar's own padding keeps its buttons above the home indicator (13px of the
-     34px iOS reports). The bars that come this close to the edge clear
-     the screen's rounded corners with --ios-edge-gutter. */
-  --safe-area-bottom: min(env(safe-area-inset-bottom, 0px), 10px);
-  --ios-edge-gutter: 24px;
+  /* As low as the bottom bar goes: its own padding leaves its buttons 8px from the
+     edge, and --ios-edge-gutter is where the screen's rounded corner (about 55px of
+     radius) stops cutting at that height. Sheets take a larger inset, below. */
+  --safe-area-bottom: min(env(safe-area-inset-bottom, 0px), 2px);
+  --ios-edge-gutter: 30px;
   /* An inset at the top means the page runs under the status bar (an icon added while
      the page asked for black-translucent): iOS blurs about 80px there, so everything
      placed from the top starts below it. With the default status bar the inset is 0. */
   --safe-area-top: calc(env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 16px));
   --ios-top-edge: #0a0a0a;
+}
+
+/* Full-height sheets end in their own buttons and text, so they stay clear of the
+   home indicator. */
+html.ios-standalone :is(.modal, .response-viewer, .local-model-window, .file-preview-overlay, .notification-drawer, .attachment-history-drawer, .offline-overlay, .reading-pane-composer-box) {
+  --safe-area-bottom: min(env(safe-area-inset-bottom, 0px), 14px);
 }
 
 html.ios-standalone:is([data-skin="paper-gray"], [data-skin="solarized-light"], [data-skin="catppuccin-latte"], [data-skin="rose-pine-dawn"], [data-skin$="-light"]) {
@@ -5306,7 +5312,8 @@ html[data-tab-logos='off'] .home-sessions-harness {
 
 .active-session-heading:not([hidden]) {
   position: absolute;
-  inset-block-start: 8px;
+  inset-block-start: var(--session-heading-gap);
+  min-height: var(--session-heading-height);
   inset-inline: 0;
   z-index: 8;
   width: max-content;
@@ -5340,6 +5347,8 @@ html[data-tab-logos='off'] .home-sessions-harness {
 
 .terminal-wrap {
   --workspace-pill-height: 36px;
+  --session-heading-height: var(--workspace-pill-height);
+  --session-heading-gap: 8px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -26083,7 +26092,7 @@ html[data-skin^='gemini-like'] :is(.welcome-overlay, .mobile-overview),
   min-height: 0;
 }
 .reading-pane-history > .active-session-heading:not([hidden]) + .reading-pane-body {
-  padding-block-start: calc(var(--workspace-pill-height) + 16px);
+  padding-block-start: calc(var(--session-heading-height) + 2 * var(--session-heading-gap));
 }
 .reading-pane-body {
   flex: 1 1 auto;
@@ -26674,6 +26683,9 @@ html[data-skin^='claude-like'] .reading-pane .rv-text a {
 @media (max-width: 599px), (hover: none) and (pointer: coarse) {
   .terminal-wrap {
     --workspace-pill-height: 44px;
+    /* The session name is a label, not a target: it gives its height to the text. */
+    --session-heading-height: 26px;
+    --session-heading-gap: 4px;
   }
 
   .reading-pane-composer {

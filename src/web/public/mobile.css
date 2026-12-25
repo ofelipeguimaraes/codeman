@@ -1250,6 +1250,20 @@ html.mobile-init .file-browser-panel {
     max-width: none;
   }
 
+  /* Home Screen app: the header is its 32px tabs, 1px above and below, and its border. */
+  html.ios-standalone {
+    --header-height: 35px;
+  }
+
+  html.ios-standalone .header {
+    padding-top: calc(1px + var(--safe-area-top));
+    padding-bottom: 1px;
+  }
+
+  html.ios-standalone .app {
+    padding-top: calc(var(--header-height) + 1px + var(--safe-area-top));
+  }
+
   html.ios-standalone .toolbar {
     padding-left: max(var(--ios-edge-gutter), calc(0.4rem + var(--safe-area-left)));
     padding-right: max(var(--ios-edge-gutter), calc(0.4rem + var(--safe-area-right)));

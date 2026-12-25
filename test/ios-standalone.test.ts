@@ -72,7 +72,8 @@ describe('iOS Home Screen app', () => {
   it('starts below the blur and keeps the low toolbar off the rounded corners', () => {
     const root = declarations('styles.css', 'html.ios-standalone');
     expect(root['--safe-area-top']).toContain('min(env(safe-area-inset-top, 0px), 16px)');
-    expect(root['--safe-area-bottom']).toBe('min(env(safe-area-inset-bottom, 0px), 10px)');
+    expect(root['--safe-area-bottom']).toBe('min(env(safe-area-inset-bottom, 0px), 2px)');
+    expect(declarations('mobile.css', 'html.ios-standalone')['--header-height']).toBe('35px');
     const bar = declarations('mobile.css', 'html.ios-standalone .toolbar');
     expect(bar['padding-left']).toContain('var(--ios-edge-gutter)');
     expect(bar['padding-right']).toContain('var(--ios-edge-gutter)');

@@ -419,11 +419,13 @@ describe('Conversation layout', () => {
         card.remove();
         agents.hidden = true;
         return { clearance: name.top - cardBounds.bottom, centerOffset: name.left + name.width / 2 - center,
-          sizeDifference: name.height - terminal.height };
+          nameHeight: name.height, terminalHeight: terminal.height };
       })()`);
       expect(headingLayout.clearance).toBeGreaterThanOrEqual(0);
       expect(headingLayout.centerOffset).toBeCloseTo(0, 0);
-      expect(headingLayout.sizeDifference).toBe(0);
+      // The name is a label: shorter than the button, which keeps its touch height.
+      expect(headingLayout.nameHeight).toBe(26);
+      expect(headingLayout.terminalHeight).toBe(44);
       const actions = await history.locator('.reading-pane-column > .rp-answer-actions').first().evaluate((row) => {
         const [copy, play] = [...row.querySelectorAll('button')];
         const bounds = row.getBoundingClientRect();
