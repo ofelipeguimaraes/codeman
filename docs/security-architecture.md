@@ -138,6 +138,11 @@ loopback bind matters. The auth pipeline (`src/web/middleware/auth.ts`,
    allow.
 3. **HTTP Basic** check — correct credentials short‑circuit to allow and clear
    that IP's failure counter.
+   A `401` for a page load carries a static sign-in form (`src/web/login-page.ts`)
+   for browsers whose password dialog was dismissed or never opened, such as an
+   iOS Home Screen app. The form sends the same Basic header, so it is subject to
+   this check and its rate limits; its `X-Codeman-Login` header only drops the
+   `WWW-Authenticate` challenge from the answer.
 4. **No `Authorization` header** — return `401` with the `WWW-Authenticate`
    challenge, **without counting it** and even while the IP is locked out (both
    modes; in multi-user mode this comes before the pre-verify gates and the

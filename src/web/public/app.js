@@ -5513,6 +5513,7 @@ class CodemanApp {
     this.isOnline = navigator.onLine;
     this._lastOfflineUiKey = '';
     this._updateConnectionLossUi();
+    this._reloadIfSignedOut();
     this.connectSSE();
     // The terminal socket does not always come back on its own (planWsReconnect
     // 'give-up'), so the same button re-arms it. With the tile grid open the
@@ -5529,6 +5530,22 @@ class CodemanApp {
       this._lastOfflineUiKey = '';
       this._updateConnectionLossUi();
     }, 1500);
+  }
+
+  /** A sign-in that ended (sessions live in the server's memory, so a restart ends
+   *  them all) looks like an unreachable server to an EventSource. Retry asks once
+   *  and, on a 401, loads the page again: its 401 body is the sign-in form. The
+   *  header keeps the browser's own password dialog from opening on this probe. */
+  async _reloadIfSignedOut() {
+    try {
+      const res = await fetch(CodemanBase.url('/api/status'), {
+        cache: 'no-store',
+        headers: { 'X-Codeman-Login': '1' },
+      });
+      if (res.status === 401) location.reload();
+    } catch {
+      // Unreachable: the reconnect loop owns that.
+    }
   }
 
   /** "Show cached view": demote the blocking overlay to the banner for the rest

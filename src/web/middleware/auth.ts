@@ -50,6 +50,7 @@ import {
   lostWebviewFramePage,
   LOST_FRAME_PAGE_CSP,
 } from '../webview-proxy.js';
+import { LOGIN_ATTEMPT_HEADER, loginPage, wantsLoginPage } from '../login-page.js';
 import { ApiErrorCode, createErrorResponse, type AuthUser, type UserRecord } from '../../types.js';
 
 // Request-scoped identity (multi-user). Single-user leaves it undefined and the
@@ -85,10 +86,19 @@ function sendAuthRateLimit(reply: FastifyReply, failures: StaleExpirationMap<str
   reply.code(429).send('Too Many Requests — try again later');
 }
 
-/** 401 with a Basic challenge, so a browser shows its login dialog. */
-function challengeBasicAuth(reply: FastifyReply): void {
-  reply.header('WWW-Authenticate', 'Basic realm="Codeman"');
-  reply.code(401).send('Unauthorized');
+/**
+ * 401 with a Basic challenge, so a browser shows its login dialog. A page load also
+ * gets the sign-in form as its body, for when that dialog is cancelled or never opens;
+ * an attempt FROM that form gets no challenge (see login-page.ts).
+ */
+function challengeBasicAuth(req: FastifyRequest, reply: FastifyReply): void {
+  if (!req.headers[LOGIN_ATTEMPT_HEADER]) reply.header('WWW-Authenticate', 'Basic realm="Codeman"');
+  reply.code(401);
+  if (wantsLoginPage(req)) {
+    reply.header('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(loginPage());
+    return;
+  }
+  reply.send('Unauthorized');
 }
 
 /** Parse a `Basic base64(user:pass)` header into its parts, or null if malformed. */
@@ -713,7 +723,7 @@ export function registerAuthMiddleware(app: FastifyInstance, https: boolean, bas
     // filled the bucket within seconds, and the 429 that followed never re-prompted the
     // browser for a password, so reloading could not recover until the window expired.
     if (!auth) {
-      challengeBasicAuth(reply);
+      challengeBasicAuth(req, reply);
       return;
     }
 
@@ -727,7 +737,7 @@ export function registerAuthMiddleware(app: FastifyInstance, https: boolean, bas
     // Auth failed — track failure count
     authFailures.set(clientIp, failures + 1);
 
-    challengeBasicAuth(reply);
+    challengeBasicAuth(req, reply);
   });
 
   return state;
@@ -858,7 +868,7 @@ function registerMultiUserAuthHook(
       sendAuthRateLimit(reply, userFailures, normUser);
       return;
     }
-    challengeBasicAuth(reply);
+    challengeBasicAuth(req, reply);
   };
 
   app.addHook('onRequest', async (req, reply) => {
@@ -963,7 +973,7 @@ function registerMultiUserAuthHook(
     // requests after a restart (cookie sessions live in memory) fill the per-IP bucket,
     // which then refused even the correct password, and a 429 never re-prompts a browser.
     if (!req.headers.authorization) {
-      challengeBasicAuth(reply);
+      challengeBasicAuth(req, reply);
       return;
     }
     const creds = parseBasicAuth(req.headers.authorization);
@@ -1011,7 +1021,7 @@ function registerMultiUserAuthHook(
 
     // A malformed Authorization header: count against the per-IP bucket and challenge.
     authFailures.set(clientIp, ipFail + 1);
-    challengeBasicAuth(reply);
+    challengeBasicAuth(req, reply);
   });
 }
 
