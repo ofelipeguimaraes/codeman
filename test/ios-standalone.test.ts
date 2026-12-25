@@ -60,4 +60,13 @@ describe('iOS Home Screen app', () => {
     expect(after.top).toBe('100%');
     expect(after.height).toBe('var(--safe-area-bottom)');
   });
+
+  it('starts below the blur and keeps the low toolbar off the rounded corners', () => {
+    const root = declarations('styles.css', 'html.ios-standalone');
+    expect(root['--safe-area-top']).toContain('min(env(safe-area-inset-top, 0px), 28px)');
+    expect(root['--safe-area-bottom']).toBe('min(env(safe-area-inset-bottom, 0px), 14px)');
+    const bar = declarations('mobile.css', 'html.ios-standalone .toolbar');
+    expect(bar['padding-left']).toContain('var(--ios-edge-gutter)');
+    expect(bar['padding-right']).toContain('var(--ios-edge-gutter)');
+  });
 });

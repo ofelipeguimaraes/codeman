@@ -728,11 +728,14 @@ html.ios-standalone body {
 }
 
 html.ios-standalone {
-  /* The home indicator needs about 13px of the 34px iOS reports. */
-  --safe-area-bottom: max(
-    calc(env(safe-area-inset-bottom, 0px) - 10px),
-    min(env(safe-area-inset-bottom, 0px), 16px)
-  );
+  /* The home indicator takes 13px of the 34px iOS reports. The bars that come this
+     close to the edge clear the screen's rounded corners with --ios-edge-gutter. */
+  --safe-area-bottom: min(env(safe-area-inset-bottom, 0px), 14px);
+  --ios-edge-gutter: 20px;
+  /* An inset at the top means the page runs under the status bar (an icon added while
+     the page asked for black-translucent): iOS blurs about 95px there, so everything
+     placed from the top starts below it. With the default status bar the inset is 0. */
+  --safe-area-top: calc(env(safe-area-inset-top, 0px) + min(env(safe-area-inset-top, 0px), 28px));
   --ios-top-edge: #0a0a0a;
 }
 

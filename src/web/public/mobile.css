@@ -1240,6 +1240,16 @@ html.mobile-init .file-browser-panel {
     pointer-events: none;
   }
 
+  html.ios-standalone .toolbar {
+    padding-left: max(var(--ios-edge-gutter), calc(0.4rem + var(--safe-area-left)));
+    padding-right: max(var(--ios-edge-gutter), calc(0.4rem + var(--safe-area-right)));
+  }
+
+  html.ios-standalone .header {
+    padding-left: max(14px, calc(0.3rem + var(--safe-area-left)));
+    padding-right: max(14px, calc(0.3rem + var(--safe-area-right)));
+  }
+
   /* iOS Safari: where position: fixed anchors to a layout viewport that
      extends behind the browser's bottom bar, lift the toolbar by that overlap.
      --chrome-overlap is innerHeight minus the visual viewport height, set in
@@ -1276,13 +1286,9 @@ html.mobile-init .file-browser-panel {
     bottom: 84px;
   }
 
-  /* Show case selector in center */
+  /* Holds only the desktop voice button. Left in place empty, its margin and the
+     gap before it pushed the bar's buttons 11px off centre. */
   .toolbar-center {
-    display: flex !important;
-    align-items: center;
-  }
-
-  .toolbar-center .btn-toolbar.btn-voice {
     display: none !important;
   }
 
