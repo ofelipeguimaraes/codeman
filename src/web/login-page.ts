@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMultiUserMode } from '../config/multiuser.js';
 import { resolveFaviconSvg, STOCK_FAVICON_SVG } from './favicon-catalog.js';
+import { ROBOTS_TAG } from './robots.js';
 import { readUserPreferences } from './user-preferences.js';
 
 type LoginFont = 'manrope' | 'nunito' | 'system';
@@ -211,13 +212,13 @@ const LOGIN_HEAD_SCRIPT = `
 const LOGIN_SCRIPT = `
 (function(){
   var T={
-    en:{title:'Welcome to Codeman',user:'Username',pass:'Password',go:'Sign in',busy:'Signing in…',
+    en:{user:'Username',pass:'Password',go:'Sign in',busy:'Signing in…',
       bad:'Wrong username or password.',many:'Too many attempts. Wait 15 minutes and try again.',
       net:'Could not reach the server. Check your connection and try again.'},
-    pt:{title:'Seja bem-vindo ao Codeman',user:'Usuário',pass:'Senha',go:'Entrar',busy:'Entrando…',
+    pt:{user:'Usuário',pass:'Senha',go:'Entrar',busy:'Entrando…',
       bad:'Usuário ou senha incorretos.',many:'Muitas tentativas. Espere 15 minutos e tente de novo.',
       net:'Não foi possível falar com o servidor. Confira a conexão e tente de novo.'},
-    zh:{title:'欢迎使用 Codeman',user:'用户名',pass:'密码',go:'登录',busy:'正在登录…',
+    zh:{user:'用户名',pass:'密码',go:'登录',busy:'正在登录…',
       bad:'用户名或密码错误。',many:'尝试次数过多，请等待 15 分钟后重试。',
       net:'无法连接服务器，请检查网络后重试。'}
   };
@@ -225,7 +226,7 @@ const LOGIN_SCRIPT = `
   var t=T[lang]||T.en;
   var $=function(id){return document.getElementById(id);};
   document.documentElement.lang=lang==='pt'?'pt-BR':lang==='zh'?'zh-CN':'en';
-  $('title').textContent=t.title;$('userLabel').textContent=t.user;
+  $('userLabel').textContent=t.user;
   $('passLabel').textContent=t.pass;$('go').textContent=t.go;
   var fail=function(text){$('error').textContent=text;$('go').disabled=false;$('go').textContent=t.go;};
   $('form').addEventListener('submit',function(e){
@@ -261,6 +262,7 @@ export function loginPage(view: LoginPageView = {}): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="${ROBOTS_TAG}">
 <title>Codeman</title>
 <link rel="icon" href="${logo}">
 <style>
@@ -285,7 +287,7 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
 <script>var VIEW=${data.replace(/</g, '\\u003c')};${LOGIN_HEAD_SCRIPT}</script></head><body>
 <form id="form" method="post">
 <img src="${logo}" alt="">
-<h1 id="title">Welcome to Codeman</h1>
+<h1>Codeman</h1>
 <label for="user" id="userLabel">Username</label>
 <input id="user" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
 <label for="pass" id="passLabel">Password</label>

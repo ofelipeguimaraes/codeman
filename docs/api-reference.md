@@ -67,7 +67,7 @@ in `Accept`, outside `/api/` and `/ws/`) gets the same `401` with an HTML sign-i
 starting with `Mozilla/`) never gets the challenge header, so its own password dialog stays closed. With trusted-proxy sign-in on (experimental,
 see [Authentication](#authentication)) the same hook has more plain-text replies: a `401`
 without `WWW-Authenticate`, a `403` and a `503` for a refused proxy identity, and a `403`
-or `404` for a `/webview/` or `/html-view/` path without a live capability. There is no `success`, no `error`, and no
+or `404` for a `/webview/` or `/html-view/` path without a live capability. `GET /robots.txt` answers without a sign-in (`200`, plain text, disallows every crawler). There is no `success`, no `error`, and no
 `errorCode`, because the wrapping hook only wraps object payloads. So a client that
 pipes every response straight into a JSON parser dies with a parse error rather than
 reporting an auth failure, which is a confusing way to discover that a password is

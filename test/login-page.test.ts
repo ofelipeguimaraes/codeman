@@ -44,6 +44,30 @@ describe('sign-in page', () => {
     expect(await res.text()).toContain('autocomplete="current-password"');
   });
 
+  it('greets with the name alone', async () => {
+    const page = await (await fetch(`${base}/`, { headers: PAGE })).text();
+    expect(page).toContain('<h1>Codeman</h1>');
+    expect(page).not.toMatch(/bem-vindo|Welcome/);
+  });
+
+  it('tells crawlers to stay away without a sign-in, on every answer', async () => {
+    const robots = await fetch(`${base}/robots.txt`);
+    expect([robots.status, await robots.text()]).toEqual([200, 'User-agent: *\nDisallow: /\n']);
+    const signedIn = { Authorization: basic('admin', 'senha-fictícia') };
+    for (const [path, headers] of [
+      ['/', PAGE],
+      ['/api/status', {}],
+      ['/', signedIn],
+      ['/api/status', signedIn],
+    ] as const) {
+      const res = await fetch(`${base}${path}`, { headers });
+      await res.text();
+      expect(res.headers.get('x-robots-tag'), path).toContain('noindex');
+    }
+    const page = await (await fetch(`${base}/`, { headers: PAGE })).text();
+    expect(page).toContain('<meta name="robots" content="noindex');
+  });
+
   it('keeps the plain answer for the API and for non-browser clients', async () => {
     const api = await fetch(`${base}/api/status`, { headers: PAGE });
     expect([api.status, await api.text()]).toEqual([401, 'Unauthorized']);

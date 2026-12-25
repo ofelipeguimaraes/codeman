@@ -144,6 +144,9 @@ loopback bind matters. The auth pipeline (`src/web/middleware/auth.ts`,
    challenge. The form sends the same Basic header, so it is subject to this check
    and its rate limits. The page shows the instance's icon and, in single-user mode,
    its skin and language to anyone who can reach it; nothing else.
+   Crawlers are told to stay away before any of these checks (`src/web/robots.ts`):
+   `GET /robots.txt` disallows everything and every response carries `X-Robots-Tag:
+   noindex`. That is a request, not protection: a port scanner ignores it.
 4. **No `Authorization` header** — return `401` (with the `WWW-Authenticate`
    challenge for a non-browser client), **without counting it** and even while the IP is locked out (both
    modes; in multi-user mode this comes before the pre-verify gates and the

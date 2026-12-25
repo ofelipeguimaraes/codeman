@@ -221,6 +221,7 @@ import { resolveTerminalHistoryConfig } from '../config/terminal-history.js';
 import { SseEvent } from './sse-events.js';
 import { MAX_ROUTE_PARAM_LENGTH, ownerFor } from './route-helpers.js';
 import { loginPageView } from './login-page.js';
+import { registerRobotsPolicy } from './robots.js';
 import { readUserPreferences } from './user-preferences.js';
 import { mutateSettingsFile } from './settings-writer.js';
 import { migrateAgentSkillDefault } from './agent-skill-default-migration.js';
@@ -1367,6 +1368,9 @@ export class WebServer extends EventEmitter {
       if (p.success === true) return done(null, payload);
       return done(null, { success: true, data: payload });
     });
+
+    // Before every guard: a crawler gets the instruction, not a refusal.
+    registerRobotsPolicy(this.app);
 
     // Anti-DNS-rebinding Host allowlist + cross-site (CSRF) Origin guard. Registered
     // before auth so forged cross-site / rebound requests are rejected up front, even
