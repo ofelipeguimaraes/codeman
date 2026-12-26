@@ -81,6 +81,11 @@ const CLEANUP_MS = 60_000;
 const MAX_DELETE_TRIES = 5;
 /** The closed name is a courtesy: it must not hold the deletion up. */
 const CLOSED_NAME_TIMEOUT_MS = 5000;
+/**
+ * Time between the close command and the deletion. Deleted a second after it was sent, the command itself
+ * stayed on the person's iPhone (2026-12-25), and the app lists a topic for as long as it holds a message of it.
+ */
+const SETTLE_MS = 5000;
 /** A longer refusal is not waited out in place: the method stays off until it ends. */
 const MAX_WAIT_SECONDS = 30;
 const CONFIRM_GONE_MS = 3000;
@@ -566,6 +571,8 @@ export class TelegramTopics {
   private readonly deleteTries = new Map<number, number>();
   /** Names of topics about to be deleted, marked as closed first. */
   private readonly closedNames = new Map<number, string>();
+  /** Close command (message id) per topic id, whose deletion waits until the app is done sending it. */
+  private readonly closeCommands = new Map<number, number>();
   private readonly setups = new Map<number, Setup>();
   private readonly questions = new Map<number, Question>();
   /** Sessions showing a list of their own CLI, opened from here: a lone digit picks from it. */
@@ -812,9 +819,20 @@ export class TelegramTopics {
   }
 
   private async deletePending(): Promise<void> {
-    if (!this.active) return;
+    const signal = this.run?.signal;
+    if (!this.active || !signal) return;
     for (const id of [...this.store.toDelete]) {
       await this.markClosed(id);
+      const command = this.closeCommands.get(id);
+      if (command !== undefined) {
+        try {
+          await this.sleep(SETTLE_MS, signal);
+        } catch {
+          return; // stopped: the topic is still on the list
+        }
+        this.closeCommands.delete(id);
+        await this.api.call('deleteMessage', { ...this.target(), message_id: command }).catch(() => undefined);
+      }
       try {
         await this.api.call('deleteForumTopic', this.target(id));
         console.log(`[Telegram] Topic ${id} deleted`);
@@ -849,7 +867,10 @@ export class TelegramTopics {
         { ...this.target(id), name: closed },
         { signal: AbortSignal.timeout(CLOSED_NAME_TIMEOUT_MS) }
       )
-      .catch(() => undefined);
+      .catch((err: unknown) => {
+        if (err instanceof TelegramApiError)
+          console.warn(`[Telegram] Topic ${id} not marked as closed: ${err.description}`);
+      });
   }
 
   /**
@@ -1257,6 +1278,7 @@ export class TelegramTopics {
         if (own && !old && !this.opening.has(own)) {
           if (!this.store.toDelete.includes(own)) this.store.toDelete.push(own);
           this.deleteTries.delete(own);
+          this.closeCommands.set(own, m.message_id);
           await this.save();
           return this.finishDelete(own, `#${own}`);
         }
@@ -1464,9 +1486,11 @@ export class TelegramTopics {
   private async closeByCommand(m: TelegramMessage, sessionId: string): Promise<void> {
     const own = m.message_thread_id ?? 0;
     const name = this.store.topics[sessionId]?.name ?? `#${own}`;
+    if (own) this.closeCommands.set(own, m.message_id);
     try {
       await this.deps.closeSession(sessionId, 'telegram_command');
     } catch {
+      this.closeCommands.delete(own);
       return this.tell(m, this.say('closeFailed'));
     }
     await this.sessionDeleted(sessionId);

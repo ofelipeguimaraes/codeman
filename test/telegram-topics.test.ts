@@ -373,6 +373,32 @@ describe('commands', () => {
     ]);
   });
 
+  it('lets the app finish sending the command before anything is deleted', async () => {
+    let release = () => {};
+    const waits: number[] = [];
+    bridge = make({
+      sleep: (ms, signal) => {
+        if (ms !== 5000) return delay(2, undefined, { signal });
+        waits.push(ms);
+        return new Promise<void>((resolve) => (release = resolve));
+      },
+    });
+    await ready();
+    const id = threadOf('w2-app')!;
+    inTopic('/fechar');
+    const command = tg.updates.at(-1)!.message.message_id;
+    await until(() => waits.length);
+    await settle();
+    expect(closeSession).toHaveBeenCalledOnce();
+    expect(tg.topics.get(id)).toBe('✅ Encerrada · w2-app');
+    expect(tg.sent('deleteForumTopic')).toHaveLength(0);
+    release();
+    await until(() => !tg.topics.has(id));
+    expect(tg.sent('deleteMessage').map((p) => p.message_id)).toEqual([command]);
+    await settle();
+    expect(waits).toHaveLength(1);
+  });
+
   it('deletes the topic even when Telegram refuses its closed name', async () => {
     bridge = make({
       fetchImpl: async (url, init) =>
