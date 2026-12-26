@@ -354,6 +354,38 @@ describe('commands', () => {
     expect(tg.sent('setMessageReaction')[0].reaction).toEqual([{ type: 'emoji', emoji: '👀' }]);
   });
 
+  it.each([
+    ['pt-BR', '/fechar', '✅ Encerrada · w2-app'],
+    ['en', '/close', '✅ Closed · w2-app'],
+    ['zh-CN', '/close', '✅ 已关闭 · w2-app'],
+  ] as const)('in %s, marks the topic as closed before deleting it', async (language, text, name) => {
+    bridge = speaking(language);
+    await ready();
+    const id = threadOf('w2-app')!;
+    tg.calls.length = 0;
+    inTopic(text);
+    await until(() => !tg.topics.has(id));
+    await settle();
+    const about = tg.calls.filter((c) => /^(edit|delete)ForumTopic$/.test(c.method) && c.params.message_thread_id === id);
+    expect(about.map((c) => [c.method, c.params.name])).toEqual([
+      ['editForumTopic', name],
+      ['deleteForumTopic', undefined],
+    ]);
+  });
+
+  it('deletes the topic even when Telegram refuses its closed name', async () => {
+    bridge = make({
+      fetchImpl: async (url, init) =>
+        String(url).endsWith('/editForumTopic')
+          ? Response.json({ ok: false, parameters: { retry_after: 900 } }, { status: 429 })
+          : tg.fetch(url as URL, init as RequestInit),
+    });
+    await ready();
+    const id = threadOf('w2-app')!;
+    inTopic('/fechar');
+    await until(() => !tg.topics.has(id));
+  });
+
   it('says so when the topic could not be deleted yet', async () => {
     bridge = make({
       fetchImpl: async (url, init) =>

@@ -79,6 +79,8 @@ const MAX_REPLY_AGE_MS = 10 * 60_000;
 const CLEANUP_MS = 60_000;
 /** How often a topic Telegram will not let go of is tried, one cleanup apart, before it is left to the person. */
 const MAX_DELETE_TRIES = 5;
+/** The closed name is a courtesy: it must not hold the deletion up. */
+const CLOSED_NAME_TIMEOUT_MS = 5000;
 /** A longer refusal is not waited out in place: the method stays off until it ends. */
 const MAX_WAIT_SECONDS = 30;
 const CONFIRM_GONE_MS = 3000;
@@ -91,6 +93,7 @@ const CLOSED_MS = 7 * 24 * 60 * 60_000;
 
 const TEXT: Record<AlertLanguage, Record<string, string>> = {
   'pt-BR': {
+    closedName: '✅ Encerrada · {name}',
     closeFailed: 'Não consegui fechar a sessão. Tente de novo ou feche pelo Codeman.',
     closedLater:
       'O Telegram ainda não apagou o tópico «{name}». Vou tentar de novo por alguns minutos; se ele continuar aí, apague pelo próprio Telegram.',
@@ -132,6 +135,7 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
       'Todos os tópicos foram apagados de uma vez, então não fechei nenhuma sessão. Cada tópico volta no próximo aviso.',
   },
   en: {
+    closedName: '✅ Closed · {name}',
     closeFailed: 'The session could not be closed. Try again, or close it in Codeman.',
     closedLater:
       'Telegram has not deleted the topic «{name}» yet. It will be tried again for a few minutes; if it stays, delete it in Telegram.',
@@ -171,6 +175,7 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
     massLoss: 'All topics were deleted at once, so no session was closed. Each topic comes back with its next alert.',
   },
   'zh-CN': {
+    closedName: '✅ 已关闭 · {name}',
     closeFailed: '无法关闭会话。请重试，或在 Codeman 中关闭。',
     closedLater: 'Telegram 尚未删除话题「{name}」。接下来几分钟会自动重试；如果仍然存在，请在 Telegram 中删除。',
     usageTitle: '套餐用量',
@@ -559,6 +564,8 @@ export class TelegramTopics {
   private readonly verifying = new Set<string>();
   /** Refused deletions per topic id, in memory: a restart gives them another round. */
   private readonly deleteTries = new Map<number, number>();
+  /** Names of topics about to be deleted, marked as closed first. */
+  private readonly closedNames = new Map<number, string>();
   private readonly setups = new Map<number, Setup>();
   private readonly questions = new Map<number, Question>();
   /** Sessions showing a list of their own CLI, opened from here: a lone digit picks from it. */
@@ -783,7 +790,10 @@ export class TelegramTopics {
     const topic = this.store.topics[sessionId];
     if (!topic) return;
     delete this.store.topics[sessionId];
-    if (!this.opening.has(topic.id)) this.store.toDelete.push(topic.id);
+    if (!this.opening.has(topic.id)) {
+      this.closedNames.set(topic.id, topic.name);
+      this.store.toDelete.push(topic.id);
+    }
     await this.save();
     await this.flushDeletes();
   }
@@ -804,6 +814,7 @@ export class TelegramTopics {
   private async deletePending(): Promise<void> {
     if (!this.active) return;
     for (const id of [...this.store.toDelete]) {
+      await this.markClosed(id);
       try {
         await this.api.call('deleteForumTopic', this.target(id));
         console.log(`[Telegram] Topic ${id} deleted`);
@@ -821,6 +832,24 @@ export class TelegramTopics {
       this.store.toDelete = this.store.toDelete.filter((x) => x !== id);
       await this.save();
     }
+  }
+
+  /**
+   * Telegram's apps can keep a deleted topic in their list, empty (TelegramMessenger/Telegram-iOS#2404),
+   * and a bot cannot remove it from there. So its last name says the session is closed. One try.
+   */
+  private async markClosed(id: number): Promise<void> {
+    const name = this.closedNames.get(id);
+    if (name === undefined) return;
+    this.closedNames.delete(id);
+    const closed = this.say('closedName').replace('{name}', () => name);
+    await this.api
+      .call(
+        'editForumTopic',
+        { ...this.target(id), name: closed },
+        { signal: AbortSignal.timeout(CLOSED_NAME_TIMEOUT_MS) }
+      )
+      .catch(() => undefined);
   }
 
   /**

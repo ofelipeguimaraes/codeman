@@ -102,6 +102,8 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
   even if the agent is working. Telegram does not tell bots about a deleted topic, so the session
   closes when Codeman next posts there, which may be never: use the command below to close it at once.
   If every topic disappears at once, no session is closed.
+  The topic is renamed to `✅ Closed · <name>` (in the alert language) just before it is deleted, because
+  a Telegram app can keep showing a deleted topic, empty. Delete it there if it stays.
 - **Commands**, in the alert language; the bot's menu lists them:
 
   | Portuguese          | English, Chinese | What it does                                                                   |
