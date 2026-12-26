@@ -77,6 +77,8 @@ const MAX_ANSWER_CHARS = 60_000;
 const MAX_REPLY_AGE_MS = 10 * 60_000;
 /** Unfinished topic deletions are retried this often. With none pending, a tick calls nothing. */
 const CLEANUP_MS = 60_000;
+/** How often a topic Telegram will not let go of is tried, one cleanup apart, before it is left to the person. */
+const MAX_DELETE_TRIES = 5;
 /** A longer refusal is not waited out in place: the method stays off until it ends. */
 const MAX_WAIT_SECONDS = 30;
 const CONFIRM_GONE_MS = 3000;
@@ -90,7 +92,8 @@ const CLOSED_MS = 7 * 24 * 60 * 60_000;
 const TEXT: Record<AlertLanguage, Record<string, string>> = {
   'pt-BR': {
     closeFailed: 'Não consegui fechar a sessão. Tente de novo ou feche pelo Codeman.',
-    closedLater: 'Sessão fechada. O Telegram ainda não apagou este tópico: vou tentar de novo sozinho.',
+    closedLater:
+      'O Telegram ainda não apagou o tópico «{name}». Vou tentar de novo por alguns minutos; se ele continuar aí, apague pelo próprio Telegram.',
     usageTitle: 'Uso dos planos',
     fiveHour: '5 horas',
     sevenDay: 'Semana',
@@ -130,7 +133,8 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
   },
   en: {
     closeFailed: 'The session could not be closed. Try again, or close it in Codeman.',
-    closedLater: 'Session closed. Telegram has not deleted this topic yet: it will be tried again.',
+    closedLater:
+      'Telegram has not deleted the topic «{name}» yet. It will be tried again for a few minutes; if it stays, delete it in Telegram.',
     usageTitle: 'Plan usage',
     fiveHour: '5 hours',
     sevenDay: 'Week',
@@ -168,7 +172,7 @@ const TEXT: Record<AlertLanguage, Record<string, string>> = {
   },
   'zh-CN': {
     closeFailed: '无法关闭会话。请重试，或在 Codeman 中关闭。',
-    closedLater: '会话已关闭。Telegram 尚未删除此话题，稍后会自动重试。',
+    closedLater: 'Telegram 尚未删除话题「{name}」。接下来几分钟会自动重试；如果仍然存在，请在 Telegram 中删除。',
     usageTitle: '套餐用量',
     fiveHour: '5 小时',
     sevenDay: '每周',
@@ -553,6 +557,8 @@ export class TelegramTopics {
   private readonly inbound = new Map<string, Promise<void>>();
   private readonly lastDialog = new Map<string, number>();
   private readonly verifying = new Set<string>();
+  /** Refused deletions per topic id, in memory: a restart gives them another round. */
+  private readonly deleteTries = new Map<number, number>();
   private readonly setups = new Map<number, Setup>();
   private readonly questions = new Map<number, Question>();
   /** Sessions showing a list of their own CLI, opened from here: a lone digit picks from it. */
@@ -800,11 +806,34 @@ export class TelegramTopics {
     for (const id of [...this.store.toDelete]) {
       try {
         await this.api.call('deleteForumTopic', this.target(id));
+        console.log(`[Telegram] Topic ${id} deleted`);
       } catch (err) {
-        if (!(err instanceof TelegramApiError && err.topicGone)) return; // later, by the cleanup loop
+        if (!(err instanceof TelegramApiError) || err.status !== 400) return; // later, by the cleanup loop
+        if (!(err.topicGone && (await this.rootGone(id)))) {
+          // One refused topic must not keep the others waiting.
+          const tries = (this.deleteTries.get(id) ?? 0) + 1;
+          console.warn(`[Telegram] Topic ${id} not deleted (try ${tries}): ${err.description}`);
+          this.deleteTries.set(id, tries);
+          if (tries < MAX_DELETE_TRIES) continue;
+        }
       }
+      this.deleteTries.delete(id);
       this.store.toDelete = this.store.toDelete.filter((x) => x !== id);
       await this.save();
+    }
+  }
+
+  /**
+   * "No such topic" is no proof in a private chat: Telegram gives that answer for topics the person
+   * still sees (tdlib/telegram-bot-api#905). The message that opened the topic has the topic's id and
+   * goes with it, so only its absence says the topic is gone.
+   */
+  private async rootGone(id: number): Promise<boolean> {
+    try {
+      await this.api.call('deleteMessage', { ...this.target(), message_id: id });
+      return true;
+    } catch (err) {
+      return err instanceof TelegramApiError && /message to delete not found/i.test(err.description);
     }
   }
 
@@ -1193,7 +1222,16 @@ export class TelegramTopics {
     if (action === 'close')
       console.log(`[Telegram] Close command: ${sessionId ?? (own ? 'topic without a session' : 'main chat')}`);
     if (!sessionId) {
-      if (action === 'close') this.setups.delete(own); // also the way out of a choice nobody wants to finish
+      if (action === 'close') {
+        this.setups.delete(own); // also the way out of a choice nobody wants to finish
+        // A topic left behind by a closed session: closing it can only mean the topic itself.
+        if (own && !old && !this.opening.has(own)) {
+          if (!this.store.toDelete.includes(own)) this.store.toDelete.push(own);
+          this.deleteTries.delete(own);
+          await this.save();
+          return this.finishDelete(own, `#${own}`);
+        }
+      }
       return this.tell(m, this.say('noSession'));
     }
     if (old) return this.tell(m, this.say('stale'));
@@ -1396,14 +1434,23 @@ export class TelegramTopics {
 
   private async closeByCommand(m: TelegramMessage, sessionId: string): Promise<void> {
     const own = m.message_thread_id ?? 0;
+    const name = this.store.topics[sessionId]?.name ?? `#${own}`;
     try {
       await this.deps.closeSession(sessionId, 'telegram_command');
     } catch {
       return this.tell(m, this.say('closeFailed'));
     }
     await this.sessionDeleted(sessionId);
+    await this.finishDelete(own, name);
+  }
+
+  /** Delete a topic now and say so when it stays, in the main chat: a topic in that state takes no messages. */
+  private async finishDelete(topicId: number, name: string): Promise<void> {
     await this.flushDeletes();
-    if (this.store.toDelete.includes(own)) await this.tell(m, this.say('closedLater'));
+    if (!this.store.toDelete.includes(topicId)) return;
+    await this.api
+      .call('sendMessage', { ...this.target(), text: this.say('closedLater').replace('{name}', () => name) })
+      .catch(() => undefined);
   }
 
   /** `openedFor`: the session a message was kept for, whose age and place then say nothing. */

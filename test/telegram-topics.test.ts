@@ -27,6 +27,8 @@ class FakeTelegram {
   loseCreateAnswer = false;
   conflict = false;
   rejectHtml = false;
+  /** Topics the person still sees and the bot cannot reach (tdlib/telegram-bot-api#905). */
+  stuck = new Set<number>();
   nextTopic = 100;
   nextUpdate = 5000;
 
@@ -55,7 +57,14 @@ class FakeTelegram {
         this.topics.set(thread, params.name);
         return ok();
       case 'deleteForumTopic':
+        if (this.stuck.has(thread)) return bad('Bad Request: TOPIC_ID_INVALID');
         return this.topics.delete(thread) ? ok() : bad('Bad Request: TOPIC_ID_INVALID');
+      case 'deleteMessage':
+        return bad(
+          this.topics.has(params.message_id)
+            ? "Bad Request: message can't be deleted"
+            : 'Bad Request: message to delete not found'
+        );
       case 'sendMessage':
         if (thread && !this.topics.has(thread)) return bad('Bad Request: message thread not found');
         if (this.rejectHtml && params.parse_mode) return bad("Bad Request: can't parse entities");
@@ -354,8 +363,44 @@ describe('commands', () => {
     });
     await ready();
     inTopic('/fechar');
-    await until(() => tg.sent().some((p) => /Sessão fechada/.test(p.text)));
+    await until(() => tg.sent().some((p) => /ainda não apagou o tópico «w2-app»/.test(p.text)));
     expect(closeSession).toHaveBeenCalledOnce();
+  });
+
+  it('does not take "no such topic" for a deletion while the topic is still there', async () => {
+    bridge = make({ sleep: (_ms, signal) => delay(150, undefined, { signal }) }); // room between two tries
+    await ready();
+    const stuck = threadOf('w2-app')!;
+    tg.stuck.add(stuck);
+    inTopic('/fechar');
+    await until(() => tg.sent().length);
+    expect(tg.sent()[0].message_thread_id).toBeUndefined(); // that topic takes no messages
+    expect(tg.sent()[0].text).toContain('«w2-app»');
+    tg.stuck.clear();
+    await until(() => !tg.topics.has(stuck)); // the cleanup loop gets it
+    expect(tg.sent()).toHaveLength(1);
+  });
+
+  it('gives up on a refused topic after a few tries, and still deletes the others', async () => {
+    await ready();
+    const [stuck, other] = [threadOf('w2-app')!, threadOf('Ajuste de faturamento')!];
+    tg.stuck.add(stuck);
+    inTopic('/fechar');
+    await until(() => tg.sent('deleteForumTopic').length);
+    await bridge.sessionDeleted('s1');
+    await until(() => !tg.topics.has(other));
+    await settle();
+    expect(tg.sent('deleteForumTopic').filter((p) => p.message_thread_id === stuck)).toHaveLength(5);
+  });
+
+  it('deletes a topic left behind by a closed session', async () => {
+    await ready();
+    tg.topics.set(77, 'antigo');
+    inTopic('/fechar', 'antigo');
+    await until(() => !tg.topics.has(77));
+    await settle();
+    expect(closeSession).not.toHaveBeenCalled();
+    expect(tg.sent()).toHaveLength(0);
   });
 
   it('publishes the menu in the alert language, once, with the names Telegram takes', async () => {

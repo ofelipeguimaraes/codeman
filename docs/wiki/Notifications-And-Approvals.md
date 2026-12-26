@@ -118,7 +118,7 @@ bot's private chat into a two-way view of your sessions. Turn on topic mode for 
   | `/silenciar [time]` | `/mute [time]`   | Pauses this session's alerts (`30m`, `2h`, `1d`; 1 hour if empty, `0` ends it) |
   | `/retomar`          | `/resume`        | Reopens a session closed in the last 7 days, with its conversation             |
   | `/uso`              | `/usage`         | Claude Code and Codex usage                                                    |
-  | `/fechar`           | `/close`         | Closes the session and deletes its topic                                       |
+  | `/fechar`           | `/close`         | Closes the session and deletes its topic; also deletes a topic left behind     |
   | `/ajuda`            | `/help`          | Lists the commands                                                             |
 
   Any other `/command` is typed into the session. When the bot asks something, answer with the number;
