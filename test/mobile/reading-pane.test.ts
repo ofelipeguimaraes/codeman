@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { WebServer } from '../../src/web/server.js';
-import { REPRESENTATIVE_DEVICES } from './devices.js';
+import { REPRESENTATIVE_DEVICES, STANDARD_PHONES } from './devices.js';
 import { closeAllBrowsers, createDeviceContext, getBrowser } from './helpers/browser.js';
 import { hideKeyboardViaMock, setupViewportMock, showKeyboardViaMock } from './helpers/keyboard-sim.js';
 import { createTestServer, stopTestServer } from './helpers/server.js';
@@ -25,6 +25,52 @@ describe('Conversation layout', () => {
   afterAll(async () => {
     await closeAllBrowsers();
     await stopTestServer(server);
+  });
+
+  it.each([
+    ['chatgpt-like-light', 'webkit', REPRESENTATIVE_DEVICES['standard-phone']],
+    ['claude-like-light', 'webkit', REPRESENTATIVE_DEVICES['standard-phone']],
+    ['gemini-like-light', 'chromium', STANDARD_PHONES.find((device) => device.name === 'Pixel 7')!],
+  ] as const)('opens the terminal in %s without focusing input until a tap', async (skin, engine, device) => {
+    const context = await createDeviceContext(device, engine);
+    const workingDir = await mkdtemp(join(tmpdir(), 'codeman-terminal-focus-'));
+    let sessionId: string | undefined;
+    try {
+      const response = await context.request.post(`${baseUrl}/api/sessions`, {
+        data: { mode: 'claude', name: 'Terminal focus fixture', workingDir },
+      });
+      expect(response.ok()).toBe(true);
+      sessionId = (await response.json()).data.session.id;
+      const profile = await context.request.put(`${baseUrl}/api/settings/preferences`, {
+        data: { settings: { skin, language: 'en' } },
+      });
+      expect(profile.ok()).toBe(true);
+
+      const page = await context.newPage();
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.route('**/sw.js*', (route) => route.abort());
+      await page.route('**/api/sessions/*/interactive', (route) => route.fulfill({ json: { success: true } }));
+      await page.goto(`${baseUrl}/#session=${sessionId}`, { waitUntil: 'domcontentloaded' });
+      await page.locator('#readingPaneTerminal').tap();
+      await page.locator('#readingPaneReturn').waitFor();
+      const inputFocused = () => page.evaluate(() => (window as any).app._isMobileTerminalInputFocused());
+      expect(await inputFocused()).toBe(false);
+
+      const prompt = await page.evaluate(async () => {
+        const terminal = (window as any).app.terminal;
+        terminal.reset();
+        await new Promise<void>((resolve) => terminal.write('❯ ', resolve));
+        const screen = terminal.element.querySelector('.xterm-screen').getBoundingClientRect();
+        const cell = terminal._core._renderService.dimensions.css.cell;
+        return { x: screen.left + 2.5 * cell.width, y: screen.top + 0.5 * cell.height };
+      });
+      await page.touchscreen.tap(prompt.x, prompt.y);
+      await expect.poll(inputFocused).toBe(true);
+    } finally {
+      if (sessionId) await context.request.delete(`${baseUrl}/api/sessions/${sessionId}`);
+      await context.close();
+      await rm(workingDir, { recursive: true, force: true });
+    }
   });
 
   it('keeps the conversation draft while the upstream chat composer takes over', async () => {

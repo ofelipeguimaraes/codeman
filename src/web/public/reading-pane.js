@@ -236,7 +236,8 @@ Object.assign(CodemanApp.prototype, {
     }
     this.refreshReadingPane();
     if (moveFocus) document.getElementById(to)?.focus();
-    if (hide) this.terminal?.focus?.();
+    // On touch devices, focusing the terminal here opens the soft keyboard before a tap on the prompt.
+    if (hide && !MobileDetection.isTouchDevice()) this.terminal?.focus?.();
   },
 
   /** Open or close the live activity card in the conversation. */
