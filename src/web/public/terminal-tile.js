@@ -23,9 +23,8 @@
  *    wheel reports, while this xterm holds only replayed repaint frames, so
  *    the wheel goes to the CLI as reports at the pointer's cell in this pane,
  *    through the primary pane's forwarding gate and its encoding
- *    (sgrWheelReports). Shift+wheel scrolls the local scrollback itself
- *    (_maybeScrollLocalOnShift), as the primary pane does, since xterm turns
- *    it into a horizontal no-op.
+ *    (sgrWheelReports). The local wheel path (_maybeScrollLocal) uses eased
+ *    steps like the primary pane. Shift+wheel always requests local history.
  *  - Hollow-buffer paging (#555): a CLI that draws in place (opencode and codex
  *    on the alternate screen, Claude's repaint mode) leaves the xterm no
  *    scrollback, so the wheel pages the CLI's own transcript with
@@ -33,7 +32,7 @@
  *    and its pure gesture rules (CodemanTerminalInput.pageKeysForGesture), plus
  *    an overflow-row discount for this pane's capture-before-resize load
  *    (_localRows), only while the viewport is on the live screen (a wheel-down
- *    from those overflow rows is xterm's, and brings it home), and never while
+ *    from those overflow rows scrolls locally back to the live screen), and never while
  *    THIS pane's session has a dialog open.
  *  - The desktop click report: a plain left-click hand-encoded as SGR while
  *    the session's CLI has mouse tracking on (cliMouseTracking), for the modes
@@ -213,8 +212,10 @@
       // state CodemanTerminalInput.pageKeysForGesture hands back.
       this._pageKeyGesture = null;
       // Shift+wheel travel short of a whole line, carried to the next wheel
-      // event (_maybeScrollLocalOnShift).
+      // event (_maybeScrollLocal).
       this._shiftScrollPending = 0;
+      this._localScrollPending = 0;
+      this._localScrollFrame = null;
       // Page keys waiting for the 40 ms flush, and its timer (_queueScrollBytes).
       this._scrollBytes = '';
       this._scrollFlushTimer = null;
@@ -1123,20 +1124,12 @@
     }
 
     // Capture phase, because xterm's own wheel handler stopPropagation()s every
-    // event it consumes, so a bubbling listener here would never see the wheel
-    // while the pane still has scrollback to scroll. Not passive: the three
-    // routes this pane takes over, forwarding the wheel to a tracked CLI's
-    // renderer (_maybeForwardWheelToCli), paging a hollow buffer's CLI
-    // transcript (_maybePageCliTranscript) and Shift+wheel's local scrollback
-    // (_maybeScrollLocalOnShift), are consumed right here (preventDefault plus
-    // stopPropagation in the capture phase, the primary pane's technique), so
-    // xterm's viewport, a descendant, never sees them. Every other wheel is left
-    // to xterm, which keeps doing the scrolling, and only observed for the
-    // shell history pull.
+    // event it consumes. Like the primary pane, handle local history with
+    // scrollLines(): xterm's scroll area can go stale after reset and replay.
     _installWheelListener() {
       this._onWheel = (ev) => {
         if (ev.target?.closest?.('.tile-conversation')) return;
-        if (this._maybeForwardWheelToCli(ev) || this._maybePageCliTranscript(ev) || this._maybeScrollLocalOnShift(ev)) {
+        if (this._maybeForwardWheelToCli(ev) || this._maybePageCliTranscript(ev) || this._maybeScrollLocal(ev)) {
           ev.preventDefault();
           ev.stopPropagation();
           return;
@@ -1160,7 +1153,7 @@
     // belongs to the CLI: a gesture with no whole line or no measurable cell is
     // consumed too, as in the primary pane, so xterm never scrolls the stale
     // frames under a forwarding session. Shift fails the gate, so Shift+wheel
-    // still scrolls the local scrollback (_maybeScrollLocalOnShift).
+    // still scrolls the local scrollback (_maybeScrollLocal).
     _maybeForwardWheelToCli(ev) {
       if (this._destroyed || !this.terminal || !ev) return false;
       const app = global.app;
@@ -1187,26 +1180,39 @@
       return true;
     }
 
-    // Shift+wheel scrolls this xterm's local scrollback, the explicit "local
-    // history" gesture, here as in the primary pane (whose capture-phase wheel
-    // handler scrolls with terminal.scrollLines() for the same reason). Left to
-    // xterm it was dead off macOS: Chrome on Windows sends Shift+wheel as a
-    // HORIZONTAL wheel (deltaX), and xterm's own scroller turns a Shift+vertical
-    // wheel into a horizontal one, so the viewport never moved. Reads the
-    // dominant axis under Shift (wheelDeltaLines), keeps the sub-line remainder
-    // for the next event (a trackpad's small deltas), and on the way up still
-    // asks a shell pane for more history. Returns true when the wheel was
-    // consumed here.
-    _maybeScrollLocalOnShift(ev) {
-      if (this._destroyed || !this.terminal || !ev?.shiftKey) return false;
+    // Shift+wheel explicitly requests local history, including when Windows
+    // Chrome reports the wheel on its horizontal axis. A plain wheel uses the
+    // same eased steps as the primary pane when there are local rows to scroll.
+    _maybeScrollLocal(ev) {
+      if (this._destroyed || !this.terminal || !ev || ev.ctrlKey) return false;
       const input = global.CodemanTerminalInput;
       if (!input?.wheelDeltaLines) return false;
       // xterm's own encoder forwards the wheel while the CLI's tracking reaches
       // it, and its alt-scroll owns the alternate buffer, as in the primary pane.
       const tracking = this.terminal.modes?.mouseTrackingMode;
       if (tracking && tracking !== 'none') return false;
-      if (this.terminal.buffer?.active?.type === 'alternate') return false;
-      const total = this._shiftScrollPending + input.wheelDeltaLines(ev, this.terminal.rows);
+      const buffer = this.terminal.buffer?.active;
+      if (buffer?.type === 'alternate') return false;
+      const delta = input.wheelDeltaLines(ev, this.terminal.rows);
+      if (!ev.shiftKey) {
+        if (!buffer?.baseY || !delta || Math.abs(ev.deltaX || 0) > Math.abs(ev.deltaY || 0)) return false;
+        this._localScrollPending += delta;
+        if (this._localScrollFrame === null) {
+          const step = () => {
+            this._localScrollFrame = null;
+            if (this._destroyed || !this.terminal) return;
+            const move = input.localScrollStep(this._localScrollPending);
+            if (!move) return;
+            this._localScrollPending -= move;
+            this.terminal.scrollLines(move);
+            if (move < 0) this._maybeLoadMoreHistory();
+            if (Math.abs(this._localScrollPending) >= 1) this._localScrollFrame = requestAnimationFrame(step);
+          };
+          this._localScrollFrame = requestAnimationFrame(step);
+        }
+        return true;
+      }
+      const total = this._shiftScrollPending + delta;
       const lines = Math.trunc(total);
       this._shiftScrollPending = total - lines;
       if (lines) {
@@ -1276,8 +1282,8 @@
       // the screen, and Shift+PageUp, a scrollbar drag or a wheel during the
       // first replay can leave the viewport up there. Paging from there would
       // swallow every wheel (wheel-down included) and keep the stale rows on
-      // screen while the CLI pages out of view; left to xterm, a wheel-down
-      // brings the viewport home and paging resumes from there. The click
+      // screen while the CLI pages out of view. The local wheel handler brings
+      // the viewport home so paging resumes there. The click
       // report refuses an off-bottom viewport for the same reason
       // (_terminalViewportAtBottom).
       if (!app._terminalViewportAtBottom?.(this.terminal)) return false;
@@ -1662,6 +1668,8 @@
       this._scrollFlushTimer = null;
       this._scrollBytes = '';
       this._pageKeyGesture = null;
+      if (this._localScrollFrame != null) cancelAnimationFrame(this._localScrollFrame);
+      this._localScrollFrame = null;
       this._detachSocket();
       if (this._onFocusIn) {
         this.terminal?.textarea?.removeEventListener('focus', this._onFocusIn);

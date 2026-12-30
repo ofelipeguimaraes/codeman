@@ -78,7 +78,8 @@ function loadContext() {
     // running inside this context.
     setTimeout: (fn: () => void, ms?: number) => globalThis.setTimeout(fn, ms),
     clearTimeout: (id: ReturnType<typeof setTimeout>) => globalThis.clearTimeout(id),
-    requestAnimationFrame: vi.fn(),
+    requestAnimationFrame: (fn: () => void) => globalThis.setTimeout(fn, 16),
+    cancelAnimationFrame: (id: ReturnType<typeof setTimeout>) => globalThis.clearTimeout(id),
     HTMLCanvasElement: class HTMLCanvasElement {},
     WebSocket: FakeSocket,
     Terminal: FakeTerminal,
@@ -315,7 +316,9 @@ describe('a tile pages a hollow buffer through the primary pane gates', () => {
 
     term.write(lines(40)); // real output scrolled real lines above the screen
     expect(term.buffer.active.baseY).toBeGreaterThan(0);
-    fireAndCheck(wheelLines(-12));
+    const scroll = wheelLines(-12);
+    mount.fire('wheel', scroll);
+    expect(scroll.preventDefault).toHaveBeenCalled();
 
     expect(flushed(ws)).toEqual([]);
   });
@@ -919,16 +922,20 @@ describe('rows the tile pushed above the screen itself are not history', () => {
     expect(flushed(ws)).toEqual([{ t: 'i', d: PAGE_UP }]);
   });
 
-  it('does not page a capture that carried real history', async () => {
+  it('scrolls through captured history locally in gradual steps', async () => {
     serveCapture(lines(60), 24);
-    const { ws, term, mount } = await connectTile(makeApp({ 's-tile': { mode: 'opencode' } }));
+    const { ws, term, mount } = await connectTile(makeApp({ 's-tile': { mode: 'codex' } }), { mode: 'codex' });
     expect(term.buffer.active.baseY).toBeGreaterThan(0);
 
-    const ev = wheelLines(-12);
+    const ev = wheel(-100);
     mount.fire('wheel', ev);
-
-    expect(ev.preventDefault).not.toHaveBeenCalled();
-    expect(flushed(ws)).toEqual([]);
+    expect(ev.preventDefault).toHaveBeenCalled();
+    expect(term.scrolledLines).toEqual([]);
+    vi.advanceTimersByTime(16);
+    expect(term.scrolledLines).toEqual([-1]);
+    vi.advanceTimersByTime(48);
+    expect(term.scrolledLines).toEqual([-1, -1, -1, -1]);
+    expect(ws.inputFrames()).toEqual([]);
   });
 
   it('falls back to the raw baseY when the server sent no captureRows', async () => {
@@ -965,7 +972,7 @@ describe('rows the tile pushed above the screen itself are not history', () => {
 
     const ev = wheelLines(-12);
     mount.fire('wheel', ev);
-    expect(ev.preventDefault).not.toHaveBeenCalled();
+    expect(ev.preventDefault).toHaveBeenCalled();
     expect(flushed(ws)).toEqual([]);
   });
 
@@ -987,16 +994,16 @@ describe('rows the tile pushed above the screen itself are not history', () => {
 
     const ev = wheelLines(-12);
     mount.fire('wheel', ev);
-    expect(ev.preventDefault).not.toHaveBeenCalled();
+    expect(ev.preventDefault).toHaveBeenCalled();
     expect(flushed(ws)).toEqual([]);
   });
 
-  it('leaves the wheel to xterm while the viewport sits in those rows, and pages again from the bottom', async () => {
+  it('scrolls locally while the viewport sits in those rows, and pages again from the bottom', async () => {
     // Hollow by the discount alone: baseY > 0, every row above the screen the
     // tile's own. Shift+PageUp, a scrollbar drag or a wheel during the replay
     // can leave the viewport up there; a primary hollow buffer (baseY 0) never
     // can. Paging from there would swallow every wheel and keep the stale rows
-    // on screen, so xterm gets the wheel and a wheel-down brings it home.
+    // on screen, so the local path gets the wheel and a wheel-down brings it home.
     serveCapture(lines(40), 40);
     const { tile, ws, term, mount } = await connectTile(makeApp({ 's-tile': { mode: 'opencode' } }));
     const baseY = term.buffer.active.baseY;
@@ -1006,13 +1013,13 @@ describe('rows the tile pushed above the screen itself are not history', () => {
     term.buffer.active.viewportY = baseY - 5;
     for (const ev of [wheelLines(-12), wheelLines(12), wheelLines(-5), wheelLines(-5)]) {
       mount.fire('wheel', ev);
-      expect(ev.preventDefault).not.toHaveBeenCalled();
-      expect(ev.stopPropagation).not.toHaveBeenCalled();
+      expect(ev.preventDefault).toHaveBeenCalled();
+      expect(ev.stopPropagation).toHaveBeenCalled();
     }
     expect(flushed(ws)).toEqual([]);
 
     // Back on the live screen, only travel made there counts: the first quarter-screen wheel pages at
-    // once and the second repays it, with nothing carried over from the wheels xterm had (the gate sits
+    // once and the second repays it, with nothing carried over from local scrolling (the gate sits
     // before the pending travel is touched).
     term.buffer.active.viewportY = baseY;
     const first = wheelLines(-6);

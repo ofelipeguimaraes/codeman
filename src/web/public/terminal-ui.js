@@ -131,6 +131,12 @@
         : delta / 25; // DOM_DELTA_PIXEL (Chrome/WebKit, and every trackpad)
   }
 
+  // Ease out local scrollback while keeping the sub-line remainder for the next wheel event.
+  function localScrollStep(pending) {
+    if (Math.abs(pending) < 1) return 0;
+    return Math.sign(pending) * Math.max(1, Math.floor(Math.abs(pending) * 0.22));
+  }
+
   // Ticks one input event may report: Claude applies its own scroll-speed
   // multiplier and acceleration on top, so a bigger batch only overshoots.
   const SGR_WHEEL_MAX_TICKS = 5;
@@ -517,6 +523,7 @@
     PAGE_KEY_SCREEN_FRACTION,
     PAGE_KEY_MAX_PER_BATCH,
     wheelDeltaLines,
+    localScrollStep,
     SGR_WHEEL_MAX_TICKS,
     sgrWheelReports,
     wheelTicksForGesture,
@@ -4472,9 +4479,8 @@ Object.assign(CodemanApp.prototype, {
         this._smoothScrollPending = 0;
         return;
       }
-      if (Math.abs(pending) < 1) return; // sub-line residual: wait for more input
-      const eased = pending * 0.22;
-      const move = pending > 0 ? Math.max(1, Math.floor(eased)) : Math.min(-1, Math.ceil(eased));
+      const move = window.CodemanTerminalInput.localScrollStep(pending);
+      if (!move) return;
       this._smoothScrollPending = pending - move;
       this.terminal.scrollLines(move);
       this._maybeLoadMoreHistoryOnScroll(move);
