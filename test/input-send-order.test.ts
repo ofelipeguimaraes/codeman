@@ -62,6 +62,7 @@ type PostBody = { input: string; seq: number; clientId: string };
 
 type App = {
   _sendInputAsync: (sessionId: string, input: string, opts?: { useMux?: boolean }) => void;
+  _onWsReady: (sessionId: string) => void;
   _pendingDeliveries: Map<string, Array<{ seq: number; data: string; sentAt: number }>>;
   _ws: { readyState: number; send: (data: string) => void } | null;
   _wsSessionId: string | null;
@@ -147,6 +148,27 @@ describe('durable input delivery — send ordering', () => {
     // 5xx is not an ACK — the frame must survive for the sweep/reconnect to retry.
     expect(app._pendingDeliveries.get('session-1')).toHaveLength(1);
     expect(app._pendingDeliveries.get('session-1')?.[0].data).toBe('a');
+  });
+
+  it.each([200, 503])('keeps later WebSocket input behind a pending HTTP write (%s)', async (status) => {
+    const app = makeApp();
+    const frames: Frame[] = [];
+    let finish: (response: Response) => void = () => {};
+    global.fetch = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    app._sendInputAsync('session-1', 'a');
+    app._sendInputAsync('session-1', 'b');
+
+    app._ws = { readyState: 1, send: (data) => frames.push(JSON.parse(data)) };
+    app._wsSessionId = 'session-1';
+    app._onWsReady('session-1');
+    app._sendInputAsync('session-1', 'c');
+    expect(frames).toEqual([]);
+
+    const expected = status === 200 ? ['b', 'c'] : ['a', 'b', 'c'];
+    finish(new Response('{}', { status }));
+    await waitForCalls(frames, expected.length);
+    expect(frames.map((frame) => frame.d)).toEqual(expected);
+    expect(frames.map((frame) => frame.seq)).toEqual(status === 200 ? [2, 3] : [1, 2, 3]);
   });
 
   it('drops a frame addressed to a vanished session (404) instead of retrying forever', async () => {

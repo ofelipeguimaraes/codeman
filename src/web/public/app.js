@@ -4884,6 +4884,10 @@ class CodemanApp {
   _drainSession(sessionId) {
     const list = this._pendingDeliveries.get(sessionId);
     if (!list || list.length === 0) return;
+    // A socket can reopen while an older HTTP write is still in flight. A
+    // newer socket frame reaching the server first would advance its sequence
+    // watermark past that write. The HTTP drainer owns the handoff.
+    if (this._postDraining.has(sessionId)) return;
 
     // Fast path: WebSocket open for this session — fire each not-yet-sent record
     // over the single ordered stream. They stay pending until the server ACKs
@@ -4906,7 +4910,6 @@ class CodemanApp {
 
     // Slow path: no WS — POST records in order, awaiting each (the HTTP 2xx is
     // the ACK). Serialized per session so seq order survives async fetches.
-    if (this._postDraining.has(sessionId)) return;
     this._postDraining.add(sessionId);
     (async () => {
       try {
@@ -4930,6 +4933,7 @@ class CodemanApp {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(body),
               keepalive: rec.data.length < 65536,
+              signal: typeof AbortSignal !== 'undefined' ? AbortSignal.timeout?.(10000) : undefined,
             });
           } catch {
             resp = null;
@@ -4952,6 +4956,12 @@ class CodemanApp {
         }
       } finally {
         this._postDraining.delete(sessionId);
+        // Re-drive an uncertain HTTP write with the same sequence before
+        // sending later input. The server deduplicates it if it already landed.
+        if (this._inputSocketFor(sessionId)) {
+          for (const rec of this._pendingDeliveries.get(sessionId) || []) rec.sentAt = 0;
+          this._drainSession(sessionId);
+        }
       }
     })();
   }
@@ -5050,7 +5060,7 @@ class CodemanApp {
     if (this._pendingDeliveries.size === 0) return;
     for (const sessionId of [...this._pendingDeliveries.keys()]) {
       const list = this._pendingDeliveries.get(sessionId);
-      if (!list || list.length === 0) continue;
+      if (!list || list.length === 0 || this._postDraining.has(sessionId)) continue;
       const sock = this._inputSocketFor(sessionId);
       if (sock) {
         const oldest = list[0];
