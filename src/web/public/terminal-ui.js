@@ -4669,12 +4669,18 @@ Object.assign(CodemanApp.prototype, {
   _scheduleTerminalWriteFlush() {
     if (this._terminalWriteInFlight || this.writeFrameScheduled || this.pendingWrites.length === 0) return;
     this.writeFrameScheduled = true;
-    this._safeYield(() => {
+    const flush = () => {
       this.writeFrameScheduled = false;
       // xterm.js 6.0 handles DEC 2026 sync markers natively — it buffers
       // content between 2026h/2026l and renders atomically.
       this.flushPendingWrites();
-    });
+    };
+    // A small redraw during typing can reach xterm before the next frame.
+    // Keep the normal render budget for larger or unsolicited output.
+    const typedAt = this._lastKeystrokeTime?.get(this.activeSessionId);
+    if (typedAt !== undefined && performance.now() - typedAt < 200 &&
+        this.pendingWrites.length === 1 && this.pendingWrites[0].length <= 1024) queueMicrotask(flush);
+    else this._safeYield(flush);
   },
 
   /**

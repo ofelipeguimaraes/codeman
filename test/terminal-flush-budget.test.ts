@@ -11,6 +11,7 @@ function loadTerminalUiHarness(mode: string) {
     console: { warn: vi.fn(), log: vi.fn() },
     _crashDiag: { log: vi.fn() },
     performance: { now: () => 0 },
+    queueMicrotask,
     requestAnimationFrame: (_fn: () => void) => 1,
     setTimeout: (_fn: () => void) => 1,
     Blob: function Blob() {},
@@ -190,6 +191,22 @@ describe('terminal flush budget', () => {
       '/api/sessions/shell-1/terminal?full=1&tail=1048576&alt=recording&lines=10000',
       '/api/sessions/agent-1/terminal',
     ]);
+  });
+
+  it('queues a small typing redraw ahead of the paced bulk writes', async () => {
+    const { app, writes } = loadTerminalUiHarness('claude');
+    app.isTerminalAtBottom = () => true;
+    app._lastKeystrokeTime = new Map([[app.activeSessionId, 0]]);
+    app._safeYield = vi.fn();
+    app.batchTerminalWrite('a');
+    expect(writes).toEqual([]);
+    await Promise.resolve();
+    expect(writes).toEqual(['a']);
+    expect(app._safeYield).not.toHaveBeenCalled();
+
+    app.batchTerminalWrite('x'.repeat(2048));
+    expect(app._safeYield).toHaveBeenCalledOnce();
+    expect(writes).toEqual(['a']);
   });
 
   it('drains a large final batch without waiting for unrelated terminal output', () => {
