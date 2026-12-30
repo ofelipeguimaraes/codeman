@@ -54,6 +54,61 @@ function findPlanPanel(terminal) {
   return null;
 }
 
+/** Read the plan's contents and diff marks using the terminal only as the source. */
+function readPlanRows(buffer, bounds) {
+  const { base, start, end, top, footer, border } = bounds;
+  const cell = buffer.getNullCell();
+  const surface = buffer.getLine(base + footer)?.getCell(start);
+  const background = surface?.getBgColor();
+  const backgroundMode = surface?.getBgColorMode();
+  const rows = [];
+  for (let row = top; row < footer; row++) {
+    const line = buffer.getLine(base + row);
+    if (!line) continue;
+    const from = start + Number(border);
+    const text = line.translateToString(true, from, end).trim();
+    if (text === '×' || text === '✕') continue;
+    const spans = [];
+    let started = false;
+    for (let column = from; column < Math.min(end, line.length); column++) {
+      const value = line.getCell(column, cell);
+      if (!value || value.getWidth() === 0) continue;
+      const char = value.getChars() || ' ';
+      if (!started && !char.trim()) continue;
+      started = true;
+      const color = value.getBgColor();
+      const marked = !value.isBgDefault() && (color !== background || value.getBgColorMode() !== backgroundMode);
+      let kind = value.isStrikethrough() ? 'removed' : '';
+      if (marked && !kind) {
+        if (value.isBgRGB()) {
+          const red = (color >> 16) & 255;
+          const green = (color >> 8) & 255;
+          const blue = color & 255;
+          if (green > Math.max(red, blue) + 12) kind = 'added';
+          if (red > Math.max(green, blue) + 12) kind = 'removed';
+        } else if (color === 2 || color === 10 || color === 22) {
+          kind = 'added';
+        } else if (color === 1 || color === 9 || color === 52) {
+          kind = 'removed';
+        }
+      }
+      const last = spans.at(-1);
+      if (last?.kind === kind) last.text += char;
+      else spans.push({ kind, text: char });
+    }
+    while (spans.length) {
+      const last = spans.at(-1);
+      last.text = last.text.trimEnd();
+      if (last.text) break;
+      spans.pop();
+    }
+    rows.push(spans);
+  }
+  while (rows.length && !rows[0].length) rows.shift();
+  while (rows.length && !rows.at(-1).length) rows.pop();
+  return rows;
+}
+
 Object.assign(CodemanApp.prototype, {
   _schedulePlanPanel() {
     if (this._planPanelTimer) return;
@@ -137,28 +192,27 @@ Object.assign(CodemanApp.prototype, {
       this._planPanelText = null;
       return;
     }
-    const rows = Array.from({ length: bounds.bottom - bounds.top }, (_, index) => bounds.top + index);
-    const start = bounds.start + Number(bounds.border);
-    const text = rows.map((row) => buffer.getLine(bounds.base + row)?.translateToString(true, start, bounds.end));
-    const footerCell = buffer.getLine(bounds.base + bounds.footer)?.getCell(bounds.start);
-    const background = footerCell && this._readingPaneCellColor(footerCell, false);
-    const signature = JSON.stringify([
-      sessionId,
-      start,
-      bounds.end,
-      document.documentElement.dataset.skin,
-      background,
-      text,
-    ]);
+    const rows = readPlanRows(buffer, bounds);
+    const signature = JSON.stringify([sessionId, rows]);
     if (this._planPanelText === signature) return;
     this._planPanelText = signature;
-    panel.style.setProperty('--plan-surface', background || 'var(--bg-dark)');
-    panel.style.color = terminal.options.theme?.foreground || '';
-    content.replaceChildren(...this._buildReadingPaneLiveRows(rows, text, { ...bounds, start }));
+    content.replaceChildren(
+      ...rows.map((spans) => {
+        const row = document.createElement('div');
+        row.className = 'session-plan-line';
+        for (const { kind, text } of spans) {
+          const span = document.createElement(kind === 'added' ? 'ins' : kind === 'removed' ? 'del' : 'span');
+          span.textContent = text;
+          row.appendChild(span);
+        }
+        return row;
+      })
+    );
     content.onwheel = (event) => this._scrollPlanPanel(event);
   },
 
   _scrollPlanPanel(event) {
+    const content = event.currentTarget;
     const bounds = this._planPanel;
     if (
       !bounds ||
@@ -168,6 +222,9 @@ Object.assign(CodemanApp.prototype, {
       Math.abs(event.deltaX) > Math.abs(event.deltaY)
     )
       return;
+    const canScroll =
+      event.deltaY < 0 ? content.scrollTop > 0 : content.scrollTop + content.clientHeight < content.scrollHeight - 1;
+    if (canScroll) return;
     event.preventDefault();
     const screen = this.terminal.element?.querySelector('.xterm-screen')?.getBoundingClientRect();
     if (!screen?.width) return;

@@ -26044,14 +26044,12 @@ body.keyboard-visible .terminal-container .xterm-screen {
   --plan-panel-width: clamp(320px, 36%, 580px);
 }
 .session-plan-panel {
-  --rp-code-bg: var(--plan-surface, var(--bg-dark));
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 22;
   width: var(--plan-panel-width);
   display: flex;
   flex-direction: column;
-  background: var(--rp-code-bg);
   border-inline-start: 1px solid var(--border);
 }
 .session-plan-panel[hidden],
@@ -26067,26 +26065,56 @@ body.keyboard-visible .terminal-container .xterm-screen {
     to { transform: translateX(0); }
   }
 }
+.session-plan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px clamp(12px, 5%, 24px);
+  border-block-end: 1px solid var(--border);
+}
+.session-plan-header h2 {
+  margin: 0;
+  font-family: var(--rp-text-font);
+  font-size: 17px;
+  font-weight: 600;
+}
 .session-plan-terminal {
-  align-self: flex-end;
-  margin: 8px 12px;
-  padding: 5px 9px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg-card);
+  border-radius: 999px;
+  background: var(--rp-composer);
   color: var(--text);
   cursor: pointer;
 }
+.session-plan-terminal:is(:hover, :focus-visible) {
+  background: var(--control-bg-hover);
+}
 .session-plan-content {
+  flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 12px 12px;
-  font-family: var(--mono-font, ui-monospace, monospace);
-  font-size: 12px;
-  line-height: 1.45;
+  overscroll-behavior: contain;
+  padding: 14px clamp(12px, 5%, 24px) 20px;
+  font: normal var(--rp-text-size) / var(--rp-text-lh) var(--rp-text-font);
 }
-.session-plan-content .rp-live-row {
-  min-height: 1.45em;
+.session-plan-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.session-plan-line:empty {
+  min-height: 0.75em;
+}
+.session-plan-line :is(ins, del) {
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.session-plan-line ins {
+  color: var(--green);
+  text-decoration: none;
+}
+.session-plan-line del {
+  color: var(--red);
 }
 .plan-panel-docked > :is(.reading-pane, .chat-view) {
   inset-inline-end: var(--plan-panel-width);

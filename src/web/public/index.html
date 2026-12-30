@@ -619,8 +619,11 @@
           </div>
         </aside>
         <button type="button" class="reading-pane-switch reading-pane-switch--conversation" id="readingPaneReturn" onclick="app.toggleReadingPane()" aria-label="Conversation" aria-controls="readingPane" hidden><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Conversation</span></button>
-        <aside class="session-plan-panel" id="sessionPlanPanel" aria-label="Plan panel" hidden>
-          <button type="button" class="session-plan-terminal" onclick="app.openPlanInTerminal()">Open in Terminal</button>
+        <aside class="session-plan-panel conversation-surface" id="sessionPlanPanel" aria-labelledby="sessionPlanTitle" hidden>
+          <header class="session-plan-header">
+            <h2 id="sessionPlanTitle">Plan</h2>
+            <button type="button" class="session-plan-terminal" onclick="app.openPlanInTerminal()">Open in Terminal</button>
+          </header>
           <div class="session-plan-content" id="sessionPlanContent" data-i18n-skip></div>
         </aside>
         <div class="session-plan-mask" id="sessionPlanMask" aria-hidden="true" hidden></div>
