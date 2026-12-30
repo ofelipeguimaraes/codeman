@@ -3,6 +3,7 @@
 // The CLI paints the plan on a distinct background and puts this help line at
 // its foot. Read the current frame only, never a plan quoted in scrollback.
 const PLAN_PANEL_FOOTER = /^\s*│?\s*(?:[→↵]\s*)?to comment\s*[·•]\s*esc to close\s*$/i;
+const PLAN_PANEL_BUSY_FOOTER = /^\s*│?\s*[→↵]\s*to comment\s*$/i;
 
 function findPlanPanel(terminal) {
   const buffer = terminal?.buffer?.active;
@@ -16,12 +17,14 @@ function findPlanPanel(terminal) {
   const firstColumn = Math.floor(terminal.cols / 2);
   for (let row = terminal.rows - 1; row >= Math.floor(terminal.rows / 2); row--) {
     const line = buffer.getLine(base + row);
-    if (!line?.translateToString(true, firstColumn).toLowerCase().includes('esc to close')) continue;
+    if (!line?.translateToString(true, firstColumn).toLowerCase().includes('to comment')) continue;
     for (let start = firstColumn; start < terminal.cols; ) {
       const color = background(line, start);
       let end = start + 1;
       while (end < terminal.cols && background(line, end) === color) end++;
-      if (color && end - start >= 24 && PLAN_PANEL_FOOTER.test(line.translateToString(true, start, end))) {
+      const border = line.getCell(start)?.getChars() === '│';
+      const footer = color && line.translateToString(true, start, end);
+      if (footer && (PLAN_PANEL_FOOTER.test(footer) || (border && PLAN_PANEL_BUSY_FOOTER.test(footer)))) {
         const onPanel = (y) => {
           const row = buffer.getLine(base + y);
           return background(row, start) === color || background(row, end - 1) === color;
@@ -42,8 +45,7 @@ function findPlanPanel(terminal) {
               break;
             }
           }
-          const border = line.getCell(start)?.getChars() === '│';
-          return { base, start, end: right, top, bottom, border, footer: row };
+          if (right - start >= 24) return { base, start, end: right, top, bottom, border, footer: row };
         }
       }
       start = end;
@@ -99,6 +101,11 @@ Object.assign(CodemanApp.prototype, {
     const liveViewport = buffer && buffer.viewportY === buffer.baseY;
     button.classList.toggle('btn-reading-pane--hidden', !bounds);
     button.setAttribute('aria-expanded', String(showing));
+    const label = showing ? 'Hide plan panel' : 'Show plan panel';
+    if (button.title !== label) {
+      button.title = label;
+      button.setAttribute('aria-label', label);
+    }
     panel.hidden = !(showing && conversation);
     mask.hidden = !bounds || showing || conversation || !liveViewport;
     wrap.classList.toggle('plan-panel-docked', !panel.hidden);

@@ -26016,6 +26016,15 @@ body.keyboard-visible .terminal-container .xterm-screen {
 .session-plan-mask[hidden] {
   display: none;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .session-plan-panel:not([hidden]) {
+    animation: session-plan-enter 140ms ease-out;
+  }
+  @keyframes session-plan-enter {
+    from { transform: translateX(24px); }
+    to { transform: translateX(0); }
+  }
+}
 .session-plan-terminal {
   align-self: flex-end;
   margin: 8px 12px;

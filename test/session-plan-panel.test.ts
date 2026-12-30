@@ -22,9 +22,9 @@ async function renderFrame(terminal: Terminal, panelFooter: string) {
 }
 
 describe('live plan panel bounds', () => {
-  it('finds the plan, including diff rows and the footer, in terminal cells', async () => {
+  it.each([footer, '→ to comment'])('finds the live plan with the footer "%s"', async (hint) => {
     const terminal = new Terminal({ cols: 128, rows: 12, allowProposedApi: true });
-    await renderFrame(terminal, footer);
+    await renderFrame(terminal, hint);
     expect(findPlanPanel(terminal)).toEqual({ base: 0, start: 82, end: 127, top: 2, bottom: 9, border: true, footer: 7 });
     terminal.dispose();
   });
