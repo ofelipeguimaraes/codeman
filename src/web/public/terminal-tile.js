@@ -905,7 +905,12 @@
             if (!this._destroyed && this.terminal) this._overflowRows = this._overflowAfterLoad(payload);
             const Scrollback = global.CodemanTerminalScrollback;
             const app = global.app;
-            if (!this._destroyed && Scrollback && this.terminal && typeof payload.paneUsesAlternateScreen === 'boolean') {
+            if (
+              !this._destroyed &&
+              Scrollback &&
+              this.terminal &&
+              typeof payload.paneUsesAlternateScreen === 'boolean'
+            ) {
               if (Scrollback.supports(app?.sessions.get(this.sessionId), payload)) {
                 if (!this._terminalScrollback) {
                   this._terminalScrollback = new Scrollback(app, this.mountEl, this.terminal, this.sessionId);
@@ -1142,8 +1147,12 @@
     _installWheelListener() {
       this._onWheel = (ev) => {
         if (ev.target?.closest?.('.tile-conversation, .terminal-scrollback')) return;
-        if (this._terminalScrollback?.wheel(ev) || this._maybeForwardWheelToCli(ev) ||
-            this._maybePageCliTranscript(ev) || this._maybeScrollLocal(ev)) {
+        if (
+          this._terminalScrollback?.wheel(ev) ||
+          this._maybeForwardWheelToCli(ev) ||
+          this._maybePageCliTranscript(ev) ||
+          this._maybeScrollLocal(ev)
+        ) {
           ev.preventDefault();
           ev.stopPropagation();
           return;
@@ -1207,7 +1216,9 @@
       if (tracking && tracking !== 'none') return false;
       const buffer = this.terminal.buffer?.active;
       if (buffer?.type === 'alternate') return false;
-      const delta = ev.shiftKey ? input.wheelDeltaLines(ev, this.terminal.rows) : input.localWheelLines(ev, this.terminal);
+      const delta = ev.shiftKey
+        ? input.wheelDeltaLines(ev, this.terminal.rows)
+        : input.localWheelLines(ev, this.terminal);
       if (!ev.shiftKey) {
         if (!buffer?.baseY || !delta || Math.abs(ev.deltaX || 0) > Math.abs(ev.deltaY || 0)) return false;
         this._localScrollPending += delta;
