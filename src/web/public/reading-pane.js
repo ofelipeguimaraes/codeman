@@ -704,9 +704,8 @@ Object.assign(CodemanApp.prototype, {
    * put on the prompt become attachment chips (an image thumbnail inside the
    * workspace) above the bubble, opening the file preview.
    */
-  _buildReadingPaneUserMessage(raw, { queued = false } = {}) {
-    const replies =
-      this.sessions?.get(this.activeSessionId)?.mode === 'codex' ? this._readCodexQuestionReplies(raw) : null;
+  _buildReadingPaneUserMessage(raw, { queued = false, sessionId = this.activeSessionId } = {}) {
+    const replies = this.sessions?.get(sessionId)?.mode === 'codex' ? this._readCodexQuestionReplies(raw) : null;
     const { text, uploads } = replies
       ? { text: replies.map(({ answer }) => answer).join('\n\n'), uploads: [] }
       : this._splitReadingPanePrompt(raw);
@@ -716,7 +715,7 @@ Object.assign(CodemanApp.prototype, {
     if (uploads.length) {
       const files = document.createElement('div');
       files.className = 'rp-prompt-files';
-      for (const path of uploads) files.appendChild(this._buildReadingPaneUploadChip(path));
+      for (const path of uploads) files.appendChild(this._buildReadingPaneUploadChip(path, sessionId));
       row.appendChild(files);
     }
     if (replies || text) {
@@ -803,8 +802,7 @@ Object.assign(CodemanApp.prototype, {
     return { text, uploads };
   },
 
-  _buildReadingPaneUploadChip(path) {
-    const sessionId = this.activeSessionId;
+  _buildReadingPaneUploadChip(path, sessionId = this.activeSessionId) {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'rp-prompt-file';

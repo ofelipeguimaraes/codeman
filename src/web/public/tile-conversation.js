@@ -7,26 +7,38 @@ Object.assign(CodemanApp.prototype, {
     if (!cli?.transcript || cli.transcript === 'none') return;
 
     const root = document.createElement('section');
-    root.className = 'tile-conversation';
+    root.className = 'tile-conversation conversation-surface';
     root.setAttribute('aria-label', 'Conversation');
     root.hidden = true;
     const thread = document.createElement('div');
-    thread.className = 'tile-conversation-thread response-viewer-body';
+    thread.className = 'tile-conversation-thread';
     thread.dataset.sessionId = sessionId;
     thread.setAttribute('data-i18n-skip', '');
+    const column = document.createElement('div');
+    column.className = 'reading-pane-column';
+    thread.appendChild(column);
     const status = document.createElement('div');
     status.className = 'tile-conversation-status';
     status.setAttribute('role', 'status');
     const form = document.createElement('form');
+    const box = document.createElement('div');
+    box.className = 'reading-pane-composer-box';
     const input = document.createElement('textarea');
     input.rows = 2;
-    input.placeholder = 'Message the agent';
+    input.placeholder = this._readingPaneSkin() === 'claude' ? 'Reply…' : 'Ask anything';
     input.setAttribute('aria-label', 'Message the agent');
     input.value = this._chatViewDrafts().get(sessionId) || '';
     const send = document.createElement('button');
     send.type = 'submit';
-    send.textContent = 'Send';
-    form.append(input, send);
+    send.className = 'reading-pane-send';
+    send.setAttribute('aria-label', 'Send');
+    send.innerHTML =
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-7 7 7-7 7 7"/></svg>';
+    const actions = document.createElement('div');
+    actions.className = 'rp-composer-actions tile-conversation-actions';
+    actions.appendChild(send);
+    box.append(input, actions);
+    form.appendChild(box);
     root.append(thread, status, form);
     entry.body.appendChild(root);
     const button = document.createElement('button');
@@ -34,7 +46,7 @@ Object.assign(CodemanApp.prototype, {
     button.className = 'tile-btn tile-conversation-toggle';
     entry.header.querySelector('.tile-actions').prepend(button);
 
-    const view = { root, thread, status, form, input, send, button, label: cli.label, keys: [], ready: false };
+    const view = { root, thread, column, status, form, input, send, button, label: cli.label, keys: [], ready: false };
     entry.conversation = view;
     this._bindResponseViewerInteractions(thread);
     button.addEventListener('pointerdown', (event) => event.stopPropagation());
@@ -112,7 +124,7 @@ Object.assign(CodemanApp.prototype, {
       const data = await this._apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/last-response?context=full`);
       if (!current()) return;
       if (!data) {
-        if (!view.ready) view.thread.textContent = 'Could not load the conversation. Open Terminal to continue.';
+        if (!view.ready) view.column.textContent = 'Could not load the conversation. Open Terminal to continue.';
         return;
       }
       const helpers = window.CodemanChatView;
@@ -129,15 +141,24 @@ Object.assign(CodemanApp.prototype, {
       const atBottom = !view.ready || view.thread.scrollHeight - view.thread.scrollTop - view.thread.clientHeight < 48;
       view.ready = true;
       view.keys = keys;
-      if (plan.mode !== 'append') view.thread.replaceChildren();
+      if (plan.mode !== 'append') view.column.replaceChildren();
       if (!messages.length) {
-        view.thread.textContent = 'No messages yet.';
+        view.column.textContent = 'No messages yet.';
         return;
       }
-      if (view.thread.childElementCount === 0) view.thread.textContent = '';
+      if (view.column.childElementCount === 0) view.column.textContent = '';
       for (let index = plan.mode === 'append' ? plan.from : 0; index < messages.length; index++) {
         const message = messages[index];
-        view.thread.appendChild(this._buildResponseViewerMessage(message.text, message.role, view.label, message));
+        const previous = messages[index - 1];
+        const row =
+          message.role === 'user'
+            ? this._buildReadingPaneUserMessage(message.text, { sessionId })
+            : this._buildResponseViewerMessage(message.text, message.role, view.label, {
+                ...message,
+                continuation:
+                  previous?.role === message.role && typeof message.turn === 'number' && previous.turn === message.turn,
+              });
+        view.column.appendChild(row);
       }
       if (atBottom) view.thread.scrollTop = view.thread.scrollHeight;
     } finally {

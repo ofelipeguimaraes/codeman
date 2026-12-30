@@ -175,7 +175,7 @@ describe('reading pane', () => {
   });
 
   it('lies over the live terminal, hidden until a skin asks for it, loaded after app.js', () => {
-    expect(html).toMatch(/<aside class="reading-pane" id="readingPane"[^>]*hidden>/);
+    expect(html).toMatch(/<aside class="reading-pane conversation-surface" id="readingPane"[^>]*hidden>/);
     const wrap = html.indexOf('<div class="terminal-wrap">');
     expect(html.indexOf('id="terminalContainer"')).toBeGreaterThan(wrap);
     expect(html.indexOf('id="readingPane"')).toBeGreaterThan(html.indexOf('id="terminalContainer"'));
