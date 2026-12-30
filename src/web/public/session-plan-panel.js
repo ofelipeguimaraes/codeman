@@ -69,13 +69,17 @@ function readPlanRows(buffer, bounds) {
     const text = line.translateToString(true, from, end).trim();
     if (text === '×' || text === '✕') continue;
     const spans = [];
-    let started = false;
+    // The dock supplies its own edge padding. Keep deeper indentation in lists.
+    let padding = 2;
     for (let column = from; column < Math.min(end, line.length); column++) {
       const value = line.getCell(column, cell);
       if (!value || value.getWidth() === 0) continue;
       const char = value.getChars() || ' ';
-      if (!started && !char.trim()) continue;
-      started = true;
+      if (padding > 0 && !char.trim()) {
+        padding--;
+        continue;
+      }
+      padding = 0;
       const color = value.getBgColor();
       const marked = !value.isBgDefault() && (color !== background || value.getBgColorMode() !== backgroundMode);
       let kind = value.isStrikethrough() ? 'removed' : '';
@@ -92,9 +96,10 @@ function readPlanRows(buffer, bounds) {
           kind = 'removed';
         }
       }
+      const bold = Boolean(value.isBold());
       const last = spans.at(-1);
-      if (last?.kind === kind) last.text += char;
-      else spans.push({ kind, text: char });
+      if (last?.kind === kind && last.bold === bold) last.text += char;
+      else spans.push({ kind, bold, text: char });
     }
     while (spans.length) {
       const last = spans.at(-1);
@@ -124,13 +129,6 @@ Object.assign(CodemanApp.prototype, {
     this._hiddenPlanPanels ??= new Set();
     if (!this._hiddenPlanPanels.delete(this.activeSessionId)) this._hiddenPlanPanels.add(this.activeSessionId);
     this._renderPlanPanel();
-  },
-
-  openPlanInTerminal() {
-    if (document.body.classList.contains('chat-view-showing')) this.setChatViewMode(this.activeSessionId, 'terminal');
-    if (this._readingPaneVisible()) this.toggleReadingPane();
-    this.terminal?.scrollToBottom();
-    this.terminal?.focus();
   },
 
   _renderPlanPanel() {
@@ -200,9 +198,15 @@ Object.assign(CodemanApp.prototype, {
       ...rows.map((spans) => {
         const row = document.createElement('div');
         row.className = 'session-plan-line';
-        for (const { kind, text } of spans) {
+        for (const { kind, bold, text } of spans) {
           const span = document.createElement(kind === 'added' ? 'ins' : kind === 'removed' ? 'del' : 'span');
-          span.textContent = text;
+          if (bold) {
+            const emphasis = document.createElement('strong');
+            emphasis.textContent = text;
+            span.appendChild(emphasis);
+          } else {
+            span.textContent = text;
+          }
           row.appendChild(span);
         }
         return row;
