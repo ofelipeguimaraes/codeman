@@ -900,7 +900,9 @@ const CODEX: CliEntry = {
     transcript: 'codex-rollout',
     altScreen: 'strip-full',
     echo: { policy: 'predict', anchor: { kind: 'cursor' }, predictProfile: 'codex' },
-    wheelForward: { mode: 'always' }, // 0.163.0 fullscreen: measured SGR scrolling; require observed tracking
+    // 0.180.0 accepts SGR wheel reports in the fullscreen transcript even
+    // with tmux mouse off. Leave button events and text selection to xterm.
+    wheelForward: { mode: 'always', untrackedAlternateMinVersion: '0.180.0' },
     // Without observed mouse tracking, retain PageUp/PageDown fallback. Measured on 0.157.1 (local,
     // alternate screen inside tmux, so xterm holds no history) and 0.160 (remote): PageUp
     // moved the visible transcript while SGR wheel reports and local scrolling did nothing.

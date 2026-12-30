@@ -1405,12 +1405,26 @@ describe('consistent scroll gesture adapters', () => {
 });
 
 describe('native Codex scrolling instead of an initial page jump', () => {
-  it('forwards only when Codex explicitly requests mouse tracking', () => {
+  it('requires mouse tracking when the pane mode is unknown', () => {
     for (const cliMouseTracking of [undefined, false, true]) {
       const { app } = hollowApp({ mode: 'codex', cliMouseTracking });
       expect(app._shouldForwardWheelToApp({ shiftKey: false })).toBe(cliMouseTracking === true);
       expect(app._shouldForwardWheelToApp({ shiftKey: true })).toBe(false);
     }
+  });
+
+  it('forwards wheel reports for verified fullscreen Codex with mouse tracking off', () => {
+    const { app } = hollowApp({ mode: 'codex', cliMouseTracking: false });
+    const session = { mode: 'codex', cliVersion: '0.180.0' };
+    app.sessions.set('sess-1', session);
+    app._alternateScreenPanes = new Set(['sess-1']);
+    expect(app._shouldForwardWheelToApp({ shiftKey: false })).toBe(true);
+    expect(app._shouldForwardWheelToApp({ shiftKey: true })).toBe(false);
+    expect(app._shouldForwardWheelToApp({}, { sessionId: 'sess-1', paneUsesAlternateScreen: false })).toBe(false);
+    session.cliVersion = '0.179.0';
+    expect(app._shouldForwardWheelToApp({})).toBe(false);
+    app.sessions.set('sess-1', { mode: 'claude', cliVersion: '2.1.310' });
+    expect(app._shouldForwardWheelToApp({})).toBe(false);
   });
 
   it('keeps local-history opt-out and native xterm mouse routing', () => {

@@ -824,6 +824,7 @@ class CodemanApp {
     // the small `full=1` capture instead of the 1 MiB byte tail: see
     // _notePaneHistory and selectSession.
     this._paneHistoryLines = new Map(); // Map<sessionId, number>
+    this._alternateScreenPanes = new Set();
     // Per-session cooldown for top-of-buffer pulls; manual actions bypass it.
     this._fullHistoryRepullAt = new Map(); // Map<sessionId, timestamp>
     this._fullHistoryRepullInFlight = false;
@@ -4825,9 +4826,11 @@ class CodemanApp {
    * The server applies a seq-less {t:'i'} frame / seq-less POST unconditionally
    * and sends no ACK (ws-routes.ts, session-routes input handler).
    */
-  _sendInputEphemeral(sessionId, input) {
+  _sendInputEphemeral(sessionId, input, useMux = false) {
     if (!sessionId || !input) return;
-    const sock = this._inputSocketFor(sessionId);
+    // The attach client consumes mouse reports when tmux mouse mode is off.
+    // Only untracked fullscreen wheel reports use the direct pane input path.
+    const sock = useMux ? null : this._inputSocketFor(sessionId);
     if (sock) {
       try {
         sock.ws.send(JSON.stringify({ t: 'i', d: input }));
@@ -4842,7 +4845,7 @@ class CodemanApp {
       fetch(`/api/sessions/${sessionId}/input`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ input }),
+        body: JSON.stringify(useMux ? { input, useMux } : { input }),
         keepalive: true,
       }).catch(() => {});
     } catch {
@@ -11290,6 +11293,7 @@ class CodemanApp {
     this._historyTruncation?.delete(sessionId);
     this._historyNoticeDismissed?.delete(sessionId);
     this._paneHistoryLines?.delete(sessionId);
+    this._alternateScreenPanes?.delete(sessionId);
     if (sessionId === this.activeSessionId) this._renderHistoryTruncationBanner();
   }
 
@@ -11305,6 +11309,8 @@ class CodemanApp {
    */
   _notePaneHistory(sessionId, payload) {
     if (!sessionId) return;
+    if (payload?.paneUsesAlternateScreen === true) (this._alternateScreenPanes ||= new Set()).add(sessionId);
+    else this._alternateScreenPanes?.delete(sessionId);
     const lines = payload?.paneHistoryLines;
     if (typeof lines === 'number' && Number.isFinite(lines) && lines >= 0) {
       (this._paneHistoryLines ||= new Map()).set(sessionId, lines);

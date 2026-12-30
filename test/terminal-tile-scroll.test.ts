@@ -170,11 +170,11 @@ const liveTiles: Tile[] = [];
 const lines = (n: number) => Array.from({ length: n }, (_, i) => `row ${i}`).join('\r\n');
 
 /** The capture a tile's first load receives. `captureRows` absent = the server could not say. */
-function serveCapture(terminalBuffer: string, captureRows?: number) {
+function serveCapture(terminalBuffer: string, captureRows?: number, paneUsesAlternateScreen?: boolean) {
   fetchMock.mockImplementation(async () => ({
     ok: true,
     status: 200,
-    json: async () => ({ data: { terminalBuffer, ...(captureRows === undefined ? {} : { captureRows }) } }),
+    json: async () => ({ data: { terminalBuffer, captureRows, paneUsesAlternateScreen } }),
   }));
 }
 
@@ -352,6 +352,27 @@ describe('a fullscreen Claude tile forwards the wheel to the CLI as SGR reports'
     });
     for (let i = 0; i < 10; i++) mount.fire('wheel', wheel(-3, AT));
     expect(flushed(ws)).toEqual([{ t: 'i', d: UP }]);
+  });
+
+  it('scrolls an untracked fullscreen Codex tile one row or many according to wheel travel', async () => {
+    serveCapture(lines(10), 24, true);
+    const session = { mode: 'codex', cliVersion: '0.180.0' };
+    const { ws, mount } = await connectTile(makeApp({ 's-tile': session }), { mode: 'codex' });
+    fetchMock.mockClear();
+
+    mount.fire('wheel', wheel(-8, AT));
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    mount.fire('wheel', wheel(-8, AT));
+    mount.fire('wheel', wheel(-160, AT));
+
+    expect(flushed(ws)).toEqual([]);
+    expect(fetchMock.mock.calls).toEqual(
+      [UP, UP.repeat(10)].map((input) => [
+        '/api/sessions/s-tile/input',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ input, useMux: true }) }),
+      ])
+    );
   });
 
   it('preserves coarse pixel wheel travel and caps individual accelerated events', async () => {

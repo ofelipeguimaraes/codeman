@@ -146,16 +146,18 @@
   // Ticks one input event may report: Claude applies its own scroll-speed
   // multiplier and acceleration on top, so a bigger batch only overshoots.
   const SGR_WHEEL_MAX_TICKS = 5;
+  const SGR_PROPORTIONAL_WHEEL_MAX_TICKS = 32;
 
   // Whole wheel lines → SGR wheel reports at a 1-based cell `pos` ({ col, row },
   // live-screen relative): button 64 per line up, 65 per line down, capped at
   // SGR_WHEEL_MAX_TICKS. '' when there is nothing to send. The encoding of the
   // primary pane's _sendSyntheticSgrWheel, pure so a TerminalTile forwards
   // byte-identical reports to its own session.
-  function sgrWheelReports(lines, pos) {
+  function sgrWheelReports(lines, pos, proportional = false) {
     if (!lines || !pos) return '';
     const btn = lines < 0 ? 64 : 65;
-    const ticks = Math.min(Math.abs(lines), SGR_WHEEL_MAX_TICKS);
+    const limit = proportional ? SGR_PROPORTIONAL_WHEEL_MAX_TICKS : SGR_WHEEL_MAX_TICKS;
+    const ticks = Math.min(Math.abs(lines), limit);
     return `\x1b[<${btn};${pos.col};${pos.row}M`.repeat(ticks);
   }
 
@@ -164,23 +166,26 @@
   // is repaid by subsequent same-direction travel: ten 0.1-line events still total one tick. Debt and
   // fractions expire with a 150ms gesture gap or reversal; a reversal within
   // the gesture accumulates without another pre-payment (like page gestures).
-  function wheelTicksForGesture(state, lines, now) {
+  function wheelTicksForGesture(state, lines, now, proportional = false) {
     if (!Number.isFinite(lines) || !lines) return { state: state || {}, ticks: 0 };
     const dir = Math.sign(lines);
     const fresh = !state || typeof state.lastAt !== 'number' || now - state.lastAt > PAGE_KEY_GESTURE_GAP_MS;
     const reversed = state?.dir && state.dir !== dir;
-    if (fresh && Math.abs(lines) >= PAGE_KEY_MIN_START_ROWS) {
+    if (!proportional && fresh && Math.abs(lines) >= PAGE_KEY_MIN_START_ROWS) {
       const rounded = dir * Math.max(1, Math.round(Math.abs(lines)));
       return {
         state: { dir, lastAt: now, pending: lines - rounded },
         ticks: dir * Math.min(Math.abs(rounded), SGR_WHEEL_MAX_TICKS),
       };
     }
-    const total = (fresh || reversed ? 0 : state.pending || 0) + lines;
+    // A CLI that uses one report per row can keep even very slow sub-row
+    // travel without borrowing a tick. Clear that remainder on reversal.
+    const total = (reversed || (!proportional && fresh) ? 0 : state?.pending || 0) + lines;
     const whole = Math.trunc(total + Math.sign(total) * 1e-9);
+    const limit = proportional ? SGR_PROPORTIONAL_WHEEL_MAX_TICKS : SGR_WHEEL_MAX_TICKS;
     return {
       state: { dir, lastAt: now, pending: Math.abs(total - whole) < 1e-9 ? 0 : total - whole },
-      ticks: whole === 0 ? 0 : Math.sign(whole) * Math.min(Math.abs(whole), SGR_WHEEL_MAX_TICKS),
+      ticks: whole === 0 ? 0 : Math.sign(whole) * Math.min(Math.abs(whole), limit),
     };
   }
 
@@ -1749,7 +1754,10 @@ Object.assign(CodemanApp.prototype, {
         if (this._shouldForwardWheelToApp(ev)) {
           if (ev.ctrlKey || Math.abs(ev.deltaX || 0) > Math.abs(ev.deltaY || 0)) return;
           this._logScrollRouting('forward-sgr');
-          this._forwardScrollToApp(ev.clientX, ev.clientY, this._wheelScrollLinesFloat(ev));
+          const lines = this._usesProportionalWheel(this.activeSessionId)
+            ? window.CodemanTerminalInput.localWheelLines(ev, this.terminal)
+            : this._wheelScrollLinesFloat(ev);
+          this._forwardScrollToApp(ev.clientX, ev.clientY, lines);
           return;
         }
         // Local scrolling accumulates FRACTIONAL lines: a macOS trackpad emits
@@ -6491,7 +6499,8 @@ Object.assign(CodemanApp.prototype, {
     if (this.loadAppSettingsFromStorage?.()?.terminalWheelLocalScrollback) return false;
     const mode = (target.terminal || this.terminal)?.modes?.mouseTrackingMode;
     if (mode && mode !== 'none') return false;
-    const session = this.sessions?.get(target.sessionId || this.activeSessionId);
+    const sessionId = target.sessionId || this.activeSessionId;
+    const session = this.sessions?.get(sessionId);
     const sessionMode = session?.mode || 'claude';
     // Which CLIs scroll their own transcript on SGR wheel reports is the registry's
     // `wheelForward` rule, published by renderIndexHtml as `window.__codemanWheelForward`
@@ -6513,7 +6522,9 @@ Object.assign(CodemanApp.prototype, {
     // flag falls through to _maybePageCliTranscript (PageUp/PageDown for a CLI declaring
     // `transcriptPageKeys`); pi declares none on purpose (the note in stock.ts), so there the
     // wheel does nothing until the flag is back.
-    if (session?.cliMouseTracking !== true) return false;
+    if (session?.cliMouseTracking !== true) {
+      if (!this._canForwardUntrackedWheel(sessionId, target.paneUsesAlternateScreen)) return false;
+    }
     // Deliberately NOT gated on _terminalViewportAtBottom(). It used to be, so
     // that leaving the bottom handed the wheel back to local scrollback and both
     // histories stayed reachable without a mode switch. In practice that inverted
@@ -6533,6 +6544,27 @@ Object.assign(CodemanApp.prototype, {
     return true;
   },
 
+  _usesProportionalWheel(sessionId) {
+    const session = this.sessions?.get(sessionId);
+    const minimum = window.__codemanWheelForward?.[session?.mode]?.untrackedAlternateMinVersion;
+    return !!minimum && this._cliVersionAtLeast(session?.cliVersion, minimum);
+  },
+
+  // A confirmed local fullscreen pane can accept a wheel report even when
+  // tmux mouse mode is off. Inline panes keep xterm's local history.
+  _canForwardUntrackedWheel(sessionId, alternate = this._alternateScreenPanes?.has(sessionId)) {
+    const session = this.sessions?.get(sessionId);
+    return !!alternate && !session?.remote && !session?.docker && !session?.adopt && this._usesProportionalWheel(sessionId);
+  },
+
+  _sendTerminalScroll(sessionId, data, alternate) {
+    const useMux =
+      data.startsWith('\x1b[<') &&
+      this.sessions?.get(sessionId)?.cliMouseTracking !== true &&
+      this._canForwardUntrackedWheel(sessionId, alternate);
+    this._sendInputEphemeral(sessionId, data, useMux);
+  },
+
   // Encode wheel ticks as SGR reports (button 64 = up, 65 = down) at the pointer
   // cell. Reports are coalesced into one fire-and-forget write per ~40ms: a
   // trackpad emits dozens of wheel events per second and each send becomes a
@@ -6550,10 +6582,11 @@ Object.assign(CodemanApp.prototype, {
     const input = window.CodemanTerminalInput;
     const state = this._wheelTickSession === this.activeSessionId ? this._wheelTickGesture : null;
     if (state?.dir && state.dir !== Math.sign(lines)) this._wheelSgrQueue = '';
-    const step = input.wheelTicksForGesture(state, lines, performance.now());
+    const proportional = this._usesProportionalWheel(this.activeSessionId);
+    const step = input.wheelTicksForGesture(state, lines, performance.now(), proportional);
     this._wheelTickSession = this.activeSessionId;
     this._wheelTickGesture = step.state;
-    this._queueScrollBytes(input.sgrWheelReports(step.ticks, pos));
+    this._queueScrollBytes(input.sgrWheelReports(step.ticks, pos, proportional));
   },
 
   /**
@@ -6799,7 +6832,7 @@ Object.assign(CodemanApp.prototype, {
     // the durable seq/ACK queue — no localStorage churn, no "Nb queued" flicker
     // in the connection indicator on every scroll tick.
     if (data && this.activeSessionId && this._wheelQueueSession === this.activeSessionId) {
-      this._sendInputEphemeral(this.activeSessionId, data);
+      this._sendTerminalScroll(this.activeSessionId, data);
     }
   },
 

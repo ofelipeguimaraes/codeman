@@ -617,7 +617,9 @@ export interface CliCapabilities {
   /**
    * Forwarding the wheel to the CLI's own transcript. 'never' keeps local scrollback;
    * 'version-gated' forwards from `minVersion` on; 'always' forwards at any version. Either
-   * forwarding mode applies only while the CLI has mouse tracking on (`cliMouseTracking`).
+   * forwarding mode normally requires `cliMouseTracking`. `untrackedAlternateMinVersion`
+   * allows wheel reports with tracking off when tmux confirms an alternate-screen pane
+   * and the local CLI version has been verified.
    * Read by the browser's gate (`_shouldForwardWheelToApp` in terminal-ui.js) through
    * `window.__codemanWheelForward`, which the server builds from this field for every CLI
    * whose mode is not `never`, disabled ones included (their running sessions stay open).
@@ -631,7 +633,11 @@ export interface CliCapabilities {
    * `altScreen` never forwards: xterm keeps the DECSETs and encodes the wheel itself, until a
    * replay drops its mouse mode.
    */
-  wheelForward: { mode: 'never' | 'version-gated' | 'always'; minVersion?: string };
+  wheelForward: {
+    mode: 'never' | 'version-gated' | 'always';
+    minVersion?: string;
+    untrackedAlternateMinVersion?: string;
+  };
   /**
    * The CLI pages its OWN transcript on PageUp/PageDown, so a wheel or touch scroll over
    * a pane with no local history can be turned into those keys instead of doing nothing

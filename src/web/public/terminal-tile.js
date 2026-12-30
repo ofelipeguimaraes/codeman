@@ -881,6 +881,7 @@
               if (shell || this.boundedLoad) armDeadline(HISTORY_PULL_TIMEOUT_MS);
             }
             payload = (await res.json())?.data ?? {};
+            this._paneUsesAlternateScreen = payload.paneUsesAlternateScreen === true;
           } finally {
             clearTimeout(abortTimer);
             this._loadAbort = null;
@@ -1164,18 +1165,28 @@
       const tracking = this.terminal.modes?.mouseTrackingMode;
       if (tracking && tracking !== 'none') return false;
       if (this.terminal.buffer?.active?.type === 'alternate') return false;
-      if (!app._shouldForwardWheelToApp(ev, { terminal: this.terminal, sessionId: this.sessionId })) return false;
+      if (
+        !app._shouldForwardWheelToApp(ev, {
+          terminal: this.terminal,
+          sessionId: this.sessionId,
+          paneUsesAlternateScreen: this._paneUsesAlternateScreen === true,
+        })
+      )
+        return false;
       if (ev.ctrlKey || Math.abs(ev.deltaX || 0) > Math.abs(ev.deltaY || 0)) return true;
       // SGR coordinates address the live screen, so a report from a scrolled-up
       // viewport would hit-test another row: snap home first (_forwardScrollToApp).
       if (!app._terminalViewportAtBottom?.(this.terminal)) this.terminal.scrollToBottom?.();
-      const lines = input.wheelDeltaLines(ev, this.terminal.rows);
+      const proportional = app._usesProportionalWheel?.(this.sessionId);
+      const lines = proportional
+        ? input.localWheelLines(ev, this.terminal)
+        : input.wheelDeltaLines(ev, this.terminal.rows);
       if (!lines) return true;
       if (this._wheelTickGesture?.dir && this._wheelTickGesture.dir !== Math.sign(lines)) this._scrollBytes = '';
-      const step = input.wheelTicksForGesture(this._wheelTickGesture, lines, performance.now());
+      const step = input.wheelTicksForGesture(this._wheelTickGesture, lines, performance.now(), proportional);
       this._wheelTickGesture = step.state;
       const pos = app._clientPointToCell?.(ev.clientX, ev.clientY, this.terminal);
-      const bytes = input.sgrWheelReports(step.ticks, pos);
+      const bytes = input.sgrWheelReports(step.ticks, pos, proportional);
       if (bytes) this._queueScrollBytes(bytes);
       return true;
     }
@@ -1271,7 +1282,11 @@
       // it (a shell running htop), as in the primary pane.
       const tracking = this.terminal.modes?.mouseTrackingMode;
       if (tracking && tracking !== 'none') return false;
-      const target = { terminal: this.terminal, sessionId: this.sessionId };
+      const target = {
+        terminal: this.terminal,
+        sessionId: this.sessionId,
+        paneUsesAlternateScreen: this._paneUsesAlternateScreen === true,
+      };
       // A wheel for any tracked CLI (a session the forwarding gate accepts) was
       // forwarded as SGR reports before this ran (_maybeForwardWheelToCli); the
       // gate is repeated so a forwarding session is never paged.
@@ -1325,7 +1340,7 @@
         this._scrollFlushTimer = null;
         const bytes = this._scrollBytes;
         this._scrollBytes = '';
-        global.app?._sendInputEphemeral?.(this.sessionId, bytes);
+        global.app?._sendTerminalScroll(this.sessionId, bytes, this._paneUsesAlternateScreen);
         return;
       }
       if (this._scrollFlushTimer) return;
@@ -1333,7 +1348,8 @@
         this._scrollFlushTimer = null;
         const bytes = this._scrollBytes;
         this._scrollBytes = '';
-        if (bytes && !this._destroyed) global.app?._sendInputEphemeral?.(this.sessionId, bytes);
+        if (bytes && !this._destroyed)
+          global.app?._sendTerminalScroll(this.sessionId, bytes, this._paneUsesAlternateScreen);
       }, 40);
     }
 

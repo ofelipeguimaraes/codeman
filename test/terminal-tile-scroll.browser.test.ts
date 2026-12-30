@@ -315,11 +315,16 @@ describe('TerminalTile wheel paging in a real browser', () => {
       const t = a.terminal;
       (window as any).__primaryWheelProbe = {
         sent: [],
+        deliveredViaMux: [],
         activeId: a.activeSessionId,
         realEphemeral: a._sendInputEphemeral,
         point: a._clientPointToCell,
       };
-      a._sendInputEphemeral = (sid: string, data: string) => (window as any).__primaryWheelProbe.sent.push([sid, data]);
+      a._sendInputEphemeral = (sid: string, data: string, useMux: boolean) => {
+        const probe = (window as any).__primaryWheelProbe;
+        probe.sent.push([sid, data]);
+        if (useMux) probe.deliveredViaMux.push(data);
+      };
       a._clientPointToCell = () => ({ col: 1, row: 1 });
       a.sessions.set(id, { id, mode: 'shell' });
       a.activeSessionId = id;
@@ -414,6 +419,26 @@ describe('TerminalTile wheel paging in a real browser', () => {
       ])
         await fire(options);
       expect(await page.evaluate(() => (window as any).__primaryWheelProbe.sent.length)).toBe(0);
+
+      const cellHeight = await page.evaluate((id) => {
+        const a = (window as any).app;
+        a.sessions.set(id, { id, mode: 'codex', cliVersion: '0.180.0', cliMouseTracking: false });
+        a._notePaneHistory(id, { paneUsesAlternateScreen: true, paneHistoryLines: 0 });
+        a._wheelTickGesture = null;
+        return a.terminal._core._renderService.dimensions.css.cell.height as number;
+      }, id);
+      await fire({ deltaY: -cellHeight / 2 });
+      expect(await page.evaluate(() => (window as any).__primaryWheelProbe.sent.length)).toBe(0);
+      await fire({ deltaY: -cellHeight / 2 });
+      await fire({ deltaY: -9 * cellHeight });
+      await expect.poll(() => page.evaluate(() => (window as any).__primaryWheelProbe.sent)).toEqual([
+        [id, '\x1b[<64;1;1M'],
+        [id, '\x1b[<64;1;1M'.repeat(9)],
+      ]);
+      expect(await page.evaluate(() => (window as any).__primaryWheelProbe.deliveredViaMux)).toEqual([
+        '\x1b[<64;1;1M',
+        '\x1b[<64;1;1M'.repeat(9),
+      ]);
     } finally {
       await page.evaluate((id) => {
         const a = (window as any).app,
@@ -422,6 +447,7 @@ describe('TerminalTile wheel paging in a real browser', () => {
         a._sendInputEphemeral = p.realEphemeral;
         a._clientPointToCell = p.point;
         a.sessions.delete(id);
+        a._notePaneHistory(id, {});
         delete (window as any).__primaryWheelProbe;
       }, id);
     }

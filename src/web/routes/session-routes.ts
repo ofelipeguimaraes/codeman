@@ -3943,6 +3943,10 @@ export function registerSessionRoutes(
       // the alternate screen, so it always reports 0, while a `full=1` load reads
       // the real scrollback from the remote tmux (`fetchRemoteScrollback`).
       paneHistoryLines: hasLiveMuxBuffer && !session.remote ? captureOpts.capturedHistoryLines : undefined,
+      paneUsesAlternateScreen:
+        hasLiveMuxBuffer && !session.remote && !session.docker && !session.isAdopted
+          ? captureOpts.capturedAlternateOn
+          : undefined,
     };
   });
 
