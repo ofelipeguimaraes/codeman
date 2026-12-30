@@ -674,7 +674,11 @@ describe('capability shapes', () => {
     // forward without a version gate, and so does pi. Unmeasured entries stay 'never'.
     const mode = (id: string) => STOCK_CLIS.find((e) => (e.id as string) === id)?.capabilities.wheelForward;
     expect(mode('copilot')).toEqual({ mode: 'always' });
-    expect(mode('claude')).toEqual({ mode: 'version-gated', minVersion: '2.1.187' });
+    expect(mode('claude')).toEqual({
+      mode: 'version-gated',
+      minVersion: '2.1.187',
+      proportionalMinVersion: '2.1.358',
+    });
     const forwarding = STOCK_CLIS.filter((e) => e.capabilities.wheelForward.mode !== 'never').map(
       (e) => e.id as string
     );
@@ -695,7 +699,10 @@ describe('capability shapes', () => {
 describe('observed mouse-tracking wheel policy', () => {
   it('advertises and validates tracked Codex forwarding without a fictitious minimum version', () => {
     const codex = STOCK_CLIS.find((e) => e.id === 'codex')!;
-    expect(codex.capabilities.wheelForward).toEqual({ mode: 'always' });
+    expect(codex.capabilities.wheelForward).toEqual({
+      mode: 'always',
+      untrackedAlternateMinVersion: '0.180.0',
+    });
     expect(CliEntrySchema.safeParse(codex).success).toBe(true);
     expect(codex.capabilities.transcriptPageKeys).toBe(true);
   });
