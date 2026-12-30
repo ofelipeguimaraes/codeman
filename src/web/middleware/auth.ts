@@ -78,12 +78,51 @@ interface AuthState {
   proxySecretFailures: StaleExpirationMap<string, number> | null;
 }
 
+/** What the login check decided: continue to the route, or a reply was already sent. */
+type AuthDecision = 'allow' | 'replied';
+
 /** Rate-limit response for a client that exceeded the failure cap. */
 function sendAuthRateLimit(reply: FastifyReply, failures: StaleExpirationMap<string, number>, key: string): void {
   const remainingMs = failures.getRemainingTtl(key) ?? AUTH_FAILURE_WINDOW_MS;
   const retryAfterSeconds = Math.max(1, Math.ceil(remainingMs / 1000));
   reply.header('Retry-After', String(retryAfterSeconds));
   reply.code(429).send('Too Many Requests — try again later');
+}
+
+function headerValues(value: string | string[] | undefined): string[] {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
+  return [];
+}
+
+/**
+ * Whether a 401 should include `WWW-Authenticate: Basic realm="Codeman"`.
+ *
+ * Suppresses the native Basic Auth dialog challenge on browser background requests
+ * (fetch / EventSource / XHR) so an expired cookie does not trigger repeated browser
+ * credential prompts. Top-level document navigations (`Sec-Fetch-Mode: navigate`) and
+ * clients that send none of those headers (curl, the CLI) still receive the Basic
+ * challenge. Node's own `fetch` sends `Sec-Fetch-Mode: cors`, so it does not.
+ */
+export function shouldSendBasicChallenge(req: Pick<FastifyRequest, 'headers'>): boolean {
+  const secFetchModes = headerValues(req.headers['sec-fetch-mode']);
+  if (
+    secFetchModes.some((value) => {
+      const mode = value.trim().toLowerCase();
+      return mode !== '' && mode !== 'navigate';
+    })
+  ) {
+    return false;
+  }
+  const xRequestedWith = headerValues(req.headers['x-requested-with']);
+  if (xRequestedWith.some((value) => value.trim() !== '')) {
+    return false;
+  }
+  const accepts = headerValues(req.headers.accept);
+  if (accepts.some((value) => value.toLowerCase().includes('text/event-stream'))) {
+    return false;
+  }
+  return true;
 }
 
 /** What the sign-in page looks like, set by the server; without it the page is the stock one. */
@@ -97,10 +136,13 @@ export type LoginViewSource = () => Promise<LoginPageView>;
 async function challengeBasicAuth(
   req: FastifyRequest,
   reply: FastifyReply,
-  loginView?: LoginViewSource
+  loginView?: LoginViewSource,
+  allowChallenge = true
 ): Promise<FastifyReply> {
   reply.code(401);
-  if (!isBrowserRequest(req)) reply.header('WWW-Authenticate', 'Basic realm="Codeman"');
+  if (allowChallenge && !isBrowserRequest(req) && shouldSendBasicChallenge(req)) {
+    reply.header('WWW-Authenticate', 'Basic realm="Codeman"');
+  }
   if (!wantsLoginPage(req)) return reply.send('Unauthorized');
   // Settings that cannot be read must not cost anyone the form.
   const view = await loginView?.().catch(() => undefined);
@@ -760,7 +802,8 @@ export function registerAuthMiddleware(
 }
 
 /**
- * Multi-user auth hook (async, because password verification runs scrypt). Verifies
+ * Multi-user auth hook: a callback hook around an async check (password verification
+ * runs scrypt), never an async hook itself; see the note at its `addHook`. Verifies
  * `username:password` against the user store, mints an identity-carrying cookie,
  * decorates `req.authUser`, enforces the per-IP, per-(username, IP) and per-username
  * rate limits, and the `mustChangePassword` lockbox. Identical logins in flight at once
@@ -862,7 +905,7 @@ function registerMultiUserAuthHook(
     reply: FastifyReply,
     outcome: BasicVerifyOutcome,
     normUser: string
-  ): Promise<void> => {
+  ): Promise<AuthDecision> => {
     if (outcome.user) {
       const { user } = outcome;
       const token = randomBytes(32).toString('hex');
@@ -878,35 +921,36 @@ function registerMultiUserAuthHook(
       });
       req.authUser = { username: user.username, role: user.role };
       setSessionCookie(reply, token);
-      enforcePasswordChange(req, reply, !!user.mustChangePassword);
-      return;
+      return enforcePasswordChange(req, reply, !!user.mustChangePassword) ? 'replied' : 'allow';
     }
     if (outcome.limited) {
       sendAuthRateLimit(reply, userFailures, normUser);
-      return;
+      return 'replied';
     }
     await challengeBasicAuth(req, reply, loginView);
+    return 'replied';
   };
 
-  app.addHook('onRequest', async (req, reply) => {
+  const authenticate = async (req: FastifyRequest, reply: FastifyReply): Promise<AuthDecision> => {
     const bypass = checkHookSecretBypass(req, reply, hookSecretFailures);
-    if (bypass === 'bypass' || bypass === 'rejected') return;
+    if (bypass === 'bypass') return 'allow';
+    if (bypass === 'rejected') return 'replied';
 
     // QR redemption path — handled by the route itself.
-    if (req.url?.startsWith('/q/')) return;
+    if (req.url?.startsWith('/q/')) return 'allow';
 
     // Web-tab proxy, authenticated by the capability in the path, not the cookie.
     // `req.authUser` stays undefined here on purpose: the proxy handler enforces
     // ownership against the identity BOUND TO THE CAPABILITY, which is stricter
     // than re-deriving it from a request that carries no credentials.
-    if (hasValidWebviewCapability(req, basePath)) return;
+    if (hasValidWebviewCapability(req, basePath)) return 'allow';
     // Rendered HTML file, likewise authenticated by its capability.
-    if (hasValidHtmlViewCapability(req)) return;
+    if (hasValidHtmlViewCapability(req)) return 'allow';
     // A web-tab frame that lost its prefix: hand it back to its tab, no credentials involved.
-    if (serveLostWebviewFrame(req, reply)) return;
+    if (serveLostWebviewFrame(req, reply)) return 'replied';
     // Behind an authenticating proxy, capability paths reach Codeman without the proxy's
     // sign-in: refuse a non-exempt one with the route's own answer, no challenge, no count.
-    if (trustedProxy && serveRefusedCapabilityPath(req, reply, basePath)) return;
+    if (trustedProxy && serveRefusedCapabilityPath(req, reply, basePath)) return 'replied';
 
     // 0. Trusted reverse-proxy identity, checked BEFORE the cookie: when the proxy
     // vouches for a person on this request, that is authoritative, and a stale cookie
@@ -921,7 +965,8 @@ function registerMultiUserAuthHook(
         trustedProxy.failures,
         trustedProxy.lastLoginTouched
       );
-      if (proxied !== 'continue') return;
+      if (proxied === 'authenticated') return 'allow';
+      if (proxied === 'rejected') return 'replied';
     }
 
     const clientIp = req.ip;
@@ -944,21 +989,19 @@ function registerMultiUserAuthHook(
         // corrupt store still fails all WRITES loudly at the mutator/bootstrap layer.
         req.authUser = { username: record.username, role: record.role ?? 'user' };
         setSessionCookie(reply, sessionToken!);
-        enforcePasswordChange(req, reply, !!record.mustChangePassword);
-        return;
+        return enforcePasswordChange(req, reply, !!record.mustChangePassword) ? 'replied' : 'allow';
       }
       if (!live || live.disabled) {
         authSessions.delete(sessionToken!);
         reply.clearCookie(AUTH_COOKIE_NAME, { path: '/' });
-        await challengeBasicAuth(req, reply, loginView);
-        return;
+        await challengeBasicAuth(req, reply, loginView, false);
+        return 'replied';
       }
       // Trust the LIVE role/mustChangePassword, not the (possibly stale) cookie snapshot
       // (also defends #9/#13: a CLI demotion is reflected without a revoke).
       req.authUser = { username: live.username, role: live.role };
       setSessionCookie(reply, sessionToken!); // sliding re-issue
-      enforcePasswordChange(req, reply, !!live.mustChangePassword);
-      return;
+      return enforcePasswordChange(req, reply, !!live.mustChangePassword) ? 'replied' : 'allow';
     }
 
     // 2. Basic Auth against the user store (scrypt verify). Three failure buckets:
@@ -991,20 +1034,19 @@ function registerMultiUserAuthHook(
     // which then refused even the correct password, and a 429 never re-prompts a browser.
     if (!req.headers.authorization) {
       await challengeBasicAuth(req, reply, loginView);
-      return;
+      return 'replied';
     }
     const creds = parseBasicAuth(req.headers.authorization);
     const normUser = creds ? creds.username.trim().toLowerCase() : '';
     const flightKey = creds ? verifyFlightKey(clientIp, normUser, creds.password) : '';
     const shared = creds ? verifiesInFlight.get(flightKey) : undefined;
     if (shared) {
-      await sendBasicOutcome(req, reply, await shared, normUser);
-      return;
+      return sendBasicOutcome(req, reply, await shared, normUser);
     }
     const ipFail = authFailures.get(clientIp) ?? 0;
     if (ipFail >= AUTH_IP_FAILURE_MAX) {
       sendAuthRateLimit(reply, authFailures, clientIp);
-      return;
+      return 'replied';
     }
     if (creds) {
       // IPs never contain a newline, so this key is unambiguous for any username.
@@ -1012,7 +1054,7 @@ function registerMultiUserAuthHook(
       const pairFail = userIpFailures.get(pairKey) ?? 0;
       if (pairFail >= AUTH_FAILURE_MAX) {
         sendAuthRateLimit(reply, userIpFailures, pairKey);
-        return;
+        return 'replied';
       }
       // Reserve both slots and publish this verify for joiners, from the values the
       // gates just read. Correct only while nothing between those reads and these
@@ -1032,13 +1074,28 @@ function registerMultiUserAuthHook(
       } finally {
         verifiesInFlight.delete(flightKey);
       }
-      await sendBasicOutcome(req, reply, outcome, normUser);
-      return;
+      return sendBasicOutcome(req, reply, outcome, normUser);
     }
 
     // A malformed Authorization header: count against the per-IP bucket and challenge.
     authFailures.set(clientIp, ipFail + 1);
     await challengeBasicAuth(req, reply, loginView);
+    return 'replied';
+  };
+
+  // Callback hook on purpose, matching single-user auth: after an async onRequest
+  // hook resolves, Fastify continues to the route unless reply.sent is already true.
+  // If any async onSend hook yields before the reply finishes, a refused request still
+  // reaches preHandler and the route handler. Calling done() only on 'allow' stops
+  // every refusal path deterministically. Fastify reads done(undefined) as "continue",
+  // so a rejection without a value gets an Error of its own.
+  app.addHook('onRequest', (req, reply, done) => {
+    authenticate(req, reply).then(
+      (decision) => {
+        if (decision === 'allow') done();
+      },
+      (err) => done(err || new Error('Authentication check failed'))
+    );
   });
 }
 

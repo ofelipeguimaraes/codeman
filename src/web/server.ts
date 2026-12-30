@@ -45,6 +45,7 @@ import fs from 'node:fs/promises';
 import { execSync } from 'node:child_process';
 import { hostname, uptime as osUptime } from 'node:os';
 import {
+  isActionableRebootSkip,
   looksLikeHostReboot,
   newestPersistedActivity,
   planRebootRestore,
@@ -151,6 +152,7 @@ import {
 } from './session-listener-wiring.js';
 import { sessionWaits } from './session-wait-registry.js';
 import { intentStore } from '../intent-store.js';
+import { CodexTurnEndCapture, codexRolloutPromptReader } from '../readmymind-codex-capture.js';
 import { agentInbox } from './agent-inbox.js';
 import { agentInboxPersistence } from './agent-inbox-persistence.js';
 import { AI_CHECK_MODEL } from '../config/ai-defaults.js';
@@ -660,6 +662,15 @@ export class WebServer extends EventEmitter {
   /** Two-way Discord bridge (thread per tab); config in discord.json (0600). Idle until enabled in Settings. */
   /** Set by the session routes when they register (see SessionPort). */
   lastResponseFor?: (session: Session, context?: string) => Promise<{ text: string; timestamp?: string }>;
+  /** Set by the session routes when they register (see SessionPort): a codex-rollout session's own rollout. */
+  private codexRolloutPathFor?: (session: Session, sinceMs?: number) => Promise<string | null>;
+  /** Read My Mind turn-end capture for Codex-rollout sessions (guards and one-in-flight live in it). */
+  private readonly codexTurnEndCapture = new CodexTurnEndCapture({
+    readEnabled: async () => (await this.readSettings()).readMyMindEnabled === true,
+    rolloutPathFor: (session, sinceMs) =>
+      this.codexRolloutPathFor ? this.codexRolloutPathFor(session as Session, sinceMs) : Promise.resolve(null),
+    isLive: (session) => this.sessions.get(session.id) === session && !this.cleaningUp.has(session.id),
+  });
   private discordBridge = new DiscordBridge({
     configDir: getDataDir(),
     fetchImpl: webviewFetch,
@@ -1287,6 +1298,7 @@ export class WebServer extends EventEmitter {
       stopTranscriptWatcher: this.stopTranscriptWatcher.bind(this),
       getTranscriptPath: (sessionId: string) => this.transcriptWatchers.get(sessionId)?.getPath() ?? null,
       getReadMyMindModel: this.getReadMyMindModel.bind(this),
+      getReadMyMindEnabled: async () => (await this.readSettings()).readMyMindEnabled === true,
       // InfraPort
       mux: this.mux,
       runSummaryTrackers: this.runSummaryTrackers,
@@ -1332,6 +1344,24 @@ export class WebServer extends EventEmitter {
 
     // Cookie plugin (needed for auth session tokens)
     await this.app.register(fastifyCookie);
+
+    // WebSocket support (terminal I/O -- low-latency bidirectional channel).
+    // Registered BEFORE Host/Auth hooks so @fastify/websocket's onRequest hook
+    // always marks `req.ws = true` on upgrade requests; otherwise a 401/403 from
+    // an earlier hook skips @fastify/websocket's onResponse socket.destroy() and
+    // leaves a detached socket alive for reverse proxies to pool.
+    await this.app.register(fastifyWebsocket);
+
+    // Rejected WebSocket upgrades (401/403/429 from Host/Auth hooks or 404/5xx)
+    // bypass reply.hijack() and send a normal HTTP response over a socket already
+    // detached from http.Server's parser. Force Connection: close so upstream
+    // reverse proxies never return the dead socket to a keep-alive pool.
+    this.app.addHook('onSend', (req, reply, payload, done) => {
+      if (req.ws) {
+        reply.header('connection', 'close');
+      }
+      done(null, payload);
+    });
 
     // Egress: when mounted under a reverse-proxy sub-path, any root-absolute
     // `Location` we emit (redirects in system/webview/file routes, `/`, `/api/...`)
@@ -1394,9 +1424,6 @@ export class WebServer extends EventEmitter {
     // Bodyless API POSTs may arrive as empty chunked streams through a proxy.
     installEmptyApiPostParser(this.app);
 
-    // WebSocket support (terminal I/O — low-latency bidirectional channel)
-    await this.app.register(fastifyWebsocket);
-
     // Multipart parsing (used by paste-image). Replaces a hand-rolled
     // boundary scanner that had several edge-case bugs: literal boundary
     // anywhere in body was a match, LF-only clients silently corrupted the
@@ -1422,13 +1449,13 @@ export class WebServer extends EventEmitter {
       return reply
         .header('Cache-Control', 'private, no-cache')
         .type('text/html; charset=utf-8')
-        .send(await this.renderIndexHtml(undefined, ownerFor(req)));
+        .send(await this.renderIndexHtml(undefined, { owner: ownerFor(req) }));
     });
     this.app.get('/index.html', async (req, reply) => {
       return reply
         .header('Cache-Control', 'private, no-cache')
         .type('text/html; charset=utf-8')
-        .send(await this.renderIndexHtml(undefined, ownerFor(req)));
+        .send(await this.renderIndexHtml(undefined, { owner: ownerFor(req) }));
     });
     // Detached single-session window (undock). Serves the same SPA shell but
     // flags the client into "solo mode" for one session. Auth applies normally
@@ -1442,7 +1469,7 @@ export class WebServer extends EventEmitter {
       return reply
         .header('Cache-Control', 'private, no-cache')
         .type('text/html; charset=utf-8')
-        .send(await this.renderIndexHtml(id, ownerFor(req)));
+        .send(await this.renderIndexHtml(id, { owner: ownerFor(req) }));
     });
     // The chosen browser-tab icon as a file (manifest icon, notifications). Revalidated on
     // every use, since the setting can change at any time.
@@ -1497,6 +1524,20 @@ export class WebServer extends EventEmitter {
       }
       return reply.header('Cache-Control', 'no-cache').type('application/manifest+json').send(manifest);
     });
+    // A file preview opened in its own browser tab ("Open in new tab" on a Markdown
+    // file). Serves the same SPA shell, flagged so the client mounts only the file
+    // preview overlay, full-viewport, for the file named in the query string
+    // (app.js `_initFilePreviewPage`). Rendered without settings like the solo
+    // window. The page carries no file data itself: the client reads the file
+    // through the existing session-scoped routes, which apply the same ownership
+    // and workspace checks as the overlay, and an unknown session or path renders
+    // an error state in the page, so this answers 200 like /session/:id.
+    this.app.get('/file-preview', async (_req, reply) => {
+      return reply
+        .header('Cache-Control', 'no-cache')
+        .type('text/html; charset=utf-8')
+        .send(await this.renderIndexHtml(undefined, { filePreview: true }));
+    });
     // Service worker must never be cached — browsers check for SW updates on navigation
     this.app.get('/sw.js', async (_req, reply) => {
       return reply
@@ -1508,7 +1549,7 @@ export class WebServer extends EventEmitter {
 
     // Serve static files — content-hashed assets (e.g. app.a3f8c2e1.js) are immutable, cache aggressively.
     // HTML must revalidate every time so browsers pick up new hashed filenames after deploys, and every
-    // HTML page has its own route that says so (/, /index.html, /session/:id). ⚠️ A new static .html
+    // HTML page has its own route that says so (/, /index.html, /session/:id, /file-preview). ⚠️ A new static .html
     // needs such a route too: this plugin would hand it a year of `immutable`.
     // cacheControl disabled so setHeaders owns Cache-Control for plain static assets.
     // preCompressed: serve pre-built .br/.gz files (from build step) to avoid per-request CPU compression
@@ -1750,6 +1791,7 @@ export class WebServer extends EventEmitter {
     registerSessionAttentionRoutes(this.app, ctx, this.telegramAlerts);
     // The routes' ctx is a separate object: take the last-response reader they registered on it (Discord alerts).
     this.lastResponseFor = (ctx as { lastResponseFor?: WebServer['lastResponseFor'] }).lastResponseFor;
+    this.codexRolloutPathFor = (ctx as { codexRolloutPathFor?: WebServer['codexRolloutPathFor'] }).codexRolloutPathFor;
     registerAgentSessionRoutes(this.app, ctx);
     registerRespawnRoutes(this.app, ctx);
     registerRalphRoutes(this.app, ctx);
@@ -1890,6 +1932,15 @@ export class WebServer extends EventEmitter {
     } catch (err) {
       console.warn(`[IntentStore] Capture failed for session ${sessionId}:`, err);
     }
+  }
+
+  /**
+   * Read My Mind intent capture for a session whose CLI keeps a Codex rollout,
+   * run when its turn ends (the session went idle). The decision and the
+   * capture are `CodexTurnEndCapture` (readmymind-codex-capture.ts).
+   */
+  private async captureCodexIntentPrompts(sessionId: string): Promise<void> {
+    await this.codexTurnEndCapture.run(this.sessions.get(sessionId));
   }
 
   /** Broadcast `transcript:update` for a session, throttled (see `transcriptUpdateThrottle`). */
@@ -2091,6 +2142,7 @@ export class WebServer extends EventEmitter {
     if (!killMux && session?.docker) this._persistSessionStateNow(session);
     this.keepWarmService.remove(sessionId);
     this.telegramAlerts.forget(sessionId);
+    codexRolloutPromptReader.forget(sessionId);
     // A closed session takes its place in the fetch schedule with it: otherwise a detached-and-forgotten id
     // would still count as tracked, and its next run would land on a session that no longer exists.
     this.gitFetchScheduler.remove(sessionId);
@@ -2315,17 +2367,22 @@ export class WebServer extends EventEmitter {
     this.broadcast(SseEvent.SessionDeleted, { id: sessionId });
   }
 
-  private async renderIndexHtml(soloSessionId?: string, owner?: string): Promise<string> {
-    // Detached-session windows intentionally skip App Settings during server
-    // rendering (their client bootstrap loads the synced name moments later).
-    const stored = await this.readSettings(true);
-    const persistedSettings = soloSessionId ? {} : stored;
+  private async renderIndexHtml(
+    soloSessionId?: string,
+    options: { owner?: string; filePreview?: boolean } = {}
+  ): Promise<string> {
+    const { owner, filePreview } = options;
+    const lightweight = !!soloSessionId || filePreview === true;
+    // Solo sessions still need their owner's bootstrap preferences. The file
+    // preview uses the browser's preferences and does not need a store read.
+    const stored = filePreview ? {} : await this.readSettings(true);
+    const persistedSettings: Record<string, unknown> = lightweight ? {} : stored;
     const configuredDisplayName =
       typeof persistedSettings.displayName === 'string' ? persistedSettings.displayName.trim() : '';
     const displayName = configuredDisplayName || 'Codeman';
     // Solo renders read no settings; recomputing here would reset the shared
     // push-notification prefix (hostTitle) to the default name.
-    if (!soloSessionId) {
+    if (!lightweight) {
       this.windowTitle = displayName === 'Codeman' ? 'codeman' : displayName;
     }
     let html = this.indexHtmlTemplate.replace(
@@ -2389,7 +2446,7 @@ export class WebServer extends EventEmitter {
     // moments ago triggers a reload here, and the cached value would render the
     // pre-toggle state (e.g. the gesture bundle wouldn't inject until a 2nd
     // reload). Skipped for solo popups (their header differs).
-    const settings: Record<string, unknown> = soloSessionId ? {} : persistedSettings;
+    const settings: Record<string, unknown> = lightweight ? {} : persistedSettings;
     // Multi-monitor header button: carries the `btn-multimonitor--hidden` class
     // in the template by default (App Settings → Display → "Header Displays");
     // reveal by stripping that class when the user enabled it. Matching a unique
@@ -2423,6 +2480,15 @@ export class WebServer extends EventEmitter {
       const safeId = JSON.stringify(soloSessionId).replace(/</g, '\\u003c');
       html = html.replace('</head>', () => `<script>window.__CODEMAN_SOLO__=${safeId};</script>\n</head>`);
     }
+    // File preview tab: the flag the client boots from, and the root class set
+    // before first paint, so the dashboard chrome behind the overlay never shows.
+    if (options.filePreview === true) {
+      html = html.replace(
+        '</head>',
+        () =>
+          `<script>window.__CODEMAN_FILE_PREVIEW__=true;document.documentElement.classList.add('file-preview-page');</script>\n</head>`
+      );
+    }
     // Gesture-control overlay (Phase 5): dashboard only (not solo popups, which
     // have no tab strip). `CODEMAN_GESTURE=1` makes the feature *available* on
     // this instance (it also widens CSP + serves the assets); the per-user
@@ -2443,8 +2509,9 @@ export class WebServer extends EventEmitter {
     // buttons to flicker in after paint. Installing a CLI later needs a server
     // restart either way. Memoized probes also make this cheap per render.
     //
-    // Solo popups skip it: no settings modal, no welcome screen, no run menu.
-    if (!soloSessionId) {
+    // Solo popups and file preview tabs skip it: no settings modal, no welcome
+    // screen, no run menu.
+    if (!lightweight) {
       const [{ isDeepSeekAvailable }, { isCloudflaredAvailable }, { isGitAvailable }, stockAvailability] =
         await Promise.all([
           import('../utils/deepseek-cli-resolver.js'),
@@ -2524,7 +2591,7 @@ export class WebServer extends EventEmitter {
     // Ids and small integers only, no user-settable strings, so JSON.stringify
     // alone is enough (same reasoning as __codemanCliAvailable's booleans).
     //
-    // ⚠️ Outside the `if (!soloSessionId)` block above, unlike every other payload
+    // ⚠️ Outside the `if (!lightweight)` block above, unlike every other payload
     // here: a detached session window (`/session/:id`) runs a terminal, so Ctrl+C
     // copies there, and an absent map reads as "no session gets a strip". The
     // toggle used to work in the main window and do nothing in the popup on the
@@ -2563,6 +2630,16 @@ export class WebServer extends EventEmitter {
       '</head>',
       () => `<script>window.__codemanChatViewModes=${JSON.stringify(chatViewClis)};</script>\n</head>`
     );
+    // Which run modes keep a Codex rollout (`_supportsCodexResponseFiles` in app.js: Read My Mind
+    // and the Codex file previews). Injected for a solo window too, since both work there and the
+    // CLI catalog is not served to it. Same shape and reasoning as the chat view list above.
+    const codexRolloutClis = listClis()
+      .filter((entry) => entry.capabilities.transcript === 'codex-rollout')
+      .map((entry) => entry.id);
+    html = html.replace(
+      '</head>',
+      () => `<script>window.__codemanCodexRolloutModes=${JSON.stringify(codexRolloutClis)};</script>\n</head>`
+    );
     // Which run modes keep their PTY rows under a phone keyboard (inline renderers,
     // the `keyboardHold` capability; `_keyboardHoldEligible` in terminal-ui.js). Same
     // shape and reasoning as the page-key list above.
@@ -2586,7 +2663,7 @@ export class WebServer extends EventEmitter {
     );
     const wheelForwardJson = escapeScriptJson(JSON.stringify(wheelForwardClis));
     html = html.replace('</head>', () => `<script>window.__codemanWheelForward=${wheelForwardJson};</script>\n</head>`);
-    if (!soloSessionId && process.env.CODEMAN_GESTURE === '1') {
+    if (!lightweight && process.env.CODEMAN_GESTURE === '1') {
       html = html.replace('</head>', () => `<script>window.__codemanGestureAvailable=true;</script>\n</head>`);
       if (settings.gestureControlEnabled === true) {
         const v = this.gestureBundleVersion();
@@ -2715,6 +2792,7 @@ export class WebServer extends EventEmitter {
       notifySessionWorking: (session: Session) => this.telegramAlerts.working(session),
       notifySessionIdle: (session: Session) => this.telegramAlerts.idle(session),
       notifyUsageLimit: (session: Session) => this.telegramAlerts.notifyUsageLimit(session),
+      captureRolloutIntent: (id: string) => void this.captureCodexIntentPrompts(id),
       batchTerminalData: this.batchTerminalData.bind(this),
       batchTaskUpdate: this.batchTaskUpdate.bind(this),
       broadcastSessionStateDebounced: this.broadcastSessionStateDebounced.bind(this),
@@ -3230,9 +3308,11 @@ export class WebServer extends EventEmitter {
   /**
    * Delete a session's edit history (diffs can hold secrets) once its record is gone: deleted
    * live (`cleanupSession`), deleted as a record only (DELETE route), or cleaned as stale
-   * (startup, `POST /api/cleanup-state`).
+   * (startup, `POST /api/cleanup-state`). Its Read My Mind rollout mark goes at the same moment:
+   * a detach or a pinned session's demoted record keeps both, since the session can come back.
    */
   private forgetEditHistory(sessionId: string): void {
+    intentStore.forgetRolloutMark(sessionId);
     void this.editHistorySync.remove(sessionId).catch((err) => {
       console.warn(`[EditHistory] Removing history of ${sessionId} failed:`, getErrorMessage(err));
     });
@@ -4030,8 +4110,19 @@ export class WebServer extends EventEmitter {
       // route can answer. Pruned against the restored sessions in finalizeRestoredState.
       const restoredMail = agentInboxPersistence.load(await this.getAgentInboxPersistEnabled());
       if (restoredMail > 0) console.log(`[AgentInbox] restored ${restoredMail} pending message(s)`);
+      // Read My Mind capture is never retroactive: an install that has the setting on
+      // but no `captureOnSince` stamp yet is stamped now (intent-store.ts).
+      intentStore.noteCaptureSetting((await this.readSettings()).readMyMindEnabled === true);
       const restored = await this.restoreMuxSessions();
       await this.finalizeRestoredState(restored);
+      // Rollout marks of sessions that no longer exist, after a successful restore only (same keep set as below).
+      if (restored) {
+        intentStore.pruneRolloutMarks([
+          ...this.sessions.keys(),
+          ...Object.keys(this.store.getSessions()),
+          ...rebootRestoreRegistry.list(() => true).map((entry) => entry.sessionId),
+        ]);
+      }
       void this.discordBridge
         .release()
         .then(async () => {
@@ -4509,7 +4600,10 @@ export class WebServer extends EventEmitter {
         console.log(`[Server]   ${rejection.sessionId}: ${rejection.reason}`);
       }
     }
-    rebootRestoreRegistry.set(restore);
+    rebootRestoreRegistry.set(
+      restore,
+      skipped.filter((item) => isActionableRebootSkip(item.reason))
+    );
     if (restore.length > 0) {
       console.log(`[Server] Host reboot detected; offering ${restore.length} session(s) for restore`);
     }

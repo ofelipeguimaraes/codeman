@@ -52,6 +52,7 @@ non-updatable. See [Running As A Service](Running-As-A-Service).
 | Extended Keyboard Bar         | Per device           | Which accessory bar phones get. Shell sessions override it while they are active. |
 | Wheel Scrolls Local History   | Off                  | Keeps the wheel on the local buffer instead of forwarding it to the CLI. Fullscreen pi leaves that buffer empty and has no paging fallback, so with this on the wheel does nothing there. |
 | History Reload Button         | On (per device)      | Offers **Reload history** in the history banner while you are scrolled up in a non-shell session that has had live output since its last full capture; a tap re-pulls the full tmux history and keeps your reading position. |
+| Desktop link schemes          | Empty (synced)       | In **Scrolling & rendering**, enter up to 20 comma-separated schemes such as `evernote, obsidian, vscode`. Links in the terminal and chat open in the registered app on the device running your browser. Only links written with `://` are recognized, so `obsidian://open?vault=x` works and `spotify:track:123` does not. A link that carries a user name, such as `ssh://me@host/x`, is not opened. In Codeman Desktop these links do nothing, because the app does not open other apps' links; use a browser. Leave the list blank to disable desktop links. |
 | Auto Copy Selection           | Off                  | Copies highlighted terminal text to the clipboard the moment you finish selecting it. Ctrl+C still copies on demand. |
 | Trim The Pane Margin On Copy  | On                   | Takes the left margin a full-screen agent CLI paints down its own edge off a copy, so the text pastes flush. Each CLI declares its own width, and the strip never exceeds the indent every selected line shares, so nesting is kept. Claude Code and Codex declare a margin; a shell does not. |
 | Normal / Bold font weight     | xterm defaults       | Per device, each slot from 100 to 900. The bundled JetBrains Mono renders every step, so a lighter normal weight makes Claude's bold headings stand out. Applies live to the terminal, both echo overlays and open team panes. |
@@ -69,8 +70,7 @@ Project Insights, File Browser, Subagents, Approvals Inbox, Read My Mind, Ultrac
 Ultracode Windows, Cron.
 
 **Codex files** (off by default, per device) switches on four extras for Codex sessions, together:
-a click on a file name Codex underlined in the pane opening that file in the preview when it names a
-single supported file from the conversation (off, the click goes to Codex), a **Response files** header button that lists the previewable files linked in the latest reply
+a click on a label Codex underlined in the pane opening a single HTTP(S) web link from the conversation after confirming, or a single supported file in the preview (off, the click goes to Codex), a **Response files** header button that lists the previewable files linked in the latest reply
 (desktop only: phones keep File Viewer as their one header button, even with this on), a click on a
 file name in Codex's own sidebar opening that file in the preview when it matches a single linked
 file (off, the click goes to Codex), and a **Dock** button on file previews that, on a window 1180px
@@ -163,6 +163,30 @@ that is sent with one Enter only after Codeman checks it is unchanged. Off, thei
 routes answer `403 FORBIDDEN` naming the setting (`agentCoordinationEnabled`). They are
 experimental and may change in any release. See
 [Driving Codeman From An Agent](Driving-Codeman-From-An-Agent#the-codeman-agent-commands).
+
+**Rename and new folder in the Files panel** (under **Files panel**, synced, on by default)
+puts the pencil on each row and the + on each folder row and in the panel header. Off, they are
+not drawn and `POST /api/sessions/:id/files/rename` and `/files/mkdir` answer `403 FORBIDDEN`
+naming the setting (`filesPanelManageEnabled`). Delete is not affected.
+
+**Upload in the Files panel** (under **Files panel**, synced, off by default) adds an upload
+arrow to the Files panel header and to each folder row. Each picked image or document is saved
+under its own name in that folder of the session's workspace, never over an existing file.
+Off, the arrows are not drawn and `POST /api/sessions/:id/files/upload` answers
+`403 FORBIDDEN` naming the setting (`filesPanelUploadEnabled`). See
+[Working With Files](Working-With-Files).
+
+**Retitle session from conversation** (under **Cross-session features**, synced, off by
+default) adds a **Retitle session** action to a session's ⋯ menu for local, non-adopted Claude
+sessions that updates both the Codeman tab name and Claude's own session title using an
+isolated Haiku one-shot (`--safe-mode --tools "" --strict-mcp-config --no-session-persistence`,
+requiring Claude Code 2.1.169+ for `--safe-mode`, keeping `settings.json` `env` for custom
+gateways while skipping `CLAUDE.md`, hooks, skills, plugins, and MCP servers and leaving
+no transcript behind). The ⋯ menu is on the active tab of the tab strip (only while this
+setting is on, only for a session that can be retitled, and not on phones), in the vertical rail (**Tab Orientation**), the expanded
+left sidebar (**Session List Layout**) and the header of each tile in the
+[Tile Grid](Tile-Grid). Typed titles are API-only via `POST /api/sessions/:id/retitle`.
+Off, the route answers `403 FORBIDDEN` naming `retitleSessionEnabled`.
 
 ### Appearance
 
@@ -322,6 +346,7 @@ Some things are configured before the server starts, not in the UI:
 | `CODEMAN_PASSWORD` / `CODEMAN_USERNAME` | HTTP Basic credentials. Username defaults to `admin`.               |
 | `CODEMAN_ALLOWED_HOSTS`             | Extra Host and Origin allowlist entries for a reverse proxy.            |
 | `CODEMAN_INSTANCE`                  | Scopes the data directory and tmux socket together. Required for a second instance. |
+| `CODEMAN_SHARED_CONFIG`             | `1` lets a named instance refresh the shared agent skill at `~/.claude/skills/codeman`, which only the default instance does otherwise. `codeman service install` copies it into the service. |
 | `CODEMAN_MULTIUSER`                 | Enables multi-user mode.                                                |
 | `CODEMAN_GROQ_API_KEY_FILE` / `GROQ_API_KEY` | Private file containing the Groq API key or the key in the service environment. |
 | `CODEMAN_TRUSTED_PROXY_SECRET_FILE` | Experimental, multi-user only. A file (mode 600) holding the secret that lets an authenticating reverse proxy on the same host sign people in (single sign-on). A setup that cannot be used stops the start. See [Multi-User Mode](Multi-User-Mode#single-sign-on-through-a-reverse-proxy). |

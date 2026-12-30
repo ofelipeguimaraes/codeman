@@ -68,12 +68,13 @@ describe('sign-in page', () => {
     expect(page).toContain('<meta name="robots" content="noindex');
   });
 
-  it('keeps the plain answer for the API and for non-browser clients', async () => {
+  it('keeps the plain answer for the API and for background fetches', async () => {
     const api = await fetch(`${base}/api/status`, { headers: PAGE });
     expect([api.status, await api.text()]).toEqual([401, 'Unauthorized']);
-    const cli = await fetch(`${base}/`);
-    expect([cli.status, await cli.text()]).toEqual([401, 'Unauthorized']);
-    expect(cli.headers.get('www-authenticate')).toBe('Basic realm="Codeman"');
+    // Node fetch sends Sec-Fetch-Mode: cors, so it gets the plain background response.
+    const background = await fetch(`${base}/`);
+    expect([background.status, await background.text()]).toEqual([401, 'Unauthorized']);
+    expect(background.headers.get('www-authenticate')).toBeNull();
   });
 
   it('gives a browser no challenge and no access on a wrong password or none', async () => {

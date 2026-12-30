@@ -2589,12 +2589,6 @@ html.mobile-init .file-browser-panel {
     }
   }
 
-  .mobile-case-picker-header .modal-close {
-    width: 32px;
-    height: 32px;
-    font-size: 1.5rem;
-  }
-
   /* With the keyboard up the sheet is lifted above it (mobile-handlers.js), so
      what is left to fit is much shorter than 80dvh of the layout viewport. Cap
      the list rather than the sheet, so the search row and the Create button
@@ -3775,7 +3769,16 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
     padding-left: calc(0.5rem + var(--safe-area-left));
     padding-right: calc(0.5rem + var(--safe-area-right));
     font-size: 0.7rem;
+    gap: 0.3rem;
+  }
+
+  .reboot-restore-banner-row {
     gap: 0.4rem;
+  }
+
+  .reboot-restore-skipped {
+    max-height: 120px;
+    padding: 0.1rem 0.25rem 0.15rem;
   }
 
   /* The session names and the scrollback note are the first things to go. The
@@ -3928,12 +3931,6 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
   #createCaseModal .set-head-save.loading {
     opacity: 0.6;
     pointer-events: none;
-  }
-
-  :is(#appSettingsModal, #sessionOptionsModal, #createCaseModal) .set-head-actions .modal-close {
-    width: 36px;
-    height: 36px;
-    font-size: 1.35rem;
   }
 
   :is(#appSettingsModal, #sessionOptionsModal, #createCaseModal) .set-foot {

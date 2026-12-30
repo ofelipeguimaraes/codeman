@@ -698,6 +698,11 @@ function r1(n) {
   return Math.round(n * 10) / 10;
 }
 
+// Bound a WebSocket handshake stuck in CONNECTING (e.g. a reverse proxy that
+// accepted TCP without completing the upgrade). Matches SSE's connect timeout
+// pattern so the client detaches and falls back to the normal reconnect ladder.
+const WS_CONNECT_TIMEOUT_MS = 8000;
+
 // COD-134 — Terminal WebSocket reconnect policy.
 //
 // Decide what to do after a terminal WebSocket closes, given the close `code`
@@ -756,9 +761,26 @@ function computeConnectionLossUi(input) {
     nextRetryAt = null,
     overlayDismissed = false,
     retryPending = false,
+    signedOut = false,
   } = input || {};
 
   const hidden = { mode: 'hidden', kind: 'connected', title: '', detail: '', retryInSec: null };
+
+  // Dismissing the overlay ("show cached view") demotes it to the banner for
+  // the rest of this outage, never back to invisible.
+  const mode = everLoaded || overlayDismissed ? 'banner' : 'overlay';
+
+  // An explicit 401 probe result skips the grace window and offline checks:
+  // retrying SSE cannot fix an expired or revoked session.
+  if (signedOut && status !== 'connected') {
+    return {
+      mode,
+      kind: 'signed-out',
+      title: 'Session expired',
+      detail: 'You have been signed out. Reload the page to sign in again.',
+      retryInSec: null,
+    };
+  }
 
   // The browser's own offline flag outranks the transport state: no network
   // means no reconnect is coming until it returns.
@@ -769,9 +791,6 @@ function computeConnectionLossUi(input) {
     if (downMs < CONNECTION_LOSS_GRACE_MS) return { ...hidden, kind: 'connecting' };
   }
 
-  // Dismissing the overlay ("show cached view") demotes it to the banner for
-  // the rest of this outage, never back to invisible.
-  const mode = everLoaded || overlayDismissed ? 'banner' : 'overlay';
   // A retry the user just triggered has no scheduled time; the caller renders
   // an indeterminate "Retrying…" for null.
   const retryInSec =
@@ -1732,9 +1751,17 @@ function chatViewPromptText(text) {
   );
 }
 
-/** A prompt reduced to what two copies of it must share: the text, line breaks as `\n`, trimmed. */
+/**
+ * A prompt reduced to what two copies of it must share: the text, line breaks as `\n`, trimmed.
+ * A `!` command loses the spaces after its `!`: Claude Code records `! git status` as
+ * `<bash-input> git status</bash-input>`, which the transcript read draws as `!git status`. A slash
+ * command keeps one space between its name and its first argument, whatever the user typed there
+ * (spaces, tabs or a line break), because the transcript read rebuilds it as `/name args`.
+ */
 function chatViewPromptIdentity(text) {
-  return chatViewPromptText(text).replace(/\r\n?/g, '\n').trim();
+  const identity = chatViewPromptText(text).replace(/\r\n?/g, '\n').trim();
+  if (identity.startsWith('!')) return `!${identity.slice(1).trimStart()}`;
+  return identity.replace(/^(\/\S+)\s+(?=\S)/, '$1 ');
 }
 
 /** How many user messages in `messages` are the prompt `text`. */
@@ -1816,6 +1843,104 @@ function chatViewSendPayload(value) {
   return `${text}\r`;
 }
 
+/** Claude Code's names for starting a new conversation: `/clear` and its two aliases. */
+const CHAT_CLEAR_COMMANDS = new Set(['clear', 'new', 'reset']);
+
+/**
+ * What a message box value asks of the chat view beyond sending it, when it is a slash command:
+ * `close` for a bare `/quit` or `/exit` (the chat view closes the session itself at once, without
+ * the dialog the tab's close button opens and without waiting for the agent to exit), `clear` for
+ * `/clear` and its aliases, with a name for the new conversation or without (the thread empties at
+ * once), and `command` for any other one, which may open a picker in the terminal
+ * (chatViewOpensTerminal). `bare` says that nothing follows the name.
+ * Null for anything else. A skill or command of the user's own named `new` or `reset` in
+ * `commands`, the session's command list, is a `command`: it clears nothing.
+ */
+function chatViewSlashIntent(value, commands) {
+  const match = /^\/([A-Za-z0-9][A-Za-z0-9._:-]*)(?:\s+(\S[\s\S]*))?$/.exec(String(value ?? '').trim());
+  if (!match) return null;
+  const name = match[1];
+  const bare = match[2] === undefined;
+  if (bare && (name === 'quit' || name === 'exit')) return { kind: 'close', name, bare };
+  const ownAlias = name !== 'clear' && Array.isArray(commands) && commands.some((c) => c?.name === name);
+  if (CHAT_CLEAR_COMMANDS.has(name) && !ownAlias) return { kind: 'clear', name, bare };
+  return { kind: 'command', name, bare };
+}
+
+/**
+ * Whether Claude answers the command in `intent` (chatViewSlashIntent) inside its terminal
+ * interface, by the `opensTerminal` of the session's command list: `always`, or `bare` for a
+ * command that does so only with nothing after its name.
+ */
+function chatViewOpensTerminal(commands, intent) {
+  const command = (Array.isArray(commands) ? commands : []).find((c) => c?.name === intent?.name);
+  return command?.opensTerminal === 'always' || (command?.opensTerminal === 'bare' && !!intent.bare);
+}
+
+/** Most rows the `/` menu shows at once. */
+const CHAT_SLASH_MENU_MAX = 50;
+
+/**
+ * What the user is typing after `/`, while the caret is still in the message's first word and
+ * that word starts with `/`: '' right after the `/`, null otherwise.
+ */
+function chatViewSlashQuery(value, caret) {
+  const text = String(value ?? '');
+  if (!text.startsWith('/')) return null;
+  const end = text.search(/\s/);
+  const tokenEnd = end === -1 ? text.length : end;
+  if (typeof caret === 'number' && caret > tokenEnd) return null;
+  return text.slice(1, tokenEnd);
+}
+
+/**
+ * The commands that match `query`, best first: an exact name, then names that start with it,
+ * then names where a word starts with it (after `:`, `-` or `_`), then names that contain it,
+ * then descriptions where a word starts with it. Case is ignored, and input order breaks ties.
+ * A `hidden` command is never offered.
+ */
+function chatViewSlashMatches(commands, query, limit = CHAT_SLASH_MENU_MAX) {
+  const q = String(query ?? '').toLowerCase();
+  const ranked = [];
+  (Array.isArray(commands) ? commands : []).forEach((command, index) => {
+    const name = String(command?.name ?? '').toLowerCase();
+    if (!name || command.hidden) return;
+    let rank;
+    if (q === '') rank = 1;
+    else if (name === q) rank = 0;
+    else if (name.startsWith(q)) rank = 1;
+    else if (name.split(/[:_-]/).some((word) => word.startsWith(q))) rank = 2;
+    else if (name.includes(q)) rank = 3;
+    else if (
+      String(command.description ?? '')
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+        .some((word) => word.startsWith(q))
+    )
+      rank = 4;
+    else return;
+    ranked.push({ command, rank, index });
+  });
+  ranked.sort((a, b) => a.rank - b.rank || a.index - b.index);
+  return ranked.slice(0, limit).map((entry) => entry.command);
+}
+
+/** Whole command names the server's list does not hold: Codeman or Claude Code acts on each. */
+const CHAT_SLASH_ALWAYS_WHOLE = new Set(['quit', 'exit', 'new', 'reset']);
+
+/**
+ * Whether `query` is a whole command name: a command of the list has exactly that name, a hidden
+ * one included, or it is `quit`, `exit`, `new` or `reset`. Case is ignored, and an empty query is
+ * not a name. The menu opens on description matches too, so Enter on a typed name must not
+ * complete a different command.
+ */
+function chatViewSlashTypedWhole(commands, query) {
+  const q = String(query ?? '').toLowerCase();
+  if (!q) return false;
+  if (CHAT_SLASH_ALWAYS_WHOLE.has(q)) return true;
+  return (Array.isArray(commands) ? commands : []).some((c) => String(c?.name ?? '').toLowerCase() === q);
+}
+
 if (typeof window !== 'undefined') {
   window.WEBGL_FALLBACK = WEBGL_FALLBACK;
   window.evaluateWebGLLongTaskTrip = evaluateWebGLLongTaskTrip;
@@ -1836,6 +1961,7 @@ if (typeof window !== 'undefined') {
   };
   window.CodemanWsReconnect = {
     plan: planWsReconnect,
+    CONNECT_TIMEOUT_MS: WS_CONNECT_TIMEOUT_MS,
   };
   window.CodemanLineage = {
     computeTree: computeLineageTree,
@@ -1895,6 +2021,11 @@ if (typeof window !== 'undefined') {
     elapsed: chatViewElapsed,
     enterSends: chatViewEnterSends,
     sendPayload: chatViewSendPayload,
+    slashQuery: chatViewSlashQuery,
+    slashMatches: chatViewSlashMatches,
+    slashTypedWhole: chatViewSlashTypedWhole,
+    slashIntent: chatViewSlashIntent,
+    opensTerminal: chatViewOpensTerminal,
   };
   window.CodemanInputLimit = {
     FRAME_MAX_CHARS: INPUT_FRAME_MAX_CHARS,
@@ -2491,10 +2622,11 @@ const FILE_LINK_EXTENSION_GROUP = /\\\.(\(\?:[^()]*\))\)\\b$/.exec(FILE_PATH_LIN
  * split across inline elements are still detected per text node.
  *
  * @param {string} text
+ * @param {string[]} [customSchemes]
  * @returns {Array<{path: string, index: number, folder?: true}>} `index` is where `path` starts in
  *   `text`; `folder` marks a folder path (folder grid) rather than a file.
  */
-function findFilePathLinks(text) {
+function findFilePathLinks(text, customSchemes = []) {
   const value = String(text || '');
   const found = [];
   const overlaps = (index, length) => found.some((f) => index < f.index + f.path.length && f.index < index + length);
@@ -2505,6 +2637,12 @@ function findFilePathLinks(text) {
   const webUrlPattern = /\bhttps?:\/\/\S+/gi;
   let match;
   while ((match = webUrlPattern.exec(value)) !== null) urls.push({ index: match.index, path: match[0] });
+  const desktopLinks = customLinkPolicy(customSchemes);
+  if (desktopLinks) {
+    for (const hit of findTerminalUrls(value, customSchemes)) {
+      if (desktopLinks.hasScheme(hit.url)) urls.push({ index: hit.startIndex, path: hit.url });
+    }
+  }
   const inUrl = (index, length) => urls.some((u) => index < u.index + u.path.length && u.index < index + length);
 
   // A path with spaces is taken whole, or the span it covers links nothing
@@ -3063,8 +3201,58 @@ function terminalPathLine(buffer, row, cols, maxRows) {
   };
 }
 
+// Keep these rules in sync with SettingsUpdateSchema. Browser caches and restored
+// settings files can reach the renderer without passing through PUT /api/settings.
+const RESERVED_LINK_SCHEMES = new Set([
+  'javascript', 'data', 'vbscript', 'file', 'blob', 'about', 'filesystem', 'view-source', 'http', 'https', 'mailto', 'tel',
+]);
+
+function normalizeCustomLinkSchemes(values) {
+  if (!Array.isArray(values)) return null;
+  const schemes = new Set();
+  for (const value of values) {
+    if (typeof value !== 'string') return null;
+    const scheme = value.trim().toLowerCase().replace(/:(?:\/\/)?$/, '');
+    if (!/^[a-z][a-z0-9+.-]{0,31}$/.test(scheme) || RESERVED_LINK_SCHEMES.has(scheme)) return null;
+    schemes.add(scheme);
+    if (schemes.size > 20) return null;
+  }
+  return [...schemes];
+}
+
+let lastCustomLinkPolicy;
+function customLinkPolicy(values) {
+  if (!values?.length) return null;
+  const schemes = normalizeCustomLinkSchemes(values);
+  if (!schemes?.length) return null;
+  const key = schemes.join('|');
+  if (lastCustomLinkPolicy?.key === key) return lastCustomLinkPolicy;
+
+  // Only '+' and '.' are metacharacters in the validated scheme alphabet.
+  const schemePattern = key.replace(/[+.]/g, '\\$&');
+  const hasScheme = (href) => {
+    const colon = href.indexOf(':');
+    return colon > 0 && schemes.includes(href.slice(0, colon).toLowerCase());
+  };
+  const parseUrl = (href) => {
+    if (!hasScheme(href) || !/^[^:]+:\/\/\/?[^/\s\\?#]/.test(href) || /[\x00-\x1f\x7f]/.test(href)) return null;
+    try {
+      const url = new URL(href);
+      // The URL parser drops empty userinfo, so also check the original authority.
+      if (url.username || url.password || /^[^:]+:\/\/[^/?#]*@/.test(href)) return null;
+      return url;
+    } catch {
+      return null;
+    }
+  };
+  lastCustomLinkPolicy = { key, schemePattern, hasScheme, parseUrl };
+  return lastCustomLinkPolicy;
+}
+
+let lastCustomTerminalPattern;
+
 /**
- * Web URLs in terminal text, with the trimming the link provider applies.
+ * Web and opted-in desktop URLs in terminal text, with the trimming the link provider applies.
  *
  * A single `&` is part of the URL (query separator); `&&` is the shell operator
  * and ends it. `)` is kept INSIDE a URL when it closes a `(` that is also inside
@@ -3073,17 +3261,32 @@ function terminalPathLine(buffer, row, cols, maxRows) {
  * `[text](https://…)` out of the link. Trailing sentence punctuation is trimmed.
  *
  * @param {string} text
+ * @param {string[]} [customSchemes]
  * @returns {Array<{url: string, startIndex: number, endIndex: number, rawEnd: number}>}
  *          `endIndex` is exclusive; `rawEnd` is where the match ran to before the
  *          paren/punctuation trim (the wrap-continuation test needs it).
  */
-function findTerminalUrls(text) {
+function findTerminalUrls(text, customSchemes = []) {
   // Named `urlPattern` on purpose: test/link-provider-regex.test.ts extracts it
   // by name to prove it stays linear-time on hostile lines.
   const urlPattern = /https?:\/\/(?:[^\s"'<>|;&\]\x00-\x1f]|&(?!&))+/g;
+  const policy = customLinkPolicy(customSchemes);
+  let pattern = urlPattern;
+  if (policy) {
+    if (lastCustomTerminalPattern?.key !== policy.key) {
+      // Desktop schemes are case-insensitive. Keep the original web branch case-sensitive.
+      const desktop = policy.schemePattern.replace(/[a-z]/g, (c) => `[${c}${c.toUpperCase()}]`);
+      lastCustomTerminalPattern = {
+        key: policy.key,
+        pattern: new RegExp(urlPattern.source.replace(/^https\?/, `(?:https?|(?<![a-zA-Z0-9+.-])(${desktop}))`), 'g'),
+      };
+    }
+    pattern = lastCustomTerminalPattern.pattern;
+    pattern.lastIndex = 0;
+  }
   const urls = [];
   let match;
-  while ((match = urlPattern.exec(String(text || ''))) !== null) {
+  while ((match = pattern.exec(String(text || ''))) !== null) {
     const raw = match[0];
     let end = raw.length;
     let depth = 0;
@@ -3097,8 +3300,10 @@ function findTerminalUrls(text) {
         depth--;
       }
     }
-    const url = raw.slice(0, end).replace(/[.,;:!?&]+$/, '');
-    if (!/:\/\/[^/]/.test(url)) continue;
+    // Walk back once. An unanchored punctuation run can retry at each character.
+    while (end > 0 && '.,;:!?&'.includes(raw[end - 1])) end--;
+    const url = raw.slice(0, end);
+    if (match[1] ? !policy.parseUrl(url) : !/:\/\/[^/]/.test(url)) continue;
     urls.push({ url, startIndex: match.index, endIndex: match.index + url.length, rawEnd: match.index + raw.length });
   }
   return urls;
@@ -3142,7 +3347,7 @@ function findTerminalUrls(text) {
  *          other table columns follow it and that row does not soft-wrap; null
  *          means the row is not part of a URL continued this way.
  */
-function terminalUrlContinuationExtent(buffer, row, cols, maxRows) {
+function terminalUrlContinuationExtent(buffer, row, cols, maxRows, customSchemes = []) {
   const bound = Math.max(1, maxRows || 12);
   const here = terminalLogicalLine(buffer, row, cols, bound);
   if (!here) return null;
@@ -3156,7 +3361,7 @@ function terminalUrlContinuationExtent(buffer, row, cols, maxRows) {
     let firstRowUrlEnd = null;
     let extended = false;
     while (endRow - start + 1 < bound) {
-      const urls = findTerminalUrls(text);
+      const urls = findTerminalUrls(text, customSchemes);
       const last = urls[urls.length - 1];
       // Only on a one-row first line: firstRowUrlEnd cuts the first PHYSICAL
       // row (terminalLinkLine), so a column sitting on the soft-wrapped part of
@@ -3265,10 +3470,10 @@ function terminalUrlContinuationExtent(buffer, row, cols, maxRows) {
  *
  * @returns Same shape as {@link terminalPathLine}; null when the row does not exist.
  */
-function terminalLinkLine(buffer, row, cols, maxRows) {
+function terminalLinkLine(buffer, row, cols, maxRows, customSchemes = []) {
   const base = terminalPathLine(buffer, row, cols, maxRows);
   if (!base) return null;
-  const extent = terminalUrlContinuationExtent(buffer, row, cols, maxRows);
+  const extent = terminalUrlContinuationExtent(buffer, row, cols, maxRows, customSchemes);
   if (!extent || (extent.startRow >= base.startRow && extent.endRow <= base.endRow)) return base;
   const startRow = Math.min(extent.startRow, base.startRow);
   const endRow = Math.max(extent.endRow, base.endRow);
@@ -4423,6 +4628,32 @@ function describeSessionHarness(session, catalog) {
   return { id, label, model, title };
 }
 
+/**
+ * Return the normalized href for an absolute HTTP(S) URL without ASCII control
+ * characters, or null. A URL with a username or password is refused unless the
+ * caller allows it: an OSC 8 target is shown in full before it opens, and a
+ * username in one is ordinary (`https://org@dev.azure.com/...`).
+ *
+ * @param {unknown} value
+ * @param {{allowCredentials?: boolean}} [options]
+ * @returns {string|null}
+ */
+function safeHttpUrl(value, { allowCredentials = false } = {}) {
+  // eslint-disable-next-line no-control-regex
+  if (typeof value !== 'string' || !/^https?:\/\/[^\s/\\]/i.test(value) || /[\x00-\x1f\x7f]/.test(value)) {
+    return null;
+  }
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  if (!allowCredentials && (url.username || url.password)) return null;
+  return url.href;
+}
+
 if (typeof window !== 'undefined') {
   window.CodemanSessionHarness = { describeSessionHarness, SESSION_MODEL_MAX_CHARS };
   window.CodemanHistoryFormat = { formatHistoryBytes, computeHistoryTruncationNotice, computeRewriteScrollLine };
@@ -4443,7 +4674,9 @@ if (typeof window !== 'undefined') {
     terminalUrlContinuationExtent,
     findTerminalUrls,
     terminalCellWrappedPaths,
+    safeHttpUrl,
   };
+  window.CodemanCustomLinks = { normalize: normalizeCustomLinkSchemes, policy: customLinkPolicy };
   window.CodemanUrlSession = { sessionIdFromFragment };
   window.CodemanSplitPane = {
     clampDividerPercent,

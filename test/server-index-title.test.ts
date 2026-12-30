@@ -94,7 +94,7 @@ describe('WebServer index.html <title> templating', () => {
     // own flags) before </head>; strip them all so the title is the only other change.
     const html = (await render())
       .replace(/(\.(?:js|css))\?v=[^"]*/g, '$1')
-      .replace(/<script>window\.__codeman\w+=[[{].*?[\]}];<\/script>\n/g, '');
+      .replace(/<script>window\.__codeman\w+=[^<]*<\/script>\n/g, '');
     const beforeTitle = rawTemplate.split('<title>Codeman</title>')[0];
     const afterTitle = rawTemplate.split('<title>Codeman</title>')[1];
     expect(html.startsWith(beforeTitle)).toBe(true);

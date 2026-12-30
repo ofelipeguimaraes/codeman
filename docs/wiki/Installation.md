@@ -97,6 +97,9 @@ the name, `--service` / `--run` / `--no-start` the last one. `--yes` takes every
 `--port <n>` moves Codeman off 3000; the service file and the serve mapping follow it. On an
 existing install, `--port` and `--password` re-run the setup so the service file picks them up,
 and a re-run with `--lan` or `--tailscale` keeps the password the service already has.
+A re-run also keeps the environment variables you added to the service yourself (and, on Linux,
+your own `[Service]` lines), and it first copies the old service file to
+`~/.codeman/service-backup/`. That copy holds the dashboard password, so keep it private.
 `--ai-cli <id>` answers the agent menu that appears when no agent CLI is found, with no
 terminal needed (`--ai-cli claude`, `--ai-cli codex`, ...), and `--ai-cli none` skips it.
 To add an agent later, `install.sh agent codex` installs that one and changes nothing else:
@@ -180,6 +183,10 @@ The npm package is named `aicodeman`; the product is Codeman. Both `codeman` and
 The trade-off against Route A: no guided network setup, and the in-app self-updater does
 not apply. npm installs report as non-updatable in **App Settings → System → Updates**, and
 you update with `npm update -g aicodeman`.
+
+The install starts a server on port 3000 when nothing uses that port. When Codeman is
+installed as a service, it starts nothing and prints the command that restarts the service.
+Set `CODEMAN_NO_AUTOSTART=1` to never start one.
 
 ## Route C: git clone
 
@@ -336,6 +343,15 @@ codeman web             # then open http://localhost:3000
 
 `codeman doctor --json` gives machine-readable output, and `--category core` narrows it to
 the things a session cannot start without.
+
+The tmux runtime section shows the executable, version, and socket for new sessions,
+even when the socket is idle. It also shows running local named sockets and their
+server versions and pane counts. A version mismatch can appear after upgrading tmux
+while its server is still running. Managed builds can report their build date from
+a sibling `tmux.build.json` file with a `builtAt` timestamp. File modification time is
+shown separately. The same read-only check is available in Settings > System > Diagnostics.
+See the [diagnostics API](https://github.com/Ark0N/Codeman/blob/master/docs/api-reference.md#diagnostics)
+for the JSON fields.
 
 If the dashboard loads and **+ New Session** opens, you are done. Continue to
 [Quick Start](Quick-Start).

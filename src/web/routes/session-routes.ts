@@ -16,6 +16,8 @@ import { finished } from 'node:stream/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { performance } from 'node:perf_hooks';
+import { CLAUDE_BUILTIN_COMMANDS, mergeSlashCommands } from '../../claude-slash-commands.js';
+import { readSlashCommandFiles, type SlashCommandRoot } from '../../claude-slash-command-files.js';
 import {
   ApiErrorCode,
   createErrorResponse,
@@ -33,6 +35,7 @@ import {
   type DeepSeekConfig,
   type OmpConfig,
   type RemoteHost,
+  type SlashCommand,
 } from '../../types.js';
 import { AdoptForeignSessionSchema } from '../schemas.js';
 import {
@@ -61,6 +64,7 @@ import { htmlViewCapabilities } from '../../html-view-capabilities.js';
 import {
   CreateSessionSchema,
   SessionNameSchema,
+  SessionRetitleSchema,
   SessionColorSchema,
   RunPromptSchema,
   SessionInputWithLimitSchema,
@@ -125,6 +129,7 @@ import {
   parseBody,
   persistAndBroadcastSession,
   readJsonConfig,
+  SETTINGS_PATH,
   resolveAgentCaseOrigin,
   resolveCasesDir,
   resolveParentSessionId,
@@ -216,6 +221,7 @@ import {
 } from '../../docker-hosts.js';
 import { isPathWithin, resolveCaseRepository, resolveManagedWorktree } from '../../git-worktrees.js';
 import { LRUMap } from '../../utils/lru-map.js';
+import { codexDateDirBefore } from '../../codex-rollout-format.js';
 import { describeUnknownPath, probePathKind, type PathProbeOptions } from '../../utils/index.js';
 import { claudeProjectsDir } from '../../utils/claude-transcript.js';
 import { findLatestOmpSessionId } from '../../utils/omp-session-resolver.js';
@@ -231,6 +237,21 @@ import {
 import { readDeepSeekLastResponse } from '../../deepseek-transcript.js';
 import { AntigravityTranscriptReader } from '../../antigravity-transcript.js';
 import { appendClaudeCustomTitle } from '../../claude-session-title.js';
+import {
+  buildRetitlePrompt,
+  composeTabName,
+  isGenericTitle,
+  normalizeTypedTitle,
+  readClaudeTranscriptTitle,
+  RETITLE_CLAUDE_MODEL,
+  RETITLE_SHAPE,
+  RETITLE_TIMEOUT_MS,
+  retitleExcerpt,
+  retitleRunner,
+  splitTabName,
+  type RetitleOutcome,
+  type RetitleSurfaceOutcome,
+} from '../../session-retitle.js';
 import { UPLOADS_DIR } from '../paste-image-gc.js';
 import { subagentWatcher } from '../../subagent-watcher.js';
 import { parseSubagentTimeline } from '../../subagent-timeline.js';
@@ -480,6 +501,22 @@ function normalizeLegacyTextUpload(data: Buffer, bom: number): Buffer | null {
 }
 
 /**
+ * The image types an upload takes: paste-image's image path and the Files panel upload
+ * (`FILE_UPLOAD_EXTS` in file-routes.ts) read this one list, so the two uploads stay in step.
+ * Each is judged on its bytes by imageMagicMatchesExt.
+ */
+export const ALLOWED_UPLOAD_IMAGE_EXTS: ReadonlySet<string> = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+  '.heic',
+  '.heif',
+]);
+
+/**
  * Documents a user hands an agent to read: the office formats plus the text
  * family. Curated on purpose, never SUPPORTED_ATTACHMENT_EXTENSIONS or
  * EDITABLE_EXTENSIONS, which carry sh/py/js; a prompt upload is a thing
@@ -627,6 +664,39 @@ function sanitizeUploadStem(filename: string): string {
     .replace(/[^A-Za-z0-9._-]+/g, '-')
     .replace(/^[-.]+|[-.]+$/g, '')
     .slice(0, 40);
+}
+
+/**
+ * The CSRF check of a multipart upload route. Cookies are SameSite=lax and
+ * multipart/form-data is a "simple" CORS request (no preflight), so a cross-origin
+ * `<form enctype="multipart/form-data">` submit carries the session cookie. Accept
+ * only an Origin (else Referer) whose host is the request's Host; a client that sends
+ * neither (curl, scripts) must send X-Codeman-CSRF, a header a browser cannot add
+ * cross-origin without a preflight our CORS config refuses. Shared by paste-image and
+ * the Files panel upload (file-routes.ts).
+ */
+export function multipartUploadOriginOk(headers: {
+  host?: string;
+  origin?: string;
+  referer?: string;
+  [key: string]: string | string[] | undefined;
+}): boolean {
+  const reqHost = headers.host;
+  if (headers.origin) {
+    try {
+      return new URL(headers.origin).host === reqHost;
+    } catch {
+      return false;
+    }
+  }
+  if (headers.referer) {
+    try {
+      return new URL(headers.referer).host === reqHost;
+    } catch {
+      return false;
+    }
+  }
+  return !!headers['x-codeman-csrf'];
 }
 
 /** Open a fresh, uniquely named paste file for writing. */
@@ -1710,6 +1780,160 @@ export function registerSessionRoutes(
     persistAndBroadcastSession(ctx, session);
     await syncClaudeTitle(session);
     return { name: session.name };
+  });
+
+  // ========== Retitle Session (experimental, opt-in) ==========
+
+  const RETITLE_DISABLED_MESSAGE =
+    'Retitle session is disabled. Turn on "Retitle session from conversation" in Settings (retitleSessionEnabled) and save first.';
+  const retitlesInFlight = new Set<string>();
+
+  async function resolveLocalClaudeTranscript(session: Session): Promise<{ sessionId: string; path: string } | null> {
+    if (
+      getCli(session.mode)?.capabilities.transcript !== 'claude-jsonl' ||
+      session.remote ||
+      session.docker ||
+      session.isAdopted
+    ) {
+      return null;
+    }
+    const hookPath = ctx.getTranscriptPath(session.id);
+    if (hookPath) return { sessionId: basename(hookPath, '.jsonl'), path: hookPath };
+    const dirs = await claudeConversationDirs(session);
+    if (!dirs) return null;
+    return await findClaudeTranscript(dirs.projectsDir, session.claudeSessionId || session.id, session.id);
+  }
+
+  app.post('/api/sessions/:id/retitle', async (req, reply) => {
+    const settings = await readJsonConfig<Record<string, unknown>>(SETTINGS_PATH, 'settings.json', {});
+    if (settings.retitleSessionEnabled !== true) {
+      reply.code(403);
+      return createErrorResponse(ApiErrorCode.FORBIDDEN, RETITLE_DISABLED_MESSAGE);
+    }
+
+    const { id } = req.params as { id: string };
+    const session = findSessionOrFail(ctx, id, req);
+    if (session.isAdopted) {
+      reply.code(400);
+      return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Adopted sessions cannot be retitled');
+    }
+
+    const parsed = SessionRetitleSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      reply.code(400);
+      return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Invalid request body');
+    }
+
+    if (retitlesInFlight.has(id)) {
+      reply.code(409);
+      return createErrorResponse(ApiErrorCode.CONFLICT, 'A retitle is already running for this session');
+    }
+
+    retitlesInFlight.add(id);
+    const nameBefore = session.name;
+    try {
+      const typedRaw = parsed.data.title;
+      const transcript = await resolveLocalClaudeTranscript(session);
+      let title: string;
+
+      if (typedRaw !== undefined) {
+        // The tab keeps its own prefix, so one typed with the title would double it.
+        const normalized = splitTabName(normalizeTypedTitle(typedRaw)).title;
+        if (isGenericTitle(normalized)) {
+          reply.code(400);
+          return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Title must be non-empty and descriptive');
+        }
+        title = normalized;
+      } else {
+        if (getCli(session.mode)?.capabilities.transcript !== 'claude-jsonl' || session.remote || session.docker) {
+          reply.code(400);
+          return createErrorResponse(
+            ApiErrorCode.INVALID_INPUT,
+            'Model-written retitle currently supports local Claude sessions; pass "title" to rename directly'
+          );
+        }
+        if (!transcript) {
+          reply.code(409);
+          return createErrorResponse(ApiErrorCode.CONFLICT, 'No conversation transcript found for this session yet');
+        }
+        const parsedTranscript = await claudeTranscripts.read(transcript.path).catch(() => null);
+        const excerpt = retitleExcerpt(parsedTranscript?.messages ?? []);
+        if (!excerpt.some((m) => m.role === 'user')) {
+          reply.code(409);
+          return createErrorResponse(ApiErrorCode.CONFLICT, 'Session has no user prompt yet');
+        }
+        const rawNativeTitle = await readClaudeTranscriptTitle(transcript.path);
+        const nativeTitle = rawNativeTitle ? splitTabName(rawNativeTitle).title || undefined : undefined;
+        const currentTitle = splitTabName(session.name).title || undefined;
+        const prompt = buildRetitlePrompt({
+          messages: excerpt,
+          currentTitle,
+          nativeTitle,
+          caseName: basename(session.workingDir || '') || undefined,
+        });
+        try {
+          const result = await retitleRunner.run(RETITLE_SHAPE, {
+            sessionId: session.id,
+            prompt,
+            model: RETITLE_CLAUDE_MODEL,
+            timeoutMs: RETITLE_TIMEOUT_MS,
+          });
+          const stripped = splitTabName(result.value).title;
+          if (isGenericTitle(stripped)) {
+            reply.code(502);
+            return createErrorResponse(ApiErrorCode.OPERATION_FAILED, 'The title model returned a generic title');
+          }
+          title = stripped;
+        } catch (err) {
+          reply.code(502);
+          return createErrorResponse(ApiErrorCode.OPERATION_FAILED, getErrorMessage(err));
+        }
+      }
+
+      if (ctx.sessions.get(id) !== session) {
+        reply.code(409);
+        return createErrorResponse(ApiErrorCode.CONFLICT, 'Session closed while retitling');
+      }
+
+      if (session.name !== nameBefore) {
+        reply.code(409);
+        return createErrorResponse(ApiErrorCode.CONFLICT, 'Session was renamed while retitling');
+      }
+
+      const nextName = composeTabName(session.name, title);
+      let codeman: RetitleSurfaceOutcome = 'unchanged';
+      if (nextName !== session.name) {
+        session.name = nextName;
+        ctx.mux.updateSessionName(id, session.name);
+        persistAndBroadcastSession(ctx, session);
+        codeman = 'updated';
+      }
+
+      let native: RetitleSurfaceOutcome = 'unsupported';
+      if (transcript) {
+        const existingNative = await readClaudeTranscriptTitle(transcript.path);
+        if (existingNative === title) {
+          native = 'unchanged';
+        } else {
+          try {
+            const wrote = await appendClaudeCustomTitle(transcript.path, transcript.sessionId, title);
+            native = wrote ? 'updated' : 'failed';
+          } catch {
+            native = 'failed';
+          }
+        }
+      }
+
+      const outcome: RetitleOutcome = {
+        title,
+        name: session.name,
+        outcome: codeman === 'updated' || native === 'updated' ? 'updated' : 'unchanged',
+        surfaces: { codeman, native },
+      };
+      return outcome;
+    } finally {
+      retitlesInFlight.delete(id);
+    }
   });
 
   // ========== Set Session Color ==========
@@ -3034,7 +3258,9 @@ export function registerSessionRoutes(
         : dirs
           ? await findClaudeTranscript(dirs.projectsDir, session.claudeSessionId || session.id, session.id)
           : null;
-      if (transcript) await appendClaudeCustomTitle(transcript.path, transcript.sessionId, session.name);
+      // A name that is only a `w<n>-<case>` prefix goes out whole, or /resume would keep the old title.
+      const nativeName = splitTabName(session.name).title || session.name;
+      if (transcript) await appendClaudeCustomTitle(transcript.path, transcript.sessionId, nativeName);
     } catch (err) {
       console.warn(`[Session] Could not carry rename into the Claude transcript for ${session.id}:`, err);
     }
@@ -3296,14 +3522,29 @@ export function registerSessionRoutes(
     try {
       const parsed = await claudeTranscripts.read(transcript.path);
       if (context === 'turn') {
-        return { text: parsed.text, timestamp: parsed.timestamp, messages: selectLastAnsweredTurn(parsed.messages) };
+        return {
+          text: parsed.text,
+          timestamp: parsed.timestamp,
+          // A `!` command's output is no answer of Claude's, so a turn holding only that is unanswered.
+          messages: selectLastAnsweredTurn(parsed.messages.filter((message) => !message.shellOutput)),
+        };
       }
-      return wantsMessages ? parsed : { text: parsed.text, timestamp: parsed.timestamp };
+      return wantsMessages
+        ? {
+            text: parsed.text,
+            timestamp: parsed.timestamp,
+            messages: parsed.messages,
+            ...(parsed.pending ? { pending: parsed.pending } : {}),
+          }
+        : { text: parsed.text, timestamp: parsed.timestamp };
     } catch {
       return wantsMessages ? { text: '', timestamp: '', messages: [] } : { text: '', timestamp: '' };
     }
   };
   ctx.lastResponseFor = lastResponseFor;
+  // Read My Mind reads a Codex session's rollout through the same lookup, owned rollouts only.
+  ctx.codexRolloutPathFor = (session, sinceMs) =>
+    findActiveCodexFile(session, { ownedOnly: true, minMtimeMs: sinceMs });
 
   app.get('/api/sessions/:id/last-response', async (req) => {
     const { id } = req.params as { id: string };
@@ -3349,6 +3590,63 @@ export function registerSessionRoutes(
     }
   });
 
+  async function transcriptSkills(path: string): Promise<SlashCommand[]> {
+    // Probe first (#516): the path may sit in a relocated config folder on a mount that stopped
+    // answering, and a plain open there would hold a threadpool worker.
+    if ((await probePathKind(path)) !== 'file') return [];
+    // The same reader as lastResponseFor(), so a `/` parses only what was appended since.
+    return (await claudeTranscripts.read(path).catch(() => null))?.skills ?? [];
+  }
+
+  /**
+   * GET /api/sessions/:id/slash-commands: what the chat view's `/` menu offers for a session
+   * whose CLI writes a Claude-format transcript (claude-slash-commands.ts names the sources), and
+   * the `hidden` commands the chat view must recognise when the user types them.
+   * Any other session answers an empty list. Read-only. The skill and command file reads are
+   * probed and bounded (claude-slash-command-files.ts). The transcript path is probed bounded first and then
+   * read through the reader lastResponseFor() uses.
+   */
+  app.get('/api/sessions/:id/slash-commands', async (req) => {
+    const { id } = req.params as { id: string };
+    const session = findSessionOrFail(ctx, id, req);
+    if (getCli(session.mode)?.capabilities.transcript !== 'claude-jsonl' || session.isAdopted || session.remote) {
+      return { success: true, data: { commands: [] } };
+    }
+
+    let listed: SlashCommand[] = [];
+    const dirs = await claudeConversationDirs(session);
+    // The watcher's path is the host's, a Docker session's included (hostTranscriptPath in
+    // claude-conversation-report.ts). Without a watcher the scan below finds the file.
+    const hookPath = ctx.getTranscriptPath(session.id);
+    const transcriptPath =
+      hookPath ??
+      (dirs
+        ? (await findClaudeTranscript(dirs.projectsDir, session.claudeSessionId || session.id, session.id))?.path
+        : null);
+    if (transcriptPath) listed = await transcriptSkills(transcriptPath);
+
+    // The workspace's own `.claude` first, then the user's config folder. A Docker session's
+    // config folder is the container's, so only its bind-mounted workspace is read here. A
+    // workspace file must resolve inside the workspace, so a link in it cannot list a file elsewhere.
+    const roots: SlashCommandRoot[] = [];
+    if ((await probePathKind(session.workingDir)) === 'directory') {
+      const workspace = await fs.realpath(session.workingDir).catch(() => null);
+      if (workspace) roots.push({ dir: join(session.workingDir, '.claude'), confineTo: workspace });
+    }
+    // The config folder is taken on its own, not through `dirs`: a relocated folder with no
+    // `projects` yet (a new session's) still holds its skills and commands. The reader probes
+    // every folder and file itself.
+    if (!session.docker) roots.push({ dir: dirname(claudeProjectsDir(session.claudeConfigDir())) });
+    // A skill the user cannot type (`user-invocable: false`) can still be in the transcript's
+    // listing, so the disk read reports the names it refused and those listings are dropped.
+    const refused = new Set<string>();
+    const onDisk = await readSlashCommandFiles(roots, refused);
+    const onDiskNames = new Set(onDisk.map((command) => command.name));
+    listed = listed.filter((command) => !refused.has(command.name) || onDiskNames.has(command.name));
+
+    return { success: true, data: { commands: mergeSlashCommands(listed, onDisk, [...CLAUDE_BUILTIN_COMMANDS]) } };
+  });
+
   function isCodexInjectedContext(text: string): boolean {
     return (
       /^# AGENTS\.md instructions\b/i.test(text) ||
@@ -3357,6 +3655,8 @@ export function registerSessionRoutes(
       /^<codex_internal_context\b/i.test(text) ||
       /^<recommended_plugins\b/i.test(text) ||
       /^<user_instructions\b/i.test(text) ||
+      /^<skill>/i.test(text) ||
+      /^<subagent_notification\b/i.test(text) ||
       /^# Options\b/i.test(text)
     );
   }
@@ -3455,17 +3755,32 @@ export function registerSessionRoutes(
   //      TUI-resumed threads before their first tracked submit. Case-blind
   //      cwd compare (codex records the launch-time case, /mnt paths vary)
   //      and rollouts claimed by OTHER codeman panes are excluded.
-  async function findActiveCodexFile(session: {
-    id: string;
-    workingDir: string;
-    lastSubmitAt?: number;
-    codexConfig?: { resumeSessionId?: string };
-  }): Promise<string | null> {
+  //
+  // `ownedOnly` drops step 3: a reader that WRITES what it finds (Read My Mind's
+  // intent capture) must not adopt an unstamped rollout from the same folder.
+  // `minMtimeMs` stops the originator scan at rollouts older than that, since
+  // nothing written after it can be in them. With both, the walk also skips the
+  // date folders created before it (`codexDateDirBefore`): an owned rollout is
+  // either stamped with this session's originator, so created after it started,
+  // or the resume id's, which is looked up by name (cached, else one full walk).
+  async function findActiveCodexFile(
+    session: {
+      id: string;
+      workingDir: string;
+      lastSubmitAt?: number;
+      codexConfig?: { resumeSessionId?: string };
+    },
+    options: { ownedOnly?: boolean; minMtimeMs?: number } = {}
+  ): Promise<string | null> {
     const codexHome = process.env.CODEX_HOME || join(process.env.HOME || '/tmp', '.codex');
     const sessionsDir = join(codexHome, 'sessions');
 
-    const files: Array<{ path: string; mtimeMs: number }> = [];
-    const walk = async (dir: string): Promise<void> => {
+    const walk = async (
+      dir: string,
+      segments: string[],
+      out: Array<{ path: string; mtimeMs: number }>,
+      floorMs?: number
+    ): Promise<void> => {
       let entries: import('node:fs').Dirent[];
       try {
         entries = await fs.readdir(dir, { withFileTypes: true });
@@ -3475,46 +3790,84 @@ export function registerSessionRoutes(
       for (const entry of entries) {
         const fullPath = join(dir, entry.name);
         if (entry.isDirectory()) {
-          await walk(fullPath);
+          const next = [...segments, entry.name];
+          if (floorMs !== undefined && codexDateDirBefore(next, floorMs)) continue;
+          await walk(fullPath, next, out, floorMs);
           continue;
         }
         if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue;
         const st = await fs.stat(fullPath).catch(() => null);
         if (!st || st.size < 100) continue;
-        files.push({ path: fullPath, mtimeMs: st.mtimeMs });
+        out.push({ path: fullPath, mtimeMs: st.mtimeMs });
       }
     };
-    await walk(sessionsDir);
-    files.sort((a, b) => b.mtimeMs - a.mtimeMs);
-
-    const historyThreadId = await resolveCodexThreadFromHistory(session, codexHome);
-    if (historyThreadId) {
-      const hit = files.find((f) => basename(f.path).endsWith(`-${historyThreadId}.jsonl`));
-      if (hit) return hit.path;
-    }
 
     const rawResumeId = session.codexConfig?.resumeSessionId;
     const resumeId =
       rawResumeId && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(rawResumeId)
         ? rawResumeId
         : undefined;
-    const idMatch = resumeId ? files.find((f) => basename(f.path).endsWith(`-${resumeId}.jsonl`)) : undefined;
+    const isResumeFile = (f: { path: string }): boolean =>
+      !!resumeId && basename(f.path).endsWith(`-${resumeId}.jsonl`);
+
+    const dateFloor = options.ownedOnly ? options.minMtimeMs : undefined;
+    const files: Array<{ path: string; mtimeMs: number }> = [];
+    await walk(sessionsDir, [], files, dateFloor);
+    if (dateFloor !== undefined && resumeId && !files.some(isResumeFile)) {
+      // The resumed rollout keeps the folder of the day it was created: its last known path first.
+      const known = codexRolloutPathById.get(resumeId);
+      const st = known ? await fs.stat(known).catch(() => null) : null;
+      if (known && st && st.size >= 100) {
+        files.push({ path: known, mtimeMs: st.mtimeMs });
+      } else {
+        const all: Array<{ path: string; mtimeMs: number }> = [];
+        await walk(sessionsDir, [], all);
+        const hit = all.find(isResumeFile);
+        if (hit) files.push(hit);
+      }
+    }
+    files.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    if (resumeId) {
+      const found = files.find(isResumeFile);
+      if (found) codexRolloutPathById.set(resumeId, found.path);
+    }
+    const originator = `codeman_${session.id}`;
+    const headBuf = Buffer.alloc(131072);
+    const tooOld = (f: { mtimeMs: number }): boolean =>
+      options.minMtimeMs !== undefined && f.mtimeMs < options.minMtimeMs;
+
+    const historyThreadId = await resolveCodexThreadFromHistory(session, codexHome);
+    if (historyThreadId) {
+      const hit = files.find((f) => basename(f.path).endsWith(`-${historyThreadId}.jsonl`));
+      // The history match is a timing correlation: an Enter in a codex that
+      // Codeman did not start can land closest to this pane's. A reader that
+      // WRITES what it finds takes it only when the rollout is provably this
+      // session's (its originator, or the resume id it was launched with).
+      if (hit && !options.ownedOnly) return hit.path;
+      if (hit && !tooOld(hit)) {
+        if (historyThreadId === resumeId) return hit.path;
+        const meta = await readCodexRolloutMetaCached(hit.path, headBuf);
+        if (meta?.originator === originator) return hit.path;
+      }
+    }
+
+    const idMatch = resumeId ? files.find(isResumeFile) : undefined;
 
     // Scan newest-first for our originator; anything strictly older than the
     // id match can never beat it, so the head reads stop there (mtime ties are
     // still scanned — a /new rollout may land in the same clock tick). The
     // 128 KiB head budget covers the session_meta line, which embeds full
     // base_instructions (observed max ~22 KiB on codex 0.144).
-    const originator = `codeman_${session.id}`;
     const wantCwd = session.workingDir.toLowerCase();
-    const headBuf = Buffer.alloc(131072);
     let cwdFallback: { path: string; mtimeMs: number } | undefined;
     for (const f of files) {
       if (idMatch && f.mtimeMs < idMatch.mtimeMs) break;
+      if (tooOld(f)) break;
       const meta = await readCodexRolloutMetaCached(f.path, headBuf);
       if (!meta) continue;
       if (meta.originator === originator) return f.path; // newest-first → first hit wins
       if (
+        !options.ownedOnly &&
         !cwdFallback &&
         !idMatch &&
         meta.cwd?.toLowerCase() === wantCwd &&
@@ -3525,6 +3878,7 @@ export function registerSessionRoutes(
       }
     }
 
+    if (idMatch && options.ownedOnly && tooOld(idMatch)) return null;
     return idMatch?.path ?? cwdFallback?.path ?? null;
   }
 
@@ -3532,6 +3886,8 @@ export function registerSessionRoutes(
   // rewritten (verified: resume appends without touching it), so the parsed
   // identity of a given path can be cached forever. This turns the per-request
   // scan into stat calls plus head reads for new files only.
+  // A rollout's path by its id (the uuid in its file name): where a resumed one was last found.
+  const codexRolloutPathById = new LRUMap<string, string>({ maxSize: 1024 });
   const codexRolloutMetaCache = new LRUMap<string, { cwd?: string; originator?: string }>({ maxSize: 4096 });
   async function readCodexRolloutMetaCached(
     filePath: string,
@@ -6061,7 +6417,7 @@ export function registerSessionRoutes(
   // Paste Image (clipboard / drag-drop upload)
   // ═══════════════════════════════════════════════════════════════
 
-  const ALLOWED_IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.heic', '.heif']);
+  const ALLOWED_IMAGE_EXTS = ALLOWED_UPLOAD_IMAGE_EXTS;
   // Single-sourced from the attachment registry (what the file viewer can also play),
   // so an uploaded video is a type that previews. 3gp/mkv are deliberately out: they
   // would upload but not preview, and a phone's camera roll produces neither.
@@ -6096,26 +6452,7 @@ export function registerSessionRoutes(
     // matches req.host. Non-browser clients (no Origin AND no Referer) must
     // supply X-Codeman-CSRF — a header browsers cannot add cross-origin without
     // a preflight, which our CORS config does not allow from other origins.
-    const reqHost = req.headers.host;
-    const origin = req.headers.origin;
-    const referer = req.headers.referer;
-    let csrfOk = false;
-    if (origin) {
-      try {
-        csrfOk = new URL(origin).host === reqHost;
-      } catch {
-        /* invalid Origin → not ok */
-      }
-    } else if (referer) {
-      try {
-        csrfOk = new URL(referer).host === reqHost;
-      } catch {
-        /* invalid Referer → not ok */
-      }
-    } else {
-      csrfOk = !!req.headers['x-codeman-csrf'];
-    }
-    if (!csrfOk) {
+    if (!multipartUploadOriginOk(req.headers)) {
       reply.code(403);
       return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'CSRF check failed');
     }

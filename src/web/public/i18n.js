@@ -90,6 +90,7 @@
     'Group name': '分组名称',
     'Web tab actions': '网页标签操作',
     'Web tab settings': '网页标签设置',
+    'Close web tab': '关闭网页标签',
     'New group': '新建分组',
     'Tab group': '标签页分组',
     'Rename tab': '重命名标签页',
@@ -151,6 +152,7 @@
     'Group color': '分组颜色',
     'This color is already used by another group.': '另一个分组已使用此颜色。',
     'Rename case': '重命名案例',
+    'Rename case (and its folder)': '重命名案例（及其文件夹）',
     Rename: '重命名',
     'New name': '新名称',
     'letters, numbers, - and _': '字母、数字、- 和 _',
@@ -168,6 +170,11 @@
     'Move down': '下移',
     'Move to Ungrouped': '移到未分组',
     'Move to new group': '移到新分组',
+    'Retitle session': '重新命名会话标题',
+    'Retitling session…': '正在重新生成会话标题…',
+    'Retitle session from conversation': '根据对话重新生成会话标题',
+    "Adds a Retitle session action to a session's ⋯ menu that updates the tab name and Claude's own session title from the conversation using an isolated Haiku one-shot (local Claude sessions only; typed titles are API-only). The ⋯ menu is on the active tab of the tab strip (not on phones), in the vertical tab rail, the expanded left sidebar and each tile's header. Off by default; while off the route refuses every request.":
+      '在会话的 ⋯ 菜单中添加“重新命名会话标题”操作，使用隔离的 Haiku 单次调用根据对话更新标签页名称和 Claude 自身的会话标题（仅限本地 Claude 会话；手动指定标题仅支持 API）。⋯ 菜单位于标签栏的当前标签页上（手机除外）、垂直标签栏、展开的左侧边栏和每个窗格的标题栏中。默认关闭；关闭时该接口会拒绝所有请求。',
     'New session': '新建会话',
     // The Cmd+K palette's new-session agent switch (panels-ui.js, its title tooltip).
     'Agent for the new session (Left/Right to change)': '新会话使用的智能体（按左/右方向键切换）',
@@ -300,9 +307,13 @@
     Chat: '聊天',
     Message: '消息',
     'Message {agent}': '给 {agent} 发消息',
+    '/{command} opens in the terminal. Press Alt+Shift+C to go back to Chat.':
+      '/{command} 在终端中打开。按 Alt+Shift+C 返回聊天。',
     'Message {agent} (Enter to send, Shift+Enter for a new line)': '给 {agent} 发消息（Enter 发送，Shift+Enter 换行）',
+    Commands: '命令',
     'Attach files': '附加文件',
     'Open terminal': '打开终端',
+    'Jump to latest': '跳到最新消息',
     Conversation: '对话',
     'Session view': '会话视图',
     'Show the conversation (Alt+Shift+C)': '显示对话 (Alt+Shift+C)',
@@ -312,6 +323,36 @@
     'No messages yet. Send a prompt to start.': '还没有消息。发送提示词开始。',
     'Message may not have been sent. Check the connection and the conversation before sending it again.':
       '消息可能未发送。请先检查连接和对话，再重新发送。',
+    // The `/` menu's built-in command descriptions (claude-slash-commands.ts CLAUDE_BUILTIN_COMMANDS).
+    // Command names stay; skill descriptions come from users' files and stay as written.
+    'Add a working directory': '添加工作目录',
+    'Let Claude consult a stronger model at key moments': '让 Claude 在关键时刻咨询更强的模型',
+    'Ask a side question without interrupting Claude': '在不打断 Claude 的情况下问一个附带问题',
+    'Start a new session with empty context; the old one stays in /resume':
+      '以空上下文开始新会话；旧会话保留在 /resume 中',
+    'Free up context by summarizing the conversation so far': '总结目前的对话以释放上下文',
+    'Open settings': '打开设置',
+    'Show what fills the context': '显示上下文中占用空间的内容',
+    "Set the model's effort level": '设置模型的思考强度',
+    'Export this session to a file or clipboard': '将此会话导出到文件或剪贴板',
+    'Set a goal Claude checks before stopping': '设置 Claude 停止前要检查的目标',
+    'Show help and available commands': '显示帮助和可用命令',
+    'View hook configurations for tool events': '查看工具事件的 hook 配置',
+    'Manage MCP servers': '管理 MCP 服务器',
+    'Edit CLAUDE.md files and memory settings': '编辑 CLAUDE.md 文件和记忆设置',
+    'Set the AI model for Claude Code': '设置 Claude Code 使用的 AI 模型',
+    'List output styles or switch to one': '列出输出样式或切换到其中一种',
+    'Manage allow and deny tool permission rules': '管理工具的允许和拒绝权限规则',
+    'Turn on plan mode or view the plan': '开启计划模式或查看计划',
+    'Manage Claude Code plugins': '管理 Claude Code 插件',
+    'Pick up skills added or changed on disk during this session': '载入本会话期间在磁盘上新增或更改的技能',
+    'Rename the current conversation': '重命名当前对话',
+    'Resume an earlier conversation': '恢复之前的对话',
+    'Restore earlier code, conversation, or both': '恢复之前的代码、对话或两者',
+    'List available skills': '列出可用技能',
+    'Show version, account, model, MCP servers, and setup warnings': '显示版本、账户、模型、MCP 服务器和设置警告',
+    "View and manage this session's background work": '查看和管理此会话的后台任务',
+    'Show session cost, plan usage, and activity stats': '显示会话费用、套餐用量和活动统计',
     'Open Claude sessions in Chat view': '以聊天视图打开 Claude 会话',
     "Show a session's conversation rendered as text, with a message box, instead of the terminal. Each session remembers its own choice, and Alt+Shift+C or the Chat / Terminal switch changes it. Not on phones.":
       '以渲染后的文本和消息框显示会话的对话，代替终端。每个会话记住自己的选择，可用 Alt+Shift+C 或聊天 / 终端开关切换。手机上不可用。',
@@ -399,6 +440,23 @@
 
     // Welcome / quick start / common actions
     'Manage AI Coding tools in persistent tmux sessions.': '在持久化 tmux 会话中管理 AI 编程工具。',
+    'tmux runtime': 'tmux 运行环境',
+    'New sessions:': '新会话：',
+    'Socket:': '套接字：',
+    'Installed version:': '已安装版本：',
+    'Server version:': '服务器版本：',
+    'Version unavailable': '版本不可用',
+    'Server is not running': '服务器未运行',
+    'Server status unavailable': '服务器状态不可用',
+    'Panes:': '窗格数：',
+    'Executable:': '可执行文件：',
+    'Build date:': '构建日期：',
+    'Build date unavailable': '构建日期不可用',
+    'File modified:': '文件修改时间：',
+    'Server PID:': '服务器进程 ID：',
+    'Server started:': '服务器启动时间：',
+    'Version mismatch: running server differs from the installed client.':
+      '版本不匹配：运行中的服务器与已安装的客户端版本不同。',
     'Select case': '选择案例',
     'Select Case': '选择案例',
     'Search cases': '搜索案例',
@@ -527,6 +585,12 @@
     Create: '创建',
     Add: '添加',
     Delete: '删除',
+    'New folder': '新建文件夹',
+    'Upload files': '上传文件',
+    'Uploaded 1 file': '已上传 1 个文件',
+    'Files cannot be uploaded here for this session': '此会话无法在这里上传文件',
+    'New folder name:': '新文件夹名称：',
+    'Folders cannot be created here for this session': '此会话无法在这里新建文件夹',
     Remove: '移除',
     Edit: '编辑',
     Fetch: '拉取',
@@ -671,8 +735,8 @@
     'Lifecycle Log': '生命周期日志',
     'Response Viewer': '回复查看器',
     'Codex files': 'Codex 文件',
-    'Codex sessions: underlined file names and Codex sidebar file tabs open in the preview, a Response files header button, and a Dock control on file previews':
-      'Codex 会话：在预览中打开带下划线的文件名和 Codex 侧边栏文件标签、标题栏的回复中的文件按钮，以及文件预览上的停靠控件',
+    'Codex sessions: underlined labels open a matching web link after confirming or a file in the preview, Codex sidebar file tabs open in the preview, a Response files header button, and a Dock control on file previews':
+      'Codex 会话：带下划线的标签在确认后打开匹配的网页链接或在预览中打开文件，Codex 侧边栏文件标签在预览中打开，标题栏显示回复中的文件按钮，以及文件预览上的停靠控件',
     'Attachments Button': '附件按钮',
     'Multi-monitor Button': '多显示器按钮',
     'Session Manager Button': '会话管理器按钮',
@@ -731,6 +795,21 @@
     'Connection tile: offline': '离线',
     'Connection tile: queued': '已排队',
     'Connection tile: retry': '重连中',
+    // Reboot-restore banner (reboot-restore-ui.js); its counted line and its rows are patterns below.
+    'Some sessions could not be restored': '部分会话无法恢复',
+    'Conversations return; terminal history does not.': '对话会恢复，终端历史记录不会恢复。',
+    'workspace is missing': '工作区不存在',
+    'workspace is outside your space': '工作区不在您的空间内',
+    'conversation could not be matched': '无法匹配到对话',
+    'mode is not supported': '不支持该模式',
+    'no working directory': '没有工作目录',
+    'already open': '已打开',
+    'session limit reached': '已达到会话数量上限',
+    'the local model is not ready': '本地模型尚未就绪',
+    'the agent would not start': '智能体无法启动',
+    'Session expired': '会话已过期',
+    'You have been signed out. Reload the page to sign in again.': '您已退出登录。请重新加载页面以再次登录。',
+    'Reload to sign in': '重新加载以登录',
     // App Settings → Bottom bar, translated as one group (the Git status rows, #543's two included, and the
     // two Git fetch rows, in the order the page lists them). Keys are the trimmed label text, without the
     // scope tag. The Session Options → Git strings are in that group's own block further down.
@@ -847,7 +926,7 @@
     "Steer the rethink, e.g. 'no, I meant the mobile bug'": '引导重想，例如："不，我是指移动端的问题"',
     'Steer note for Rethink': '重想的引导备注',
     'Select a session first': '请先选择一个会话',
-    'Read My Mind works on Claude sessions only': '读心术仅适用于 Claude 会话',
+    'Read My Mind works on Claude and Codex sessions only': '读心术仅适用于 Claude 和 Codex 会话',
     'Prompt sent': '提示已发送',
     'Inserted, press Enter in the terminal to send': '已插入，在终端中按 Enter 发送',
     'Could not reach the session': '无法连接到会话',
@@ -937,6 +1016,11 @@
     Input: '输入',
     Font: '字体',
     'Terminal font': '终端字体',
+    'Desktop link schemes': '桌面应用链接协议',
+    'Enter up to 20 comma-separated schemes for apps you trust. Links that start with scheme:// open in apps on the device running this browser. Leave blank to disable desktop links.':
+      '输入最多 20 个受信任应用的链接协议，以逗号分隔。以 scheme:// 开头的链接会在运行此浏览器的设备上打开对应应用。留空可禁用桌面应用链接。',
+    'Enter up to 20 valid desktop link schemes. Use 1 to 32 characters, starting with a letter, and exclude reserved schemes.':
+      '请输入最多 20 个有效的桌面应用链接协议。每个协议须为 1 至 32 个字符，以字母开头，且不能使用保留协议。',
     'Prepended to the built-in stack, so fallbacks (including bundled Nerd Font symbols) keep working. Must be installed on this device. Leave empty for the default.':
       '置于内置字体栈之前，回退字体（包括内置的 Nerd Font 图标）仍然生效。需已安装在本设备上。留空使用默认值。',
     'Normal font weight': '常规字重',
@@ -994,6 +1078,18 @@
     'Experimental agent coordination': '实验性智能体协作',
     "Lets agents read another session's output in bounded pages and type a prompt into a local Codex composer, then press Enter once after checking it is unchanged (the inspect, stage and submit commands). Experimental: the commands and their HTTP routes may change in any release. Off by default; while off those routes refuse every request.":
       '允许智能体分页读取另一个会话的输出（每页有上限），并把提示词输入本地 Codex 输入框，确认未被改动后只按一次 Enter（即 inspect、stage 和 submit 命令）。实验性功能：这些命令及其 HTTP 路由可能在任何版本中变化。默认关闭；关闭时这些路由拒绝所有请求。',
+    'Files panel': '文件面板',
+    'Rename and new folder in the Files panel': '在文件面板中重命名和新建文件夹',
+    'Adds a pencil that renames a file or folder to each row of the Files panel, and a + that makes a new folder to each folder row and the panel header. Nothing existing is ever replaced. On by default; while off both are refused for every request.':
+      '在文件面板的每一行上添加铅笔按钮，用于重命名文件或文件夹，并在每个文件夹行和面板标题栏上添加 + 按钮，用于新建文件夹。绝不替换已有内容。默认开启；关闭时两者的所有请求都会被拒绝。',
+    'Rename and new folder are off. Turn them on in Settings, under Files panel.':
+      '重命名和新建文件夹已关闭。请在设置的“文件面板”下开启。',
+    'Upload in the Files panel': '在文件面板中上传',
+    "Adds an upload button to the Files panel header and to each folder row. Each picked image or document is saved under its own name in the chosen folder of the session's workspace, never over an existing file. Off by default; while off the upload is refused for every request.":
+      '在文件面板标题栏和每个文件夹行上添加上传按钮。选中的每张图片或每份文档以原文件名保存到会话工作区中所选的文件夹，绝不覆盖已有文件。默认关闭；关闭时所有上传请求都会被拒绝。',
+    'Upload is off. Turn it on in Settings, under Files panel.': '上传已关闭。请先在设置的“文件面板”中打开它。',
+    'Too many file operations; 1 file was not sent. Wait a minute and try again.':
+      '文件操作过多；有 1 个文件未发送。请等一分钟后再试。',
     'Pin tab names on the CLI': '在 CLI 上固定标签名',
     "Launch every Claude session with its tab name, so the CLI's prompt label and /resume list match your tabs. Claude then stops generating its own titles for those sessions, and a rename in Codeman holds only until the next turn. Applies from the next session start or respawn, no server restart needed.":
       '以标签名启动每个 Claude 会话，让 CLI 的提示框标签和 /resume 列表与你的标签一致。Claude 随后不再为这些会话生成自己的标题，在 Codeman 中的重命名也只保留到下一轮。从下一次会话启动或重新生成时生效，无需重启服务器。',
@@ -1245,6 +1341,11 @@
     'Could not open the transcript window: pop-up windows are blocked here': '无法打开对话记录窗口：此处已阻止弹出窗口',
     'Pop-up blocked: allow pop-ups for this site to detach previews':
       '弹出窗口已被阻止：请允许此网站的弹出窗口以分离预览',
+    // A file preview tab whose link names no file, or whose session cannot be
+    // read (app.js _initFilePreviewPage).
+    'File preview': '文件预览',
+    'This preview link is incomplete.': '此预览链接不完整。',
+    'Cannot open this preview.': '无法打开此预览。',
     // Dictation whose session closed before the text was sent (voice-input.js).
     'That session has closed; dictation not sent': '该会话已关闭，语音输入未发送',
     // Terminal touch-selection bar (long-press to select). The bar is a sibling of
@@ -1463,6 +1564,10 @@
     'Rendered markdown': '渲染 Markdown',
     'Line numbers': '行号',
     'Wrap lines': '自动换行',
+    Outline: '大纲',
+    'Document outline': '文档大纲',
+    'Only the first 1000 headings are listed.': '仅列出前 1000 个标题。',
+    'Reading view': '阅读视图',
     'Unsaved changes': '未保存的更改',
     Saved: '已保存',
     'Loading spreadsheet…': '正在加载电子表格…',
@@ -2461,6 +2566,31 @@
       (_m, who) => `${who} 已退出。终端中显示了它是如何结束的。`,
       (_m, who) => `${who} encerrou a sessão. Confira os detalhes no terminal.`,
     ],
+    [/^Restore (\d+) sessions? from before the reboot$/, (_m, count) => `恢复重启前的 ${count} 个会话`],
+    [
+      /^(.+?): (workspace is missing|workspace is outside your space|conversation could not be matched|mode is not supported|no working directory|already open|session limit reached|the local model is not ready|the agent would not start)( - .+)?$/,
+      (_m, name, reason, path) => `${name}：${ZH_CN[reason]}${path || ''}`,
+    ],
+    [/^Retitled: (.+)$/, (_m, title) => `已重新命名：${title}`],
+    [/^Retitled in Codeman only: (.+)$/, (_m, title) => `仅在 Codeman 中重新命名：${title}`],
+    [/^Title unchanged: (.+)$/, (_m, title) => `标题未变：${title}`],
+    [/^Retitle failed: (.+)$/, (_m, why) => `重新命名失败：${why}`],
+    [/^Rename ([\s\S]+) to:$/, (_m, path) => `将 ${path} 重命名为：`],
+    [/^Renamed to ([\s\S]+)$/, (_m, path) => `已重命名为：${path}`],
+    [/^Rename failed: ([\s\S]+)$/, (_m, why) => `重命名失败：${why}`],
+    [/^Rename ([\s\S]+)$/, (_m, path) => `重命名 ${path}`],
+    [/^New folder in ([\s\S]+):$/, (_m, path) => `在 ${path} 中新建文件夹：`],
+    [/^New folder in ([\s\S]+)$/, (_m, path) => `在 ${path} 中新建文件夹`],
+    [/^Upload files to ([\s\S]+)$/, (_m, path) => `上传文件到 ${path}`],
+    [/^([\d,]+) words? \u2022 (\d+) min read$/, (_m, words, minutes) => `${words} 字 \u2022 阅读约 ${minutes} 分钟`],
+    [/^Folder created: ([\s\S]+)$/, (_m, path) => `已创建文件夹：${path}`],
+    [/^New folder failed: ([\s\S]+)$/, (_m, why) => `新建文件夹失败：${why}`],
+    [/^Upload failed: ([\s\S]+)$/, (_m, why) => `上传失败：${why}`],
+    [/^Uploaded (\d+) files$/, (_m, n) => `已上传 ${n} 个文件`],
+    [
+      /^Too many file operations; (\d+) files were not sent\. Wait a minute and try again\.$/,
+      (_m, n) => `文件操作过多；有 ${n} 个文件未发送。请等一分钟后再试。`,
+    ],
   ];
 
   function translateDynamic(source) {
@@ -2817,7 +2947,9 @@
   global.codemanT = t;
   const nativeConfirm = typeof global.confirm === 'function' ? global.confirm.bind(global) : null;
   const nativeAlert = typeof global.alert === 'function' ? global.alert.bind(global) : null;
+  const nativePrompt = typeof global.prompt === 'function' ? global.prompt.bind(global) : null;
   if (nativeConfirm) global.confirm = (message) => nativeConfirm(t(String(message)));
   if (nativeAlert) global.alert = (message) => nativeAlert(t(String(message)));
+  if (nativePrompt) global.prompt = (message, value) => nativePrompt(t(String(message)), value);
   document.addEventListener('DOMContentLoaded', start, { once: true });
 })(window);

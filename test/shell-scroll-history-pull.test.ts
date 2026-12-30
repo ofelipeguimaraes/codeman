@@ -1403,7 +1403,7 @@ describe('manual history banner action', () => {
 
   it('shows the action when the matching terminal load state clears', () => {
     const { app, bar, button } = fixture({ loadState: true });
-    Object.assign(app, { _updateTerminalLoadTab: vi.fn() });
+    Object.assign(app, { _updateTerminalLoadTab: vi.fn(), _noteSessionSwitchPainted: vi.fn() });
     app._syncHistoryReloadAction();
     expect(bar.hidden).toBe(true);
     expect(button()).toBeUndefined();
@@ -1579,6 +1579,8 @@ describe('selectSession only clears live-output marks for actual full mux captur
       [
         '_setTerminalLoadState',
         '_clearTerminalLoadState',
+        '_beginSessionSwitchMask',
+        '_noteSessionSwitchPainted',
         '_cleanupPreviousSession',
         '_renderHistoryTruncationBanner',
         '_updateSseSubscription',

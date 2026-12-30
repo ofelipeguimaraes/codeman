@@ -26,6 +26,7 @@ import { MAX_WAKE_MACS } from '../config/remote-wake-limits.js';
 import { MAX_INPUT_LENGTH } from '../config/terminal-limits.js';
 import { MAX_MESSAGE_BYTES } from './agent-inbox.js';
 import { enabledCliIds, enabledClis } from '../config/cli-registry/registry.js';
+import { SAFE_BINARY_NAME } from '../utils/cli-executable-resolver.js';
 import type { SessionMode } from '../types.js';
 import { isAdvisorModel } from '../types/session.js';
 import { findFaviconIcon, findFaviconPalette } from './favicon-catalog.js';
@@ -111,6 +112,47 @@ export const FilesystemMkdirSchema = z.object({
     .optional(),
   /** Same opt-in flag as browse: lets the picker create inside a hidden folder it is showing. */
   showHidden: showHiddenQuerySchema,
+});
+
+/**
+ * One entry name for the Files panel's rename and new folder: a single path segment, so the entry
+ * stays in the folder it is named in (a separator would move it, and `.`/`..` name the folder
+ * itself or its parent). Wider than the path picker's set on purpose: workspace files carry
+ * brackets, `@`, `+`, `#` and dot-prefixed names (`.github`), which the panel shows. Refused: `/`
+ * and `\`, control characters, leading or trailing whitespace (two names that differ only there
+ * read as one), a leading `~` (a folder named `~` is an `rm -rf ~` accident), and more than 255
+ * BYTES, the usual filesystem limit. Sensitive names (`.env`, `.git`) are the route's to refuse.
+ */
+export const FileEntryNameSchema = z
+  .string()
+  .min(1, 'A name is required')
+  .refine((n) => Buffer.byteLength(n) <= 255, { message: 'The name is too long' })
+  .refine((n) => !/[/\\\p{Cc}]/u.test(n), { message: 'A name cannot contain / or \\ or control characters' })
+  .refine((n) => n === n.trim(), { message: 'A name cannot start or end with a space' })
+  .refine((n) => n !== '.' && n !== '..', { message: 'A name cannot be . or ..' })
+  .refine((n) => !n.startsWith('~'), { message: 'A name cannot start with a tilde' });
+
+/** Files panel path: workspace-relative, or absolute inside the session's outside worktree. */
+const workspaceFilePathSchema = z
+  .string()
+  .max(4096)
+  .refine((p) => !p.includes('\0'), { message: 'Invalid path' });
+
+/** Body of `POST /api/sessions/:id/files/rename`: `path` gets the new `name` in the same folder. */
+export const FileRenameSchema = z.object({
+  path: workspaceFilePathSchema.refine((p) => p.length > 0, { message: 'Missing path' }),
+  name: FileEntryNameSchema,
+});
+
+/** Query of `POST /api/sessions/:id/files/upload`: the folder to save in (absent or empty = the workspace). */
+export const FileUploadQuerySchema = z.object({
+  path: workspaceFilePathSchema.optional(),
+});
+
+/** Body of `POST /api/sessions/:id/files/mkdir`: a folder `name` directly inside `path` (empty = the workspace). */
+export const FileMkdirSchema = z.object({
+  path: workspaceFilePathSchema.optional(),
+  name: FileEntryNameSchema,
 });
 
 /** Query validation for the lazy, allowlisted filesystem path picker. */
@@ -1504,6 +1546,22 @@ export const RebootRestoreRequestSchema = z
   })
   .strict();
 
+/** Same names as RESERVED_LINK_SCHEMES in constants.js (test/custom-link-schemes-settings.test.ts). */
+export const RESERVED_LINK_SCHEMES: ReadonlySet<string> = new Set([
+  'javascript',
+  'data',
+  'vbscript',
+  'file',
+  'blob',
+  'about',
+  'filesystem',
+  'view-source',
+  'http',
+  'https',
+  'mailto',
+  'tel',
+]);
+
 export const SettingsUpdateSchema = z
   .object({
     // User-facing product branding. This changes browser/UI copy only; package,
@@ -1538,6 +1596,27 @@ export const SettingsUpdateSchema = z
     defaultClaudeMdPath: z.string().max(500).optional(),
     defaultWorkingDir: z.string().max(500).optional(),
     lastUsedCase: z.string().max(200).optional(),
+    /** Browser-side desktop links. An absent setting resolves to an empty list. */
+    customLinkSchemes: z
+      .array(
+        z
+          .string()
+          .transform((value) =>
+            value
+              .trim()
+              .toLowerCase()
+              .replace(/:(?:\/\/)?$/, '')
+          )
+          .pipe(
+            z
+              .string()
+              .regex(/^[a-z][a-z0-9+.-]{0,31}$/)
+              .refine((value) => !RESERVED_LINK_SCHEMES.has(value), 'Reserved link scheme')
+          )
+      )
+      .transform((values) => [...new Set(values)])
+      .pipe(z.array(z.string()).max(20))
+      .optional(),
     /** The case a person last picked in a case picker; what other devices follow while `syncCaseState` is on. */
     lastPickedCase: z.string().max(200).optional(),
     /**
@@ -1647,6 +1726,13 @@ export const SettingsUpdateSchema = z
      */
     readMyMindEnabled: z.boolean().optional(),
     /**
+     * Experimental Retitle session (`POST /api/sessions/:id/retitle`): writes a
+     * concise title from the conversation via an isolated Haiku one-shot for local
+     * Claude sessions and applies it to both the tab and Claude's transcript title.
+     * SYNCED, default OFF: while off, the route answers 403 and the tab menu item is hidden.
+     */
+    retitleSessionEnabled: z.boolean().optional(),
+    /**
      * Custom Model Endpoint Profiles (docs/custom-model-endpoints-plan.md): the toolbar picker that lets a
      * session point at a user-configured custom OpenAI-compatible endpoint (local or
      * cloud) instead of its native cloud backend. SYNCED, default OFF — endpoint entry,
@@ -1694,6 +1780,19 @@ export const SettingsUpdateSchema = z
      * patch release, so automation has to opt in. While OFF, all three routes answer 403.
      */
     agentCoordinationEnabled: z.boolean().optional(),
+    /**
+     * Files panel upload (`POST /api/sessions/:id/files/upload`, file-routes.ts): a file saved
+     * under its own name in a folder the user picks. SYNCED, default OFF: it writes wherever the
+     * user points it, so it is opt-in. While OFF the route answers 403 before it reads the body,
+     * and the panel draws no upload button.
+     */
+    filesPanelUploadEnabled: z.boolean().optional(),
+    /**
+     * Files panel rename and new folder (`POST /api/sessions/:id/files/rename` and `/mkdir`).
+     * SYNCED, default ON (absent = on: both shipped in 1.54.0 without a switch). While OFF both
+     * routes answer 403 and the panel draws neither the pencil nor the +.
+     */
+    filesPanelManageEnabled: z.boolean().optional(),
     /**
      * Read My Mind predictor model override. Empty/absent = the AI-checker
      * default (opus: prediction quality is the product and it runs only on an
@@ -2045,6 +2144,16 @@ export const InboxAckSchema = z
 export const SessionNameSchema = z.object({
   name: z.string().min(0).max(128),
 });
+
+/**
+ * POST /api/sessions/:id/retitle. With `title`, that title is applied as typed
+ * and no model runs; without it, one is written from the conversation.
+ */
+export const SessionRetitleSchema = z
+  .object({
+    title: z.string().max(200).optional(),
+  })
+  .strict();
 
 /** PUT /api/sessions/:id/color */
 export const SessionColorSchema = z.object({
@@ -2631,6 +2740,15 @@ const cliShellToken = z
   .max(256)
   .regex(/^[A-Za-z0-9._:@=+/,-]+$/, 'must be a plain word with no shell metacharacters');
 
+const CLI_BINARY_NAME_ERROR =
+  'Binary must be a command name such as my-cli, not a path. For a folder outside PATH, set discovery.searchDirs in clis.json and restart Codeman';
+
+const cliBinaryName = z
+  .string(CLI_BINARY_NAME_ERROR)
+  .min(1, CLI_BINARY_NAME_ERROR)
+  .max(256, CLI_BINARY_NAME_ERROR)
+  .regex(SAFE_BINARY_NAME, CLI_BINARY_NAME_ERROR);
+
 /** PUT /api/clis/:id (Phase 3) — enable/disable an existing entry, stock or custom; `enabled` is the ONLY thing this endpoint can flip. */
 export const CliEnableSchema = z.object({ enabled: z.boolean() });
 
@@ -2638,7 +2756,8 @@ export const CliEnableSchema = z.object({ enabled: z.boolean() });
  * POST /api/clis + PUT /api/clis/custom/:id (Phase 5) — a deliberately MINIMAL custom-CLI
  * shape (docs/cli-enable-disable-plan.md, Phase 6 checklist: "scope the FIRST version to the
  * fields most stock entries actually use"), not the full `CliEntry`. `cli-registry-routes.ts`
- * assembles the rest with safe, conservative capability defaults and re-validates the whole
+ * assembles the rest with safe, conservative capability defaults on create (an update keeps the
+ * stored entry's other fields and replaces only these) and re-validates the whole
  * thing through `CliEntrySchema` before ever writing it — this schema exists to bound the
  * REQUEST shape, not to BE the safety layer (Decision 3: typed-argv only, no raw shell text).
  */
@@ -2647,7 +2766,7 @@ export const CliCustomEntrySchema = z.object({
   label: z.string().min(1).max(60),
   shortBadge: z.string().min(1).max(6),
   enabled: z.boolean().optional(),
-  binaries: z.array(cliShellToken).min(1).max(4),
+  binaries: z.array(cliBinaryName).min(1).max(4),
   /** Bare argv tokens for the single launch variant — no flags-with-values, no params. */
   argv: z.array(cliShellToken).min(1).max(16),
 });

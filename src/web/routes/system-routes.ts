@@ -21,6 +21,7 @@ import { isExplicitlyEnabled, isUnauthenticatedTunnelAcknowledged } from '../net
 import { isMultiUserMode } from '../../config/multiuser.js';
 import { findUser, canUsernameRunPrivilegedCommands } from '../../user-store.js';
 import { getAuthUser, isAdmin, requireAdmin, canAccessOwned, revokeUserSessions, ownerFor } from '../route-helpers.js';
+import { leadsToServerLockFile } from '../../server-lock.js';
 import {
   ConfigUpdateSchema,
   SettingsUpdateSchema,
@@ -72,6 +73,7 @@ import { AUTH_SESSION_TTL_MS } from '../../config/auth-config.js';
 import { resolveTerminalHistoryConfig } from '../../config/terminal-history.js';
 import { agentInboxPersistence } from '../agent-inbox-persistence.js';
 import { agentInbox } from '../agent-inbox.js';
+import { intentStore } from '../../intent-store.js';
 
 /**
  * Defaults for `POST /api/deepseek/install-profile`.
@@ -1241,6 +1243,11 @@ export function registerSystemRoutes(
       // partial PUT that omits the key must not switch it off and delete the file.
       agentInboxPersistence.setEnabled(merged.agentInboxPersistEnabled === true);
 
+      // Read My Mind capture is never retroactive: turning it on stamps the moment, turning it
+      // off clears it (intent-store.ts). From `merged`, compared with the stored value before
+      // this PUT, so a partial PUT that omits the key changes nothing.
+      intentStore.noteCaptureSetting(merged.readMyMindEnabled === true, existing.readMyMindEnabled === true);
+
       // Handle image watcher toggle dynamically
       toggleService((merged.imageWatcherEnabled as boolean) ?? false, imageWatcher, 'Image watcher', () => {
         // Re-watch all active sessions that have image watcher enabled (never a remote session: its
@@ -1639,6 +1646,10 @@ export function registerSystemRoutes(
     if (!existsSync(filepath)) {
       reply.code(404);
       return createErrorResponse(ApiErrorCode.NOT_FOUND, 'Screenshot not found');
+    }
+    if (await leadsToServerLockFile(filepath)) {
+      reply.code(400);
+      return createErrorResponse(ApiErrorCode.INVALID_INPUT, 'Invalid filename');
     }
     const ext = name.match(/\.(png|jpg|jpeg|webp|gif)$/i)?.[1]?.toLowerCase() ?? 'png';
     const mimeMap: Record<string, string> = {

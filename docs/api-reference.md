@@ -61,10 +61,14 @@ payload return `{ "success": true, "data": {} }`.
 
 ⚠️ **A `401` is not an envelope.** Authentication is rejected
 in a request hook, before any handler runs, and it replies with the bare string
-`Unauthorized` plus `WWW-Authenticate: Basic realm="Codeman"` (on the hook path it is
-`Unauthorized: hook secret required`, without that header). A page load (`GET` with `text/html`
-in `Accept`, outside `/api/` and `/ws/`) gets the same `401` with an HTML sign-in page as its body, and a browser (a `User-Agent`
-starting with `Mozilla/`) never gets the challenge header, so its own password dialog stays closed. With trusted-proxy sign-in on (experimental,
+`Unauthorized`. An unauthenticated browser page load (`GET` with `text/html`
+in `Accept`, outside `/api/` and `/ws/`) gets the HTML sign-in page as its body.
+Codeman sends the `WWW-Authenticate: Basic realm="Codeman"` challenge to
+non-browser clients without background-request headers. Requests identified by
+a non-navigation `Sec-Fetch-Mode`, non-empty `X-Requested-With`, or SSE
+`Accept` header receive a plain `401`. This includes Node's built-in `fetch`,
+which sends `Sec-Fetch-Mode: cors`. A rejected hook secret gets the text
+`Unauthorized: hook secret required`. With trusted-proxy sign-in on (experimental,
 see [Authentication](#authentication)) the same hook has more plain-text replies: a `401`
 without `WWW-Authenticate`, a `403` and a `503` for a refused proxy identity, and a `403`
 or `404` for a `/webview/` or `/html-view/` path without a live capability. `GET /robots.txt` answers without a sign-in (`200`, plain text, disallows every crawler). There is no `success`, no `error`, and no
@@ -618,6 +622,18 @@ keep-warm sent. The nudge prompt and the reply to it both carry `keepAlive: true
 client can leave them out as the chat view does. A prompt the user queued during that
 turn makes the turn theirs, and its later messages carry no flag.
 
+A slash command the user typed reads as typed (`/model opus`), as a `prompt` message.
+The body of a skill, which Claude Code records after it, is left out. So is `/clear`,
+with or without a name after it, because it opens the new conversation.
+
+A command the user ran with `!` reads as typed (`!git status`). Its output follows as a
+`response` message with `shellOutput: true`, whose text is one fenced code block of the
+command's standard output and then its standard error. Claude wrote none of that output,
+so a client can draw it without Claude's name. For a command that printed nothing,
+Claude Code records the text `(Bash completed with no output)`, and that text is the
+output message. Only an empty record has no output message. Shell output never becomes
+the read's last response `text`, and it is never part of the `context=turn` read.
+
 A full read of a Claude transcript also starts a transcript watcher when none runs for
 the session. A watcher normally starts at the session's first hook or statusline report,
 so a session picked up after a server restart has none until one of those arrives. The
@@ -625,6 +641,54 @@ read starts one from the file it found, and the session's `transcript:*` events 
 mid-turn. After a `/clear`, a read moves a watcher it started itself to the conversation's
 new file. It never replaces or moves a watcher that a hook or a statusline report started,
 and it starts none for a remote SSH session, whose transcript is not on this host.
+
+### `GET /api/v1/sessions/:id/slash-commands`
+
+The route lists the slash commands the chat view's `/` menu offers for a session:
+
+```json
+{
+  "success": true,
+  "data": {
+    "commands": [
+      { "name": "compact", "description": "Free up context by summarizing the conversation so far", "kind": "builtin" }
+    ]
+  }
+}
+```
+
+`name` has no leading `/`. A plugin's skill keeps its `plugin:` prefix, and a
+subfolder's skill keeps its folder prefix (`apps/web:deploy`). `kind` is `builtin`,
+`skill` or `command`. An entry from the transcript (source 1 below) always has
+`kind: "skill"`, a prompt command included, because the listing does not tell the two
+apart. A built-in that answers inside Claude's terminal interface, in a picker, a panel
+or a print-out, also carries `opensTerminal`. The value `bare` means it does so only with
+nothing after its name, as `/model` and `/config` do, and `always` means it does so with
+arguments too, as `/btw` and `/add-dir` do. Every other entry leaves the field out. An
+entry with `hidden: true`, such as `/theme` or the alias `/settings`, is not for a menu:
+it is listed so that a client knows its `opensTerminal` when a user types it, and its
+`description` is empty. The list merges three sources, and the first source to name a
+command wins:
+
+1. The `skill_listing` rows of the session's transcript, which list the skills and prompt
+   commands Claude Code offers. A listed skill whose file says `user-invocable: false` is
+   left out, because Claude Code refuses it when a user types it, unless another file
+   offers the same name.
+2. Skill and command files in the workspace's `.claude` folder and in the user's Claude
+   config folder. A Docker session reads only its workspace, because its config folder
+   is the container's.
+3. The built-in commands Claude Code handles itself.
+
+The answer is sorted by name and carries at most 400 entries. The built-in commands are
+never among the ones cut. The skill and command file reads are bounded: the route probes
+each path first and skips one on a mount that stopped answering. It also sets limits:
+the route reads a capped number of entries per folder, folders only a few levels deep, a
+capped number of files per request, and the first 16 KiB of each file. The route reads
+the transcript through the same reader as `GET /api/sessions/:id/last-response`, which
+parses only what was appended since its last read, after a bounded probe of its path.
+Descriptions are text from files somebody else wrote, so render them as text.
+A session whose CLI does not write a Claude-format transcript (`capabilities.transcript`
+other than `claude-jsonl`) gets an empty list. So do remote SSH and adopted sessions.
 
 ## Experimental bounded agent inspection and guarded input
 
@@ -988,10 +1052,75 @@ points to.
 | ------ | ---- |
 | `200`  | The file is gone. |
 | `400`  | A remote (SSH) session or an adopted session (both refused before any path is looked at), a missing or repeated `path`, a symbolic link, or anything that is not a regular file. |
-| `403`  | A sensitive file (`.env`, credentials and the like), a blocked attachment tree, or anything under `.git`. |
+| `403`  | A sensitive file (`.env`, credentials and the like), a blocked attachment tree, or anything under `.git`, in any letter case at every level below the workspace folder (`.GIT/config`). |
 | `404`  | No such file, a path outside the workspace (`../`, an absolute path elsewhere, a link leading out), a dangling link, or a session the caller does not own in multi-user mode. |
-| `409`  | The file was replaced between the checks and the delete; reload the listing. |
+| `409`  | The file was replaced between the checks and the delete; reload the listing. Or the file is in Codeman's data dir or Claude's config dir (`CONFLICT`). |
 | `422`  | The workspace's mount did not answer. |
+
+## Renaming a file or folder (`POST /api/v1/sessions/:id/files/rename`)
+
+The Files panel's rename. Body `{ "path": "<entry>", "name": "<new name>" }`: `path` is what the
+listing gave the row (relative to `workingDir`, or absolute inside the session's outside
+worktree), and `name` is ONE path segment that replaces the last part of it, so the entry stays
+in its folder. Answers `{ path }`, the new path in the spelling the request used. It never
+replaces anything at the new name and never follows a symbolic link.
+
+Answers `403 FORBIDDEN` naming `filesPanelManageEnabled` while that setting (synced, default ON) is off.
+
+| Status | When |
+| ------ | ---- |
+| `200`  | Renamed. |
+| `400`  | A remote (SSH) or adopted session, a missing `path`, a `name` that is not one segment (`/`, `\`, `.`, `..`, control characters, leading or trailing whitespace, a leading `~`, over 255 bytes), the workspace or worktree root itself, a symbolic link, something that is neither a file nor a folder, or the same name. |
+| `403`  | A sensitive file or folder (`.env`, `.ssh` and the like), a blocked attachment tree, or anything under `.git`, at either the old or the new name, in any letter case at every level below the workspace folder (`.GIT`, `.ENV`, `.SSH/id_ed25519`) (`FORBIDDEN`); or a folder that is not writable. |
+| `404`  | No such entry, a path outside the workspace, a dangling link, or a session the caller does not own in multi-user mode. |
+| `409`  | Something already has the new name, a second hard link of the same file included, also one whose name differs only by case (`ALREADY_EXISTS`); or `CONFLICT`: the entry was replaced between the checks and the rename, the old or new name is at or under Codeman's data dir or Claude's config dir, or, for a folder, it contains one of them, a live session works in it (the message names the sessions you own), a case rename is moving it, a session is being created in it, or it is or holds (within three levels) a linked git worktree (a submodule is not one). |
+| `422`  | The workspace's mount did not answer. |
+| `429`  | More than 30 rename or new-folder requests a minute for this session from this address (`RATE_LIMITED`). |
+
+## Creating a folder in the Files panel (`POST /api/v1/sessions/:id/files/mkdir`)
+
+Body `{ "path": "<folder>", "name": "<new folder>" }`, `path` optional (absent or empty: the
+workspace). Makes ONE folder directly inside `path`, which must already exist (no parents are
+made on the way), and answers `{ path }`. `name` follows the rename rules above.
+
+Answers `403 FORBIDDEN` naming `filesPanelManageEnabled` while that setting (synced, default ON) is off.
+
+| Status | When |
+| ------ | ---- |
+| `200`  | Created. |
+| `400`  | A remote (SSH) or adopted session, a `name` that is not one segment, or a `path` that is not a folder. |
+| `403`  | A sensitive or blocked location, or anything under `.git`, in any letter case at every level below the workspace folder (`FORBIDDEN`); or a folder that is not writable. |
+| `404`  | `path` does not exist or is outside the workspace, or a session the caller does not own. |
+| `409`  | Something already has that name, a dangling link included (`ALREADY_EXISTS`); or the new folder would be in Codeman's data dir or Claude's config dir, or in a folder a case rename is moving (`CONFLICT`). |
+| `422`  | The workspace's mount did not answer. |
+| `429`  | Shares the rename's limit (`RATE_LIMITED`). |
+
+## Uploading a file in the Files panel (`POST /api/v1/sessions/:id/files/upload?path=`)
+
+Opt-in: answers `403 FORBIDDEN` naming `filesPanelUploadEnabled` until that setting (synced,
+default off) is on, before it looks up the session or reads the body.
+`multipart/form-data` with ONE part named `file`; `path` (query, optional: absent or empty is
+the workspace) is the folder, spelled as the listing gives it. The file keeps its own name
+(the last segment of the part's filename), which follows the rename rules above, and only
+images (png, jpg, jpeg, gif, webp, bmp, heic, heif) and the documents prompt uploads take
+(pdf, docx, pptx, xlsx, zip, txt, md, csv, tsv, json, log, yaml, yml, xml, html, htm) are
+accepted, each checked against its bytes. The list limits the kind of file, not where it lands:
+the folder and the name are the caller's choice (a dot-named `.gitlab-ci.yml` is accepted).
+Answers `{ path }`. Like `paste-image`, a request
+must carry an `Origin` or `Referer` naming the server's host, or, from a client that sends
+neither, an `X-Codeman-CSRF` header.
+
+| Status | When |
+| ------ | ---- |
+| `200`  | Saved. |
+| `400`  | A remote (SSH) or adopted session, a bad `path`, a `path` that is not a folder, a body that is not multipart, a part not named `file`, a bad file name, a type not on the list, an empty file (`Empty file`), or bytes that do not match the extension. |
+| `403`  | `filesPanelUploadEnabled` is off (`FORBIDDEN`, checked first); the CSRF check failed; a sensitive or blocked location or anything under `.git`, in any letter case at every level below the workspace folder (`FORBIDDEN`); or a folder that is not writable. |
+| `404`  | `path` does not exist or is outside the workspace, or a session the caller does not own. |
+| `409`  | Something already has that name, a dangling link included (`ALREADY_EXISTS`). Nothing is replaced. Or the folder is at or inside Codeman's data dir or a Claude config dir (`CONFLICT`, before the body is read). Or the folder no longer resolves to the same place once the body has arrived, for example it was replaced by a symbolic link, or it is in a worktree outside the session folder that the session has left (`CONFLICT`; nothing is written). |
+| `413`  | The file is over the upload cap (50MB, `MAX_PASTE_IMAGE_BYTES`). |
+| `422`  | The workspace's mount did not answer, before the body was read or once it had arrived. |
+| `429`  | Shares the rename and new-folder limit (`RATE_LIMITED`). |
+| `507`  | The disk filled while writing; the partial file is removed. |
 
 ## New folder in the path picker
 ## New folder in the path picker
@@ -1003,6 +1132,34 @@ starting with a dot or `~`). `400` for a cases folder (use Add Case → Create N
 Repo with no custom folder) or a `path` that is not a directory, `403` for a blocked tree
 or a `path` outside the browse roots, `404` for a `path` that does not exist, `409` when
 the folder already exists, and `422` when the mount under `path` does not answer.
+
+## Retitling a session (`POST /api/sessions/:id/retitle`)
+
+Experimental and opt-in: answers `403 FORBIDDEN` until the synced `retitleSessionEnabled` setting is turned on (default OFF).
+
+Writes a title from the conversation (or applies a typed one) to both the Codeman tab name and Claude Code's `custom-title` transcript row.
+
+Body (optional, strict): `{ "title"?: string }`. With `title`, that title is normalized to a single plain line capped at 80 code points, a leading generated `w<n>-<case>: ` prefix is stripped (the tab keeps its own, so it is never doubled; quotes and punctuation stay), and the result is applied with no model call; works on any non-adopted session (API-only). Without it, a local Claude session runs Haiku in an isolated one-shot (`claudeIsolated: true`, `--safe-mode --tools "" --strict-mcp-config --no-session-persistence`, private `0700` cwd) over a fenced JSONL excerpt of the conversation. `--safe-mode` (Claude Code 2.1.169+) keeps the `env` block from the user's `settings.json` so custom gateways/endpoints still work, while disabling `CLAUDE.md`, hooks, skills, plugins, and MCP servers. `--no-session-persistence` avoids leaving a transcript directory behind.
+
+Both `PUT /api/sessions/:id/name` and `POST /api/sessions/:id/retitle` write the bare title (with any generated `w<n>-<case>: ` prefix stripped) to Claude's `custom-title` transcript row. A rename to a name that is only such a prefix (`w2-review`) writes that name whole. Native titles read from the transcript are also stripped of any generated prefix before entering the prompt, and generated answers have any generated prefix stripped before being applied.
+
+Surface outcomes (`surfaces.codeman` and `surfaces.native`):
+
+- `updated`: the surface was written with the new title;
+- `unchanged`: the surface already had that title, so nothing was written;
+- `unsupported`: no local Claude transcript exists for the session (non-Claude, remote, Docker, or transcript not yet created);
+- `failed`: writing the `custom-title` row returned false or threw.
+
+Note: a Claude session launched with `--name` writes its own title back after the next turn, so `native: "updated"` does not persist there.
+
+| Status | Error code | When |
+| ------ | ---------- | ---- |
+| `200` | — | Returns `{ title, name, outcome: "updated" \| "unchanged", surfaces: { codeman, native } }` |
+| `400` | `INVALID_INPUT` | invalid body, empty/generic/prefix-only typed title, adopted session, or model-written retitle requested on a non-Claude/remote/Docker session |
+| `403` | `FORBIDDEN` | `retitleSessionEnabled` is off |
+| `404` | `NOT_FOUND` | session not found |
+| `409` | `CONFLICT` | a retitle is already running, no transcript/user prompt exists yet, the session closed mid-request, or the session was renamed while retitling |
+| `502` | `OPERATION_FAILED` | the title model failed, timed out (60 s), or returned no usable title |
 
 ## Rendered HTML files
 
@@ -1426,22 +1583,34 @@ drops it and the offer is gone; the conversations themselves are unaffected,
 since they live in the CLI's own transcript store and stay reachable from the
 Resume list. A plan nobody spends expires after 24 hours.
 
-- `GET /api/v1/reboot-restore` → `{ sessions: RestorableSession[],
-  scrollbackRestored: false }`, ownership-scoped in multi-user mode.
-  `RestorableSession`: `{ id, name?, workingDir, mode, owner? }`. The persisted
-  record itself is never sent. `scrollbackRestored` is always `false` and exists
-  so a client states it: a restored session is a NEW pane, so the conversation
-  continues and the terminal history does not.
+- `GET /api/v1/reboot-restore` -> `{ sessions: RestorableSession[],
+  skipped: SkippedRebootSession[], scrollbackRestored: false }`, ownership-scoped
+  in multi-user mode. Entries whose session id or conversation id matches a live
+  session's current `claudeSessionId` (which already reflects its resume id or
+  chain tail and updates on `/clear`) are dropped from the registry on read.
+  Superseded ids from `claudeSessionChain` or launch-time resume fields are not
+  treated as live. `RestorableSession`: `{ id, name?, workingDir, mode, owner? }`.
+  `SkippedRebootSession`: `{ id, name?, reason, workingDir? }` for actionable
+  boot-time rejections from the planner (`workspace-missing`,
+  `conversation-unknown`, `no-working-dir`; `workingDir` is included only for
+  `workspace-missing`, and `unsupported-mode` is excluded because plain shell
+  and unsupported CLIs are expected). `workspace-forbidden` and
+  `local-model-not-ready` are produced only by `POST /api/v1/reboot-restore/restore`,
+  never at boot. The persisted record itself is never sent. `scrollbackRestored`
+  is always `false` and exists so a client states it: a restored session is a NEW
+  pane, so the conversation continues and the terminal history does not.
 - `POST /api/v1/reboot-restore/restore` with `{ sessionIds?: string[] }` (omit
-  to restore everything the caller can see) → `{ restored: RestorableSession[],
-  skipped: { sessionId, reason }[] }`. `reason` is one of `workspace-missing`
+  to restore everything the caller can see) -> `{ restored: RestorableSession[],
+  skipped: { sessionId, reason, workingDir? }[] }`. `reason` is one of `workspace-missing`
   (the directory is gone, is no longer a directory, or sits on a mount that did
-  not answer a bounded probe; the entry stays on offer), `workspace-forbidden` (in multi-user mode it is
+  not answer a bounded probe; includes `workingDir` and stays on offer), `workspace-forbidden` (in multi-user mode it is
   outside the workspace of the user the session belongs to, re-checked against
-  that owner's current grant rather than the caller's), `already-live` (the conversation is already
-  open, typically resumed by hand from the Resume list), `capacity-reached`
-  (the global or per-user session cap), or `rebuild-failed` (the agent would not
-  start, most often a CLI binary missing from the server's PATH).
+  that owner's current grant rather than the caller's), `local-model-not-ready`
+  (the session ran on a local model whose runtime cannot be started right now),
+  `already-live` (the conversation is already open, typically resumed by hand
+  from the Resume list), `capacity-reached` (the global or per-user session
+  cap), or `rebuild-failed` (the agent would not start, most often a CLI binary
+  missing from the server's PATH).
   `409 CONFLICT` when that caller already has a restore running. Entries are
   removed from the plan before any pane is built, so a double-click cannot put
   two panes on one conversation; anything that never became a pane goes back on
@@ -1458,7 +1627,7 @@ clients other than the one that clicked pick it up without refetching.
 
 Per-case profiles of what the user is trying to accomplish: user/agent-stated
 goals plus the user's recently submitted prompts, captured from the Claude
-session transcript while the opt-in `readMyMindEnabled` setting is on (default
+session transcript, or from a Codex session's own rollout, while the opt-in `readMyMindEnabled` setting is on (default
 OFF). Keyed by owner + workingDir, so the profile survives `/clear`, respawns,
 and session churn. Stored in `~/.codeman/intents.json` (mode 0600); never fed
 into `/api/v1/search`. Design: [`readmymind-plan.md`](readmymind-plan.md);
@@ -1482,7 +1651,9 @@ user guide: [`readmymind.md`](readmymind.md).
   up to 10 strings <= 1000 chars). Answers
   `{ suggestions: { prompt, why, kind }[], durationMs }` with 1-3 suggestions
   (`kind`: `continue` | `verify` | `redirect`; prompts are single-line).
-  Claude-mode sessions only (`400 INVALID_INPUT` otherwise); one prediction in
+  Claude-mode sessions and Codex sessions (a CLI whose transcript is a Codex
+  rollout; the context then comes from the rollout the session owns) only
+  (`400 INVALID_INPUT` otherwise); one prediction in
   flight per session (`409 CONFLICT`); predictor failures answer
   `502 OPERATION_FAILED`. Takes 5-90 s and costs real tokens. Suggestions are
   only ever returned, never sent: submitting one is the caller's explicit act.
@@ -1741,6 +1912,14 @@ A local case whose folder is the top of a git repository can keep **worktrees** 
 | `PUT`  | `/api/cases/order`            | `{ order: string[] }`                | The one case order every user's `GET /api/cases` is sorted by. `403 FORBIDDEN` for a non-admin in multi-user mode. |
 | `PUT`  | `/api/config`                 | `{ pollIntervalMs?, defaultTimeoutMs?, maxConcurrentSessions?, respawn? }` (strict) | The process-wide app config in `state.json`. `403 FORBIDDEN` for a non-admin in multi-user mode. |
 
+`customLinkSchemes` is a synced `string[]` for desktop URLs in terminal output and chat.
+Omit the key in a partial `PUT` to keep its stored value. An absent value or `[]` disables
+desktop links. The server trims and lowercases each entry, removes an optional trailing
+`:` or `://`, and deduplicates the list. Entries must match `^[a-z][a-z0-9+.-]{0,31}$`,
+with at most 20 distinct schemes. Invalid entries or too many schemes return
+`400 INVALID_INPUT`. Reserved schemes are `javascript`, `data`, `vbscript`, `file`,
+`blob`, `about`, `filesystem`, `view-source`, `http`, `https`, `mailto`, and `tel`.
+
 A non-admin's `POST /api/quick-start` and `POST /api/ralph-loop/start` work as before but do not record their case as `lastUsedCase` (a server-wide key).
 
 `POST /api/cases/:name/rename` (body `{ newName, renameFolder?, stopSessions? }`, strict) renames a case. It is not one of the admin-only writes above: in multi-user mode a non-admin renames their own cases, and only the `settings.json` part is skipped for them. A case under the cases directory is its folder, so it always moves; a linked case renames its alias in `linked-cases.json` and moves its real folder (next to the old one, named `newName`) only with `renameFolder: true`. Remote and Docker cases are `400`. The new name must be free in every namespace the list merges (`409`). Live sessions whose working directory is at or inside the folder that would move make it `409` with `requiresStop: true` and `sessions: [{ id, name }]`; retry with `stopSessions: true` to end them first (they are closed as by `DELETE /api/sessions/:id`, nothing is restarted); another user's session is `403`. The folder is held by an in-process lock for the whole operation (an overlapping rename is `409 BUSY`, and `new Session` refuses a working directory inside it); a session that is still being created in the folder (constructed, not yet registered, so it can be neither listed nor stopped) makes a folder move `409` with `renameCode: "BUSY"` too, and a retry once it is registered lists it like any open session; the move is retried for a transient `EBUSY`/`EPERM`/`EACCES` and then answers `423` with `renameCode: "LOCKED"`, a cross-device move is `400`, and if the registries cannot be written afterwards `settings.json` and the folder are put back (when the folder cannot be moved back, the answer is `500` and says it is now at the new path). A failed write is `500`. A linked case's entry is checked again where it is written, after any folder move, and a refusal there puts everything back the same way: a new name linked since the first check is `409 ALREADY_EXISTS` with `renameCode: "EXISTS"`, an old entry unlinked or changed since then is `409 CONFLICT` with `renameCode: "BUSY"`, and a `linked-cases.json` that stopped being readable or a JSON object is `409 CONFLICT` with no `renameCode` (one already damaged when the rename starts reads as empty, so a linked name answers `404`). An error from the rename itself carries `stoppedSessions`: how many sessions it ended before it failed. On success the response is `{ oldName, newName, oldPath, newPath, folderMoved, stoppedSessions }`; `caseOrder`, `lastUsedCase`, `lastPickedCase` and `caseSettings` (in multi-user mode, by an admin's rename only), `linked-cases.json` and Claude Code's `projects/<path>` history are updated (history already at the new path is merged into, never overwritten), and `case:renamed` is broadcast. A linked case is admin only in multi-user mode: for a non-admin the name is looked up in their own case space only (`404` when they have no case of that name).
@@ -1768,8 +1947,10 @@ Read and write the CLI registry (`docs/cli-registry.md`). Every **write** route 
 | `PUT`    | `/api/clis/:id`               | `{ enabled }`                                           | Toggle an existing entry, stock or custom. `404` for an unknown id; `400 INVALID_INPUT` when disabling a `kind: 'shell'` entry. |
 | `POST`   | `/api/clis/:id/install`       | none                                                    | Run a **stock** entry's install command (never a custom one: `400`). `409 CONFLICT` while an install for the same id is running; `422 OPERATION_FAILED` with the output tail when it fails. Never enables the entry. |
 | `POST`   | `/api/clis`                   | `{ id, label, shortBadge, binaries, argv, enabled? }`   | Create a custom entry. `409 ALREADY_EXISTS` for a stock id or an existing custom id. `enabled` defaults to `true`. |
-| `PUT`    | `/api/clis/custom/:id`        | `{ label, shortBadge, binaries, argv, enabled? }`       | Replace an existing custom entry. An absent `enabled` keeps the entry's current state. `400` for a stock id, `404` for an unknown one. |
+| `PUT`    | `/api/clis/custom/:id`        | `{ label, shortBadge, binaries, argv, enabled? }`       | Update an existing custom entry: the request replaces `label`, `shortBadge`, `discovery.binaries` and the launch variants (`argv`), and every other field of the stored entry is kept, so capabilities set by hand in `clis.json` survive. An absent `enabled` keeps the entry's current state. `400` (nothing is written) for a stock id, when the stored entry is not valid (the message names the field), when its launch holds more than the form can show (launch params, an arg fed by a param, a quote style, a condition, several variants, more than 16 words, or a word over 256 characters; edit such an entry in `clis.json`), or when `enabled: false` targets a `kind: 'shell'` entry; `404` for an unknown one. |
 | `DELETE` | `/api/clis/:id`               | none                                                    | Delete a custom entry. `400` for a stock id, `404` for an unknown one.                                  |
+
+A binary is a command name, not a path: create and update answer `400` for anything else and write nothing.
 
 ### Per-CLI availability probes
 
@@ -1864,6 +2045,22 @@ Only replies from `allowedUserIds`, in `guildId`, inside a thread the bridge cre
 ## Diagnostics
 
 `GET /api/doctor[?category=core|office|other]` returns the `codeman doctor --json` report (`platform`, `summary`, `tools[]` with `status` `ok` \| `missing` \| `outdated` \| `skipped` \| `error`, `version`, `path`, `installHint`). A LibreOffice that answers `--version` is also given a test conversion; when no PDF comes out (LibreOffice exits 0 on a failed conversion) its row is `error` with the reason in `reason`. The probe engine is synchronous, so it runs in a child process of the same entry script, never on the server's event loop (30 s timeout). It names install paths and versions, so it is admin only in multi-user mode (`403`). `400` for an unknown category, `500` if the child produces no report.
+
+When doctor finds an installed agent CLI that the Codeman service cannot resolve, its row has status `error`, the installed `path`, a `reason`, and an `installHint`. If doctor cannot determine the service environment, it uses its own environment for the result. The login shell lookups this needs share 5 s; a CLI left over after that is judged by doctor's own environment as well.
+
+When the report includes an installed tmux, `tmux.client` describes the executable on
+`PATH`, which also starts new sessions, and its full version. `tmux.destinationSocket`
+names the socket new sessions use, including when it is idle.
+Client details include the resolved `path`, `version`, and, when available, `modifiedAt`
+and `buildDate`. A sibling `tmux.build.json` can provide the build date in its `builtAt` field.
+
+`tmux.servers[]` reports the configured socket and checks up to 64 other named sockets in
+the same local tmux socket directory. Each entry has a `socket` and a `status` of
+`running`, `not running`, or `unavailable`. Other sockets confirmed to have no server
+are omitted. Running entries include `version`, `pid`, and `paneCount`. They include
+`startedAt` and the server's `binary` details when available. `versionMismatch: true`
+means the running version differs from the installed client. The probes are read-only
+and the runtime report preserves the dependency check's exit code.
 
 ## Local model
 

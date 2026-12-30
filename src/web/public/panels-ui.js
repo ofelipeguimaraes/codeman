@@ -1,20 +1,28 @@
 /**
  * @fileoverview Subagent panel (discovery, detail view, kill), subagent parent tracking,
  * agent teams (teammate badges), project insights (bash tool tracking),
- * file browser (directory tree, preview), log viewer (floating file streamers),
+ * file browser (directory tree, preview: rendered markdown with an outline,
+ * reading view and word count, and the Markdown "Open in new tab" URL of the
+ * file preview tab, `/file-preview`), log viewer (floating file streamers),
  * image popups (auto-popup for screenshots), mux sessions, monitor panel,
  * token statistics, toast notifications, and system stats.
  * Includes 19 SSE handlers for tasks, mux, bash tools, subagents, and images.
  *
  * @mixin Extends CodemanApp.prototype via Object.assign
  * @dependency app.js (CodemanApp class, this.subagents, this.subagentWindows, this.sessions)
- * @dependency constants.js (escapeHtml, ZINDEX_* constants)
+ * @dependency constants.js (escapeHtml, ZINDEX_* constants, SPACED_PATH_ROOT)
  * @dependency subagent-windows.js (openSubagentWindow, closeSubagentWindow)
  * @loadorder 11 of 15 — loaded after settings-ui.js, before session-ui.js
  */
 
 const AWAY_DIGEST_LAST_VIEWED_KEY = 'codeman-away-digest-last-viewed';
 const FILE_BROWSER_SHOW_HIDDEN_KEY = 'codeman:fileBrowserShowHidden';
+// What the Files panel's Upload picker offers: exactly the server's FILE_UPLOAD_EXTS (file-routes.ts),
+// the prompt upload's images and documents, so a file the server would refuse is greyed out in the
+// picker instead. No video and no `image/*` (that would offer svg/tiff). Pinned by
+// test/upload-document-list-parity.test.ts.
+const FILE_BROWSER_UPLOAD_ACCEPT =
+  '.png,.jpg,.jpeg,.gif,.webp,.bmp,.heic,.heif,.pdf,.docx,.pptx,.xlsx,.zip,.txt,.md,.csv,.tsv,.json,.log,.yaml,.yml,.xml,.html,.htm';
 // Bounds for the by-id text preview, mirroring what the workspace text preview
 // already does server-side (500 lines). The byte cap rides a Range request, so
 // a huge log is a partial read rather than a download the viewer throws away.
@@ -34,8 +42,57 @@ const FILE_PREVIEW_PREF_KEYS = {
   lineNumbers: 'codeman:filePreviewLineNumbers',
   wrap: 'codeman:filePreviewWrap',
   expanded: 'codeman:filePreviewExpanded',
+  outline: 'codeman:filePreviewOutline',
+  readingView: 'codeman:filePreviewReadingView',
 };
-const FILE_PREVIEW_PREF_DEFAULTS = { mdRendered: true, htmlRendered: true, lineNumbers: false, wrap: true, expanded: false };
+const FILE_PREVIEW_PREF_DEFAULTS = {
+  mdRendered: true,
+  htmlRendered: true,
+  lineNumbers: false,
+  wrap: true,
+  expanded: false,
+  outline: false,
+  readingView: false,
+};
+// Rendered-markdown outline: h1..h3 entries, at most this many (a generated
+// API reference can carry thousands of headings; the list stays a list, not a
+// second copy of the document). Shown from 2 entries up. The note shown past
+// the cap is static text in index.html (and i18n.js): change all three together.
+const FILE_PREVIEW_OUTLINE_MAX_ENTRIES = 1000;
+// Scroll spy: a heading is current once its top is within this many px of the
+// top of the preview body (an outline click puts it at 0).
+const FILE_PREVIEW_OUTLINE_SPY_OFFSET = 8;
+// Word count and reading time in the footer: prose formats only (a source file
+// or a log has no reading time). 200 words a minute, a common figure for
+// technical reading.
+const FILE_PREVIEW_STATS_EXTS = new Set(['md', 'markdown', 'txt']);
+const FILE_PREVIEW_WORDS_PER_MINUTE = 200;
+// Han, Hiragana and Katakana are written without spaces: each character counts
+// as one word, the way word processors count East Asian text.
+const UNSPACED_SCRIPT_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/gu;
+const HAS_LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
+
+/**
+ * Words in a text: whitespace-separated tokens holding a letter or digit (so a
+ * markdown `#`, `|`, `---` or `*` bullet is not a word, and the count is the
+ * same for the rendered view and the source), plus one per unspaced-script
+ * character.
+ */
+function countPreviewWords(text) {
+  const src = String(text || '');
+  const unspaced = src.match(UNSPACED_SCRIPT_CHAR)?.length || 0;
+  let words = 0;
+  for (const token of src.replace(UNSPACED_SCRIPT_CHAR, ' ').split(/\s+/)) {
+    if (token && HAS_LETTER_OR_DIGIT.test(token)) words += 1;
+  }
+  return words + unspaced;
+}
+
+/** Footer text for a word count: `1,234 words • 7 min read` (at least 1 minute). */
+function formatPreviewReadingStats(words) {
+  const minutes = Math.max(1, Math.round(words / FILE_PREVIEW_WORDS_PER_MINUTE));
+  return `${words.toLocaleString('en-US')} ${words === 1 ? 'word' : 'words'} \u2022 ${minutes} min read`;
+}
 // Back/forward list of previews opened from one overlay session (links between documents).
 const FILE_PREVIEW_HISTORY_MAX = 50;
 const AWAY_DIGEST_SECTIONS = [
@@ -3428,6 +3485,7 @@ Object.assign(CodemanApp.prototype, {
 
     const html = [];
     const canDelete = this._fileBrowserCanDelete(owner);
+    this._syncFileBrowserUploadButton();
 
     const renderNode = (node, depth) => {
       const isDir = node.type === 'directory';
@@ -3465,6 +3523,7 @@ Object.assign(CodemanApp.prototype, {
           <span class="${nameClass}">${escapeHtml(node.name)}</span>
           ${sizeStr}
           ${downloadBtn}
+          ${this._fileBrowserWriteButtons(node, canDelete)}
           ${deleteBtn}
         </div>
       `);
@@ -3516,6 +3575,7 @@ Object.assign(CodemanApp.prototype, {
         e.stopPropagation();
         this.deleteFileFromBrowser(owner, item.dataset.path);
       });
+      this._bindFileBrowserWriteButtons(item, owner);
     });
   },
 
@@ -3679,6 +3739,7 @@ Object.assign(CodemanApp.prototype, {
     } else {
       const ownerPath = encodeURIComponent(ownerSessionId);
       const canDelete = this._fileBrowserCanDelete(ownerSessionId);
+      this._syncFileBrowserUploadButton();
       treeEl.innerHTML = matches
         .map(match => {
           const isDir = match.type === 'directory';
@@ -3701,6 +3762,7 @@ Object.assign(CodemanApp.prototype, {
               <span class="${nameClass}">${escapeHtml(match.name)}</span>
               ${sizeStr}
               ${downloadBtn}
+              ${this._fileBrowserWriteButtons(match, canDelete)}
               ${deleteBtn}
             </div>
           `;
@@ -3721,6 +3783,7 @@ Object.assign(CodemanApp.prototype, {
         e.stopPropagation();
         this.deleteFileFromBrowser(ownerSessionId, item.dataset.path);
       });
+      this._bindFileBrowserWriteButtons(item, ownerSessionId);
     });
 
     const statusEl = this.$('fileBrowserStatus');
@@ -3755,6 +3818,222 @@ Object.assign(CodemanApp.prototype, {
     this.showToast(`File deleted: ${filePath}`, 'success');
     const state = this._ensureFileBrowserState();
     if (state.ownerSessionId === sessionId) await this._reloadFileBrowserKeepingQuery();
+  },
+
+  // The rename and new-folder buttons of a row (POST .../files/rename, .../files/mkdir). Like the
+  // delete button, they carry no inline handler: `_bindFileBrowserWriteButtons()` binds them from
+  // the row's escaped `data-path`, since a workspace name is someone else's text. Offered where
+  // delete is (never for a remote or adopted session); rename on files and folders, new folder on
+  // folders only.
+  // Upload is drawn only while the synced `filesPanelUploadEnabled` is on (default OFF; the route
+  // refuses it while off whatever the page draws). The pencil and the + follow
+  // `filesPanelManageEnabled` the same way, default ON.
+  _fileBrowserWriteButtons(node, canWrite) {
+    if (!canWrite) return '';
+    const name = escapeHtml(node.name);
+    const uploadBtn = this._fileBrowserUploadEnabled()
+      ? `<button type="button" class="file-tree-upload" title="Upload files" aria-label="Upload files to ${name}">&#x2191;</button>`
+      : '';
+    const folderUploadBtn = node.type === 'directory' ? uploadBtn : '';
+    if (!this._fileBrowserManageEnabled()) return folderUploadBtn;
+    const mkdirBtn = node.type === 'directory'
+      ? `<button type="button" class="file-tree-mkdir" title="New folder" aria-label="New folder in ${name}">+</button>`
+      : '';
+    return `${folderUploadBtn}${mkdirBtn}<button type="button" class="file-tree-rename" title="Rename" aria-label="Rename ${name}">&#x270E;</button>`;
+  },
+
+  _bindFileBrowserWriteButtons(item, sessionId) {
+    item.querySelector('.file-tree-rename')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.renameFileInBrowser(sessionId, item.dataset.path);
+    });
+    item.querySelector('.file-tree-mkdir')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.createFolderInFileBrowser(sessionId, item.dataset.path);
+    });
+    item.querySelector('.file-tree-upload')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.uploadFilesInFileBrowser(sessionId, item.dataset.path);
+    });
+  },
+
+  // The folder the panel's header "New folder" creates in: the listing's root, as the other file
+  // routes spell it (empty for the session folder, relative for a worktree inside it, absolute for
+  // a worktree outside it, which the listing walks with absolute paths).
+  _fileBrowserRootFolderPath(sessionId) {
+    const root = this.fileBrowserData?.root;
+    const workingDir = this.sessions?.get?.(sessionId)?.workingDir;
+    if (typeof root !== 'string' || !root || typeof workingDir !== 'string' || root === workingDir) return '';
+    return root.startsWith(`${workingDir}/`) ? root.slice(workingDir.length + 1) : root;
+  },
+
+  async _postFileBrowserWrite(sessionId, verb, body) {
+    const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/files/${verb}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.success !== true) {
+      throw new Error(result?.error || `HTTP ${response.status}`);
+    }
+    return result.data;
+  },
+
+  // Rename: one new name in the same folder, asked with the native prompt (the panel's other
+  // actions use the native confirm). The server refuses an existing name; nothing is replaced.
+  async renameFileInBrowser(sessionId, filePath) {
+    if (!sessionId || !filePath) return;
+    if (!this._fileBrowserManageEnabled()) {
+      this.showToast('Rename and new folder are off. Turn them on in Settings, under Files panel.', 'error');
+      return;
+    }
+    const current = filePath.replace(/\/+$/, '').split('/').pop() || filePath;
+    const answer = prompt(`Rename ${filePath} to:`, current);
+    if (answer === null || answer === current) return;
+    let data;
+    try {
+      data = await this._postFileBrowserWrite(sessionId, 'rename', { path: filePath, name: answer });
+    } catch (error) {
+      console.error('File browser rename failed:', error);
+      this.showToast(`Rename failed: ${error?.message || 'network error'}`, 'error');
+      return;
+    }
+    const newPath = typeof data?.path === 'string' ? data.path : answer;
+    // An expanded folder stays expanded under its new name.
+    const expanded = this.fileBrowserExpandedDirs;
+    if (expanded?.has?.(filePath)) {
+      for (const dir of [...expanded]) {
+        if (dir === filePath || dir.startsWith(`${filePath}/`)) {
+          expanded.delete(dir);
+          expanded.add(newPath + dir.slice(filePath.length));
+        }
+      }
+    }
+    this.showToast(`Renamed to ${newPath}`, 'success');
+    const state = this._ensureFileBrowserState();
+    if (state.ownerSessionId === sessionId) await this._reloadFileBrowserKeepingQuery();
+  },
+
+  // New folder: one folder directly inside `parentPath` (the listing's root when omitted). The
+  // server creates no parents on the way and refuses a name that exists.
+  async createFolderInFileBrowser(sessionId, parentPath) {
+    const owner = sessionId || this._ensureFileBrowserState().ownerSessionId || this.activeSessionId;
+    if (!owner) return;
+    if (!this._fileBrowserCanDelete(owner)) {
+      this.showToast('Folders cannot be created here for this session', 'error');
+      return;
+    }
+    if (!this._fileBrowserManageEnabled()) {
+      this.showToast('Rename and new folder are off. Turn them on in Settings, under Files panel.', 'error');
+      return;
+    }
+    const parent = typeof parentPath === 'string' ? parentPath : this._fileBrowserRootFolderPath(owner);
+    const answer = prompt(parent ? `New folder in ${parent}:` : 'New folder name:', '');
+    if (answer === null || answer === '') return;
+    let data;
+    try {
+      data = await this._postFileBrowserWrite(owner, 'mkdir', { path: parent, name: answer });
+    } catch (error) {
+      console.error('File browser mkdir failed:', error);
+      this.showToast(`New folder failed: ${error?.message || 'network error'}`, 'error');
+      return;
+    }
+    if (parent) this.fileBrowserExpandedDirs?.add?.(parent);
+    this.showToast(`Folder created: ${typeof data?.path === 'string' ? data.path : answer}`, 'success');
+    const state = this._ensureFileBrowserState();
+    if (state.ownerSessionId === owner) await this._reloadFileBrowserKeepingQuery();
+  },
+
+  // The synced opt-in for the Files panel upload, read from the merged settings like
+  // approvalsInboxEnabled. Only an explicit true turns it on.
+  _fileBrowserUploadEnabled() {
+    return this.loadAppSettingsFromStorage?.()?.filesPanelUploadEnabled === true;
+  },
+
+  // Rename and new folder: default ON, so an absent key means on (as on the server).
+  _fileBrowserManageEnabled() {
+    return this.loadAppSettingsFromStorage?.()?.filesPanelManageEnabled !== false;
+  },
+
+  // The header's upload and new-folder buttons follow their settings too: hidden while off. Called on
+  // each render of the listing and from applyHeaderVisibilitySettings() (boot and every settings save).
+  _syncFileBrowserUploadButton() {
+    const btn = this.$?.('fileBrowserUploadBtn');
+    if (btn) btn.hidden = !this._fileBrowserUploadEnabled();
+    const mkdirBtn = this.$?.('fileBrowserMkdirBtn');
+    if (mkdirBtn) mkdirBtn.hidden = !this._fileBrowserManageEnabled();
+  },
+
+  // Upload: pick files and send each to POST .../files/upload (one file per request, the server
+  // takes one), into `parentPath` or the listing's root. The server keeps each file's own name,
+  // refuses an existing one, and takes only images and documents; each refusal is reported by name.
+  uploadFilesInFileBrowser(sessionId, parentPath) {
+    const owner = sessionId || this._ensureFileBrowserState().ownerSessionId || this.activeSessionId;
+    if (!owner) return undefined;
+    if (!this._fileBrowserUploadEnabled()) {
+      this.showToast('Upload is off. Turn it on in Settings, under Files panel.', 'error');
+      return undefined;
+    }
+    if (!this._fileBrowserCanDelete(owner)) {
+      this.showToast('Files cannot be uploaded here for this session', 'error');
+      return undefined;
+    }
+    const parent = typeof parentPath === 'string' ? parentPath : this._fileBrowserRootFolderPath(owner);
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = FILE_BROWSER_UPLOAD_ACCEPT;
+    input.multiple = true;
+    input.hidden = true;
+    document.body.appendChild(input);
+    return new Promise((resolveDone) => {
+      input.addEventListener('change', async () => {
+        const files = [...(input.files || [])];
+        input.remove();
+        resolveDone(await this._uploadFilesToFileBrowser(owner, parent, files));
+      }, { once: true });
+      input.addEventListener('cancel', () => {
+        input.remove();
+        resolveDone(undefined);
+      }, { once: true });
+      input.click();
+    });
+  },
+
+  async _uploadFilesToFileBrowser(sessionId, parent, files) {
+    if (!files.length) return undefined;
+    const query = parent ? `?path=${encodeURIComponent(parent)}` : '';
+    const url = `/api/sessions/${encodeURIComponent(sessionId)}/files/upload${query}`;
+    let saved = 0;
+    for (const [index, file] of files.entries()) {
+      const form = new FormData();
+      form.append('file', file, file.name);
+      try {
+        const response = await fetch(url, { method: 'POST', body: form });
+        const result = await response.json().catch(() => null);
+        // The shared 30-a-minute bucket is spent: the rest would each get the same 429, so stop
+        // here and report once how many were not sent (this one included).
+        if (response.status === 429) {
+          const left = files.length - index;
+          this.showToast(left === 1
+            ? 'Too many file operations; 1 file was not sent. Wait a minute and try again.'
+            : `Too many file operations; ${left} files were not sent. Wait a minute and try again.`, 'error');
+          break;
+        }
+        if (!response.ok || result?.success !== true) throw new Error(result?.error || `HTTP ${response.status}`);
+        saved++;
+      } catch (error) {
+        console.error('File browser upload failed:', error);
+        this.showToast(`Upload failed: ${file.name}: ${error?.message || 'network error'}`, 'error');
+      }
+    }
+    if (saved) {
+      if (parent) this.fileBrowserExpandedDirs?.add?.(parent);
+      this.showToast(saved === 1 ? 'Uploaded 1 file' : `Uploaded ${saved} files`, 'success');
+      const state = this._ensureFileBrowserState();
+      if (state.ownerSessionId === sessionId) await this._reloadFileBrowserKeepingQuery();
+    }
+    return saved;
   },
 
   _findFileBrowserDirectory(nodes, targetPath, ancestors = []) {
@@ -4037,9 +4316,11 @@ Object.assign(CodemanApp.prototype, {
     if (!overlay) return;
     const terminalWrap = this.$('terminalContainer')?.closest('.terminal-wrap');
     // Docking is one of the Codex files extras (_codexFilePreviewsEnabled, app.js): with the
-    // setting off a preview only ever floats. Undocking is always allowed.
+    // setting off a preview only ever floats. So does one in a pop-out that gave its session back,
+    // where "Session moved" covers the page. Undocking is always allowed.
     dock = Boolean(
       dock &&
+        !this._soloReleased &&
         this._codexFilePreviewsEnabled?.() &&
         terminalWrap?.parentElement?.matches('.main:not(.tiles-active, .webview-active)') &&
         window.matchMedia?.('(min-width: 1180px)').matches
@@ -4055,6 +4336,11 @@ Object.assign(CodemanApp.prototype, {
     }
     overlay.classList.toggle('is-docked', dock);
     this.$('filePreviewDockBtn')?.setAttribute('aria-pressed', String(dock));
+    // Docking shrinks the container into the overlay layout: close an open
+    // side outline so it does not cover most of the docked pane.
+    if (dock && this._isFilePreviewOutlineOverlay() && !this.$('filePreviewOutline')?.hidden) {
+      this._showFilePreviewOutline(false);
+    }
   },
 
   _isFilePreviewDocked() {
@@ -4075,6 +4361,7 @@ Object.assign(CodemanApp.prototype, {
   _maybeCloseDockedFilePreviewOnEscape(event) {
     const overlay = this.$('filePreviewOverlay');
     if (!this._isFilePreviewDocked() || !overlay?.classList.contains('visible') || !overlay.contains(event.target)) return false;
+    this._filePreviewEscapeEvent = event;
     event.preventDefault();
     event.stopPropagation();
     this.closeFilePreview();
@@ -4167,11 +4454,23 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
+  /** Whether the session's file routes can serve this path (one line is read, not the file). */
+  async _workspaceFileExists(filePath, sessionId) {
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/file-content?path=${encodeURIComponent(filePath)}&lines=1`);
+      return res.ok && (await res.json())?.success === true;
+    } catch {
+      return false;
+    }
+  },
+
   /**
    * @param {object} [options]
    * @param {{folderId: string, name: string}} [options.folderFile] A file of a
    *   granted folder (folder grid): rendered from the folder's by-name routes, so
    *   paging through 300 renders never touches the attachment registry.
+   * @param {string} [options.fallbackPath] The workspace reading of a Markdown link that names a
+   *   host path (`/data/schema.md`), opened when the host has no such file.
    */
   async openFilePreview(filePath, sessionId = this.activeSessionId, attachmentId = null, options = {}) {
     if (!sessionId || !filePath) return;
@@ -4221,6 +4520,8 @@ Object.assign(CodemanApp.prototype, {
     overlay.classList.add('visible');
     this._applyFilePreviewExpanded();
     titleEl.textContent = filePath;
+    // A file preview tab is named after its file, as a raw file tab would be.
+    if (this.isFilePreviewPage) document.title = filePath.split('/').pop() || filePath;
     bodyEl.innerHTML = '<div class="binary-message">Loading...</div>';
     footerEl.textContent = '';
 
@@ -4259,6 +4560,18 @@ Object.assign(CodemanApp.prototype, {
       attachmentId = external.attachmentId || null;
       externalError = external.error || '';
       externalSize = external.size || 0;
+      if (external.status === 404 && options.fallbackPath) {
+        const exists = await this._workspaceFileExists(options.fallbackPath, sessionId);
+        if (stale()) return;
+        // The entry this load recorded becomes the workspace one, so Back never returns to the
+        // path that failed. No entry means the preview was closed meanwhile: do not reopen it.
+        const h = this.filePreviewHistory;
+        const entry = h?.entries[h.index];
+        if (exists && entry) {
+          h.entries[h.index] = { filePath: options.fallbackPath, sessionId, attachmentId: null, options: {} };
+          return this.openFilePreview(options.fallbackPath, sessionId);
+        }
+      }
     }
     if (!attachmentId && externalError) {
       footerEl.textContent = '';
@@ -4277,13 +4590,21 @@ Object.assign(CodemanApp.prototype, {
       : folderFile
         ? `/api/sessions/${sessionId}/folders/${encodeURIComponent(folderFile.folderId)}/files/${encodeURIComponent(folderFile.name)}`
         : null;
-    this.filePreviewDetachUrl = CodemanBase.url(
-      byIdBase
-        ? `${byIdBase}/${officeDoc ? 'preview' : 'raw'}`
-        : officeDoc
-          ? `/api/sessions/${sessionId}/file-preview?path=${encodeURIComponent(filePath)}`
-          : `/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}`
-    );
+    // Markdown is the exception: its raw bytes are source text (or a download),
+    // while the overlay shows a rendered document, so it detaches to a file
+    // preview tab that renders it with this same code. Native hosts
+    // (`hasHostWindows()`) keep the raw route: Codeman Desktop opens only the
+    // paths its `popout_kind()` lists, and `/file-preview` is not one of them.
+    this.filePreviewDetachUrl =
+      MARKDOWN_EXTS.has(ext) && !this.hasHostWindows?.()
+        ? this._filePreviewPageUrl(filePath, sessionId, attachmentId, folderFile)
+        : CodemanBase.url(
+            byIdBase
+              ? `${byIdBase}/${officeDoc ? 'preview' : 'raw'}`
+              : officeDoc
+                ? `/api/sessions/${sessionId}/file-preview?path=${encodeURIComponent(filePath)}`
+                : `/api/sessions/${sessionId}/file-raw?path=${encodeURIComponent(filePath)}`
+          );
     if (detachBtn) detachBtn.hidden = false;
 
     // Registered attachment: render straight from its by-id routes — images and
@@ -4330,7 +4651,10 @@ Object.assign(CodemanApp.prototype, {
           if (!res.ok) throw new Error('Failed to load attachment');
           const text = await res.text();
           if (stale()) return;
-          const clippedByBytes = res.status === 206 && text.length >= TEXT_PREVIEW_MAX_BYTES;
+          // The file's own size, from `Content-Range: bytes 0-524287/<size>`: text.length counts
+          // UTF-16 units, so one non-ASCII character would hide the clip.
+          const fileBytes = Number(/\/(\d+)$/.exec(res.headers?.get?.('Content-Range') || '')?.[1]);
+          const clippedByBytes = res.status === 206 && fileBytes > TEXT_PREVIEW_MAX_BYTES;
           const lines = text.split('\n');
           // Markdown keeps every line the Range read returned: the byte bound is
           // what protects the tab, and a rendered document cut at 500 lines
@@ -4341,7 +4665,13 @@ Object.assign(CodemanApp.prototype, {
           this.filePreviewContent = shown;
           // attachmentId: a card's filePath is the bare file name, so the
           // rebase pass must know there is no directory to resolve against.
-          this.filePreviewText = { ext, sessionId, filePath, attachmentId: attachmentId || folderFile?.folderId };
+          this.filePreviewText = {
+            ext,
+            sessionId,
+            filePath,
+            attachmentId: attachmentId || folderFile?.folderId,
+            truncated: clippedByLines || clippedByBytes,
+          };
           this._renderFilePreviewText();
           if (clippedByLines || clippedByBytes) {
             const note = clippedByLines ? `showing first ${lineCap} lines` : 'showing the start of the file';
@@ -4431,7 +4761,7 @@ Object.assign(CodemanApp.prototype, {
       } else {
         // Text content: rendered markdown or plain text, per the viewer's toggles.
         this.filePreviewContent = data.content;
-        this.filePreviewText = { ext, sessionId, filePath };
+        this.filePreviewText = { ext, sessionId, filePath, truncated: !!data.truncated };
         this._renderFilePreviewText();
         const truncNote = data.truncated ? ` (showing ${lineCap}/${data.totalLines} lines)` : '';
         footerEl.textContent = `${data.totalLines} lines \u2022 ${this.formatFileSize(data.size)}${truncNote}`;
@@ -4468,6 +4798,9 @@ Object.assign(CodemanApp.prototype, {
     this._bindFolderGridKeys();
     // Two quick opens (a chip, then its parent): only the newer one may render.
     const load = (this._folderGridLoad = (this._folderGridLoad || 0) + 1);
+    // The preview this click may have come from. One opened while the listing loads is newer
+    // than the click, so the grid must not close it.
+    const previewLoad = this._filePreviewLoad;
     let result = null;
     let status = 0;
     try {
@@ -4493,6 +4826,14 @@ Object.assign(CodemanApp.prototype, {
       this.showToast(`Cannot open folder ${folderPath}: ${reason}`, 'error');
       return;
     }
+    if (
+      !this.isFilePreviewPage &&
+      previewLoad === this._filePreviewLoad &&
+      this.$('filePreviewOverlay')?.classList.contains('visible') &&
+      // The grid opens OVER a docked preview, so that one stays; it would hide behind a floating one.
+      !this.$('filePreviewOverlay').classList.contains('is-docked')
+    )
+      this.closeFilePreview();
     this.folderGrid = { sessionId, ...result.data, index: null };
     this._renderFolderGrid();
     overlay.classList.add('visible');
@@ -4507,7 +4848,9 @@ Object.assign(CodemanApp.prototype, {
     // Drop the tiles: lazy <img>s still loading would keep fetching otherwise.
     if (body) body.innerHTML = '';
     this.folderGrid = null;
-    this._updateFolderPreviewNav(null);
+    // In a file preview tab the document stays open underneath, so keep its
+    // folder target and "Show folder" button after the grid closes.
+    this._updateFolderPreviewNav(this.isFilePreviewPage ? undefined : null);
   },
 
   folderGridUp() {
@@ -4581,7 +4924,11 @@ Object.assign(CodemanApp.prototype, {
       name.className = 'folder-grid-name';
       name.textContent = file.name;
       tile.append(thumb, name);
-      tile.onclick = () => this._openFolderGridFile(index);
+      tile.onclick = () => {
+        // In a file preview tab the grid can lie over an open editor.
+        if (this.filePreviewEdit?.dirty && !confirm('Discard unsaved changes?')) return;
+        this._openFolderGridFile(index);
+      };
       body.appendChild(tile);
     });
 
@@ -4613,6 +4960,11 @@ Object.assign(CodemanApp.prototype, {
     grid.index = index;
     grid.lastIndex = index;
     this._updateFolderPreviewNav(null);
+    // In a file preview tab the grid sits over the preview, so step aside for the
+    // file. Hidden, not closed: the preview's prev/next still page this folder.
+    if (this.isFilePreviewPage) this.$('folderGridOverlay')?.classList.remove('visible');
+    // A docked preview lies under the grid, so the file would open out of sight there.
+    else this._setFilePreviewDocked?.(false);
   },
 
   /** Page through the open folder from its preview (‹ › buttons, ←/→). */
@@ -4771,7 +5123,8 @@ Object.assign(CodemanApp.prototype, {
   openFolderOfPreview() {
     const target = this.filePreviewFolderTarget;
     if (!target) return;
-    this.closeFilePreview();
+    // A file preview tab keeps its preview: the grid opens over it there.
+    if (!this.isFilePreviewPage) this.closeFilePreview();
     this.openFolderGrid(target.dir, target.sessionId);
   },
 
@@ -4816,20 +5169,40 @@ Object.assign(CodemanApp.prototype, {
         if (!grid || ev.altKey || ev.ctrlKey || ev.metaKey) return;
         const previewOpen = this.$('filePreviewOverlay')?.classList.contains('visible');
         const gridOpen = this.$('folderGridOverlay')?.classList.contains('visible');
-        if (!gridOpen) return;
+        const previewPaging = !!(this.isFilePreviewPage && previewOpen && grid.index !== null);
+        if (!gridOpen && !previewPaging) return;
+        // The global Escape handler (app.js) listens on document too and runs first, and
+        // stopPropagation does not stop a second listener on the same node. When this very key
+        // already closed a docked preview, the grid (which lies over it) is the next Escape's. Keyed
+        // on the preview, not on defaultPrevented, so another layer that took Escape closes with it.
+        if (ev.key === 'Escape' && this._filePreviewEscapeEvent === ev) return;
         const t = ev.target;
         const typing =
           t && (t.isContentEditable || (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !t.classList?.contains('xterm-helper-textarea')));
-        if (typing || this.filePreviewEdit) return;
+        // An open editor keeps its keys, except that Escape still closes the grid
+        // lying over it in a file preview tab (the editor stays as it is).
+        const closesGridOverEditor = this.isFilePreviewPage && gridOpen && ev.key === 'Escape';
+        if ((typing || this.filePreviewEdit) && !closesGridOverEditor) return;
         let handled = true;
-        if (previewOpen && grid.index !== null && ev.key === 'ArrowLeft') this.stepFolderPreview(-1);
-        else if (previewOpen && grid.index !== null && ev.key === 'ArrowRight') this.stepFolderPreview(1);
-        // Grid alone: an arrow opens the last viewed tile (or the first), so it
-        // pages the folder instead of landing in the terminal behind the grid.
-        else if (!previewOpen && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && grid.files.length)
+        if (previewOpen && grid.index !== null && (!gridOpen || !this.isFilePreviewPage) && ev.key === 'ArrowLeft')
+          this.stepFolderPreview(-1);
+        else if (previewOpen && grid.index !== null && (!gridOpen || !this.isFilePreviewPage) && ev.key === 'ArrowRight')
+          this.stepFolderPreview(1);
+        // Grid alone (or over the preview in a file preview tab): an arrow opens
+        // the last viewed tile (or the first), so it pages the folder instead of
+        // landing in the terminal behind the grid.
+        else if (
+          gridOpen &&
+          (!previewOpen || this.isFilePreviewPage) &&
+          (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') &&
+          grid.files.length
+        )
           this._openFolderGridFile(grid.lastIndex ?? 0);
         else if (ev.key === 'Escape') {
-          if (previewOpen) this.closeFilePreview();
+          if (this.isFilePreviewPage) {
+            if (gridOpen) this.closeFolderGrid();
+            else handled = false;
+          } else if (previewOpen) this.closeFilePreview();
           else this.closeFolderGrid();
         } else handled = false;
         if (handled) {
@@ -4864,6 +5237,24 @@ Object.assign(CodemanApp.prototype, {
     this.filePreviewDetachUrl = '';
     const detachBtn = this.$('filePreviewDetachBtn');
     if (detachBtn) detachBtn.hidden = true;
+  },
+
+  /**
+   * URL of a file preview tab (`/file-preview`, app.js `_initFilePreviewPage()`)
+   * for what the overlay is showing. It names the source the overlay already
+   * resolved (a workspace path, a registered attachment id, or a folder grant
+   * plus a file name), never a new one, so the tab reads exactly the bytes the
+   * overlay read, through the same session-scoped routes. `path` is kept beside
+   * an id because the rendered document resolves its relative refs from it.
+   */
+  _filePreviewPageUrl(filePath, sessionId, attachmentId, folderFile) {
+    const params = { session: sessionId, path: filePath };
+    if (attachmentId) params.attachment = attachmentId;
+    else if (folderFile) Object.assign(params, { folder: folderFile.folderId, name: folderFile.name });
+    const query = Object.entries(params)
+      .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+      .join('&');
+    return CodemanBase.url(`/file-preview?${query}`);
   },
 
   /**
@@ -4998,6 +5389,8 @@ Object.assign(CodemanApp.prototype, {
     if (!info || !bodyEl) return;
     const isMarkdown = MARKDOWN_EXTS.has(info.ext);
     const rendered = isMarkdown && this._filePreviewPref('mdRendered');
+    // The previous render's outline and scroll spy point at nodes about to go.
+    this._clearFilePreviewOutline();
     if (rendered) {
       // data-i18n-skip: the translator's MutationObserver would otherwise
       // rewrite the document's own headings and paragraphs.
@@ -5015,6 +5408,7 @@ Object.assign(CodemanApp.prototype, {
       // buttons, loopback links): container-bound and idempotent, so binding it
       // on the body once serves every preview.
       this._bindResponseViewerInteractions(bodyEl);
+      this._buildFilePreviewOutline(bodyEl.querySelector(':scope > .file-preview-md'));
     } else {
       const pre = document.createElement('pre');
       pre.className = 'file-preview-text';
@@ -5032,6 +5426,322 @@ Object.assign(CodemanApp.prototype, {
       bodyEl.replaceChildren(pre);
     }
     this._updateFilePreviewToolbar(rendered ? 'markdown' : 'text');
+    // Remembered open, except where the outline would cover the document (a
+    // phone, the docked pane, a small window): there it waits for its button.
+    if (this._filePreviewOutline && this._filePreviewPref('outline') && !this._isFilePreviewOutlineOverlay()) {
+      this._showFilePreviewOutline(true);
+    }
+    const stats = this._filePreviewStatsEl();
+    if (stats) {
+      if (info.truncated) {
+        stats.textContent = '';
+        stats.hidden = true;
+      } else {
+        // Counted on the source, once per load: the same figure in both views.
+        if (info.words === undefined) {
+          info.words = FILE_PREVIEW_STATS_EXTS.has(info.ext) ? countPreviewWords(this.filePreviewContent) : 0;
+        }
+        stats.textContent = info.words ? formatPreviewReadingStats(info.words) : '';
+        stats.hidden = !info.words;
+      }
+    }
+  },
+
+  /**
+   * The footer's word-count span, found by structure rather than by id: the
+   * sanitizer keeps an author's `id`, and the span comes AFTER the rendered
+   * document in tree order, so `getElementById('filePreviewStats')` would
+   * return a heading that a document named that way.
+   */
+  _filePreviewStatsEl() {
+    return (
+      this.$('filePreviewOverlay')?.querySelector?.(
+        ':scope > .file-preview-window > .file-preview-footer > .file-preview-stats'
+      ) || null
+    );
+  },
+
+  // ═══════════════════════════════════════════════════════════════
+  // File Viewer outline and reading view (rendered markdown only)
+  // ═══════════════════════════════════════════════════════════════
+
+  /**
+   * Read the outline off the rendered, sanitized document: never a second
+   * markdown parse. h1..h3 with text, in document order, capped at
+   * FILE_PREVIEW_OUTLINE_MAX_ENTRIES. The document is not touched: no `id`
+   * (a heading named "Settings" must claim nothing in the app's DOM) and no
+   * slug pass (the in-document link resolver assigns its own on a click, and
+   * a render-time pass over thousands of same-named headings is quadratic).
+   * Entries hold the heading nodes, so a click never looks a name up.
+   */
+  _buildFilePreviewOutline(doc) {
+    const list = this.$('filePreviewOutlineList');
+    if (!doc || !list) return;
+    const entries = [];
+    let total = 0;
+    for (const heading of doc.querySelectorAll('h1, h2, h3')) {
+      const text = (heading.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      total += 1;
+      if (entries.length < FILE_PREVIEW_OUTLINE_MAX_ENTRIES) entries.push({ heading, level: Number(heading.tagName[1]), text });
+    }
+    if (entries.length < 2) return;
+    // Indent relative to the shallowest level present, so a document that
+    // starts at h2 does not open with an empty indent.
+    const top = Math.min(...entries.map((e) => e.level));
+    const items = entries.map((entry, index) => {
+      const li = document.createElement('li');
+      li.className = `fp-outline-item fp-outline-depth-${entry.level - top}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fp-outline-link';
+      btn.dataset.index = String(index);
+      // Each entry reads in its own heading's direction, like the document.
+      btn.dir = 'auto';
+      btn.textContent = entry.text;
+      btn.title = entry.text;
+      li.appendChild(btn);
+      return li;
+    });
+    list.replaceChildren(...items);
+    const more = this.$('filePreviewOutlineMore');
+    if (more) more.hidden = total <= entries.length;
+    this._filePreviewOutline = { entries, active: -1, picked: -1 };
+    this._bindFilePreviewOutline();
+  },
+
+  /** One click delegate on the outline list, bound once per page. */
+  _bindFilePreviewOutline() {
+    const list = this.$('filePreviewOutlineList');
+    if (!list || list.dataset.fpOutlineBound === '1') return;
+    list.dataset.fpOutlineBound = '1';
+    list.addEventListener('click', (ev) => {
+      const btn = ev.target.closest?.('button.fp-outline-link');
+      const outline = this._filePreviewOutline;
+      if (!btn || !outline) return;
+      const index = Number(btn.dataset.index);
+      const entry = outline.entries[index];
+      if (!entry) return;
+      this._scrollFilePreviewToHeading(entry.heading);
+      outline.picked = index;
+      this._setFilePreviewOutlineActive(index);
+      // As an overlay it covers the document it just scrolled: get out of the way
+      // and return focus to its toggle button so Escape still closes a docked preview.
+      if (this._isFilePreviewOutlineOverlay()) {
+        this._showFilePreviewOutline(false);
+        this.$('filePreviewOutlineBtn')?.focus?.();
+      }
+    });
+  },
+
+  /**
+   * Put a heading at the top of the preview body. Scrolls the body itself, not
+   * scrollIntoView, which would also scroll every scrollable ancestor (the
+   * docked pane's column, the page). Smooth only for a short hop: across a
+   * long document a smooth scroll was still running more than a second later
+   * (measured: 70,000 px in a 1,600-line file), with the scroll spy walking
+   * the highlight through every heading on the way.
+   */
+  _scrollFilePreviewToHeading(heading) {
+    const body = this.$('filePreviewBody');
+    if (!body || !heading?.isConnected) return;
+    const delta = heading.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const smooth = !calm && Math.abs(delta) <= 2 * body.clientHeight;
+    const top = body.scrollTop + delta;
+    if (typeof body.scrollTo === 'function') body.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+    else body.scrollTop = top;
+  },
+
+  /**
+   * True while the outline is laid out over the document rather than beside it
+   * (the container query in styles.css: a phone, the docked pane, a window
+   * dragged small). Read from the computed style so CSS stays the one place
+   * that decides the breakpoint.
+   */
+  _isFilePreviewOutlineOverlay() {
+    const nav = this.$('filePreviewOutline');
+    if (!nav || typeof getComputedStyle !== 'function') return false;
+    return getComputedStyle(nav).position === 'absolute';
+  },
+
+  _showFilePreviewOutline(open) {
+    const nav = this.$('filePreviewOutline');
+    if (!nav) return;
+    const show = !!open && !!this._filePreviewOutline;
+    nav.hidden = !show;
+    this.$('filePreviewOutlineBtn')?.setAttribute('aria-pressed', String(show));
+    // The spy runs only while there is an outline on screen to update.
+    if (show) this._startFilePreviewOutlineSpy();
+    else this._stopFilePreviewOutlineSpy();
+  },
+
+  /** Outline button: open or close it, remembered per device when it sits beside the document. */
+  toggleFilePreviewOutline() {
+    const nav = this.$('filePreviewOutline');
+    if (!nav || !this._filePreviewOutline) return;
+    const open = nav.hidden;
+    if (!this._isFilePreviewOutlineOverlay()) this._setFilePreviewPref('outline', open);
+    this._keepFilePreviewPlace(() => this._showFilePreviewOutline(open));
+  },
+
+  /** Reading view button: a comfortable line length for the rendered document. */
+  toggleFilePreviewReadingView() {
+    this._setFilePreviewPref('readingView', !this._filePreviewPref('readingView'));
+    this._keepFilePreviewPlace(() => this._updateFilePreviewToolbar('markdown'));
+  },
+
+  /**
+   * Run a change that reflows the rendered document (its width changes) and put the first visible
+   * block back where it was, so the reader keeps their place. Not left to the browser's scroll
+   * anchoring, which not every browser has.
+   */
+  _keepFilePreviewPlace(reflow) {
+    const body = this.$('filePreviewBody');
+    const doc = body?.querySelector?.('.file-preview-md');
+    let anchor = null;
+    let offset = 0;
+    if (body && doc && body.scrollTop > 0) {
+      const bodyTop = body.getBoundingClientRect().top;
+      const CONTAINERS = new Set([
+        'UL',
+        'OL',
+        'LI',
+        'TABLE',
+        'TBODY',
+        'THEAD',
+        'TFOOT',
+        'BLOCKQUOTE',
+        'DIV',
+      ]);
+      let candidate = null;
+      let parent = doc;
+      while (parent) {
+        let hit = null;
+        for (const child of parent.children || []) {
+          const rect = child.getBoundingClientRect();
+          if (rect.bottom > bodyTop) {
+            hit = { child, rect };
+            break;
+          }
+        }
+        if (!hit) break;
+        candidate = hit;
+        parent = CONTAINERS.has(hit.child.tagName) ? hit.child : null;
+      }
+      if (candidate) {
+        anchor = candidate.child;
+        offset = candidate.rect.top - bodyTop;
+      }
+    }
+    reflow();
+    if (anchor && anchor.isConnected) {
+      const delta = anchor.getBoundingClientRect().top - body.getBoundingClientRect().top - offset;
+      body.scrollTop += delta;
+      if (this._filePreviewOutline && !this.$('filePreviewOutline')?.hidden) {
+        this._updateFilePreviewOutlineActive();
+      }
+    }
+  },
+
+  /**
+   * Drop the outline: stop the spy, empty the list, hide it. Runs before every
+   * render and from `_updateFilePreviewToolbar` for any view that is not the
+   * rendered document (a new file, folder stepping, history, edit mode, close),
+   * so no scroll listener outlives the document it watched.
+   */
+  _clearFilePreviewOutline() {
+    this._stopFilePreviewOutlineSpy();
+    this._filePreviewOutline = null;
+    const nav = this.$('filePreviewOutline');
+    if (nav) nav.hidden = true;
+    this.$('filePreviewOutlineList')?.replaceChildren();
+    const more = this.$('filePreviewOutlineMore');
+    if (more) more.hidden = true;
+  },
+
+  /**
+   * Scroll spy: one passive scroll listener on the preview body, coalesced to
+   * one update per frame. Each update is a binary search over the entries'
+   * positions (document order is position order), so a 1000-entry outline
+   * reads about ten rects a frame.
+   */
+  _startFilePreviewOutlineSpy() {
+    this._stopFilePreviewOutlineSpy();
+    const body = this.$('filePreviewBody');
+    if (!body || !this._filePreviewOutline) return;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+    const cancel = typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : clearTimeout;
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = raf(() => {
+        frame = 0;
+        this._updateFilePreviewOutlineActive();
+      });
+    };
+    body.addEventListener('scroll', onScroll, { passive: true });
+    this._filePreviewOutlineSpy = () => {
+      body.removeEventListener('scroll', onScroll);
+      if (frame) cancel(frame);
+      frame = 0;
+    };
+    this._updateFilePreviewOutlineActive();
+  },
+
+  _stopFilePreviewOutlineSpy() {
+    const stop = this._filePreviewOutlineSpy;
+    this._filePreviewOutlineSpy = null;
+    if (stop) stop();
+  },
+
+  /** Mark the entry whose heading is the last one at or above the top of the body. */
+  _updateFilePreviewOutlineActive() {
+    const outline = this._filePreviewOutline;
+    const body = this.$('filePreviewBody');
+    if (!outline || !body) return;
+    const { entries } = outline;
+    const bodyRect = body.getBoundingClientRect();
+    const line = bodyRect.top + FILE_PREVIEW_OUTLINE_SPY_OFFSET;
+    let lo = 0;
+    let hi = entries.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (entries[mid].heading.getBoundingClientRect().top <= line) {
+        found = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    // At the end of the document a heading near the bottom can never reach the
+    // top: the one the user picked stays current while it is on screen.
+    const picked = entries[outline.picked];
+    if (picked && body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+      const rect = picked.heading.getBoundingClientRect();
+      if (rect.top >= bodyRect.top - 1 && rect.top < bodyRect.bottom) found = outline.picked;
+    }
+    this._setFilePreviewOutlineActive(found);
+  },
+
+  _setFilePreviewOutlineActive(index) {
+    const outline = this._filePreviewOutline;
+    const list = this.$('filePreviewOutlineList');
+    if (!outline || !list || outline.active === index) return;
+    outline.active = index;
+    for (const btn of list.querySelectorAll('button.fp-outline-link[aria-current]')) btn.removeAttribute('aria-current');
+    const btn = index >= 0 ? list.querySelector(`button.fp-outline-link[data-index="${index}"]`) : null;
+    if (!btn) return;
+    btn.setAttribute('aria-current', 'location');
+    // Keep the current entry in view inside the outline's own scroller.
+    const nav = this.$('filePreviewOutline');
+    if (!nav || nav.hidden) return;
+    const navRect = nav.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    if (btnRect.top < navRect.top || btnRect.bottom > navRect.bottom) {
+      nav.scrollTop += btnRect.top - navRect.top - (nav.clientHeight - btnRect.height) / 2;
+    }
   },
 
   /**
@@ -5061,11 +5771,13 @@ Object.assign(CodemanApp.prototype, {
     const unresolvable = !!attachmentId && !filePath.startsWith('/');
     // A root-relative ref (`/docs/x.png`) resolves from the workspace root, as on GitHub, or from
     // the top of the worktree outside the workspace that the agent is in (#765).
-    const worktree = this.sessions.get(sessionId)?.outsideWorktree;
+    const session = this.sessions.get(sessionId);
+    const workingDir = typeof session?.workingDir === 'string' ? session.workingDir.replace(/\/+$/, '') : '';
+    const worktree = session?.outsideWorktree;
+    const worktreePath =
+      worktree?.outside === true && typeof worktree.path === 'string' ? worktree.path.replace(/\/+$/, '') : '';
     const rootPrefix =
-      worktree?.outside === true && this._isOutsideWorktreePath(filePath, sessionId)
-        ? `${worktree.path.replace(/\/+$/, '')}/`
-        : '';
+      worktreePath && this._isOutsideWorktreePath(filePath, sessionId) ? `${worktreePath}/` : '';
     // Workspace ref = no scheme, not protocol-relative (//host), not a fragment.
     const isWorkspaceRef = (ref) =>
       !!ref && !/^[a-z][a-z0-9+.-]*:/i.test(ref) && !ref.startsWith('//') && !ref.startsWith('#');
@@ -5074,16 +5786,21 @@ Object.assign(CodemanApp.prototype, {
     // marked percent-encodes destinations (`my image.png` arrives as
     // `my%20image.png`), so decode before the route encodes again, or file-raw
     // looks for a file literally named `my%20image.png`; a malformed escape
-    // keeps the ref as written. `.` and `..` segments are collapsed so the
-    // title reads `README.md`, not `docs/../README.md`; a `..` that climbs
-    // past the start is kept and left for the server to refuse.
-    const resolveRef = (ref) => {
-      let rel = ref.split('#')[0].split('?')[0];
+    // keeps the ref as written.
+    const stripAndDecode = (ref) => {
+      const bare = ref.split('#')[0].split('?')[0];
       try {
-        rel = decodeURIComponent(rel);
+        return decodeURIComponent(bare);
       } catch {
         /* malformed escape: keep the ref as written */
+        return bare;
       }
+    };
+    // `.` and `..` segments are collapsed so the title reads `README.md`, not
+    // `docs/../README.md`; a `..` that climbs past the start is kept and left
+    // for the server to refuse.
+    const resolveRef = (ref) => {
+      const rel = stripAndDecode(ref);
       const parts = [];
       for (const seg of (rel.startsWith('/') ? rootPrefix + rel.slice(1) : dir + rel).split('/')) {
         if (seg === '.' || (seg === '' && parts.length)) continue;
@@ -5091,6 +5808,32 @@ Object.assign(CodemanApp.prototype, {
         else parts.push(seg);
       }
       return parts.join('/');
+    };
+    const isUnderHostDir = (candidate, base) =>
+      !!base && base.startsWith('/') && (candidate === base || candidate.startsWith(`${base}/`));
+    const resolveHostAbsoluteRef = (ref) => {
+      const decoded = stripAndDecode(ref);
+      if (!decoded.startsWith('/')) return null;
+      // Collapse `.`, `..` and repeated slashes before matching the root so
+      // `/tmp/../../etc/passwd` cannot pose as a `/tmp/...` host path.
+      const parts = [];
+      for (const seg of decoded.split('/')) {
+        if (seg === '.' || seg === '') continue;
+        if (seg === '..') {
+          if (parts.length) parts.pop();
+        } else {
+          parts.push(seg);
+        }
+      }
+      const normalized = `/${parts.join('/')}`;
+      if (
+        SPACED_PATH_ROOT.test(normalized) ||
+        isUnderHostDir(normalized, workingDir) ||
+        isUnderHostDir(normalized, worktreePath)
+      ) {
+        return normalized;
+      }
+      return null;
     };
     for (const img of root.querySelectorAll('img[src]')) {
       const src = img.getAttribute('src') || '';
@@ -5111,8 +5854,40 @@ Object.assign(CodemanApp.prototype, {
         a.replaceWith(...a.childNodes);
         continue;
       }
+      // `#L42`, `?plain=1` and a `:42:7` suffix name a spot in the file, not the
+      // file. Cut before decoding, as `_linkifyFilePaths` does, so an encoded `%3A` stays.
+      const ref = href.split('#')[0].split('?')[0].replace(/:\d+(?::\d+)?$/, '');
+      const decoded = stripAndDecode(ref);
+      // A bare `?query` or `:42` names no path (same guard as `_linkifyFilePaths`).
+      if (!decoded) {
+        a.replaceWith(...a.childNodes);
+        continue;
+      }
       a.className = 'rv-path';
-      a.dataset.path = resolveRef(href);
+      // A Markdown destination such as `/docs/guide.md` follows GitHub's
+      // workspace-root convention. A host path such as `/mnt/c/.../clip.wav`
+      // (or a path under this session's workspace or followed worktree) keeps
+      // its leading slash so openFilePreview routes it through workspace reads
+      // or the guarded external attachment flow.
+      const hostPath = resolveHostAbsoluteRef(ref);
+      const workspacePath = resolveRef(ref);
+      const isFolder = decoded.endsWith('/');
+      let folderPath = '';
+      if (isFolder) {
+        // The folder grid accepts absolute paths only (listFolder requires it).
+        const candidate = hostPath || workspacePath;
+        if (candidate.startsWith('/')) folderPath = candidate;
+        else if (workingDir.startsWith('/')) {
+          folderPath = candidate ? resolveLinkedFilePath(candidate, workingDir) : workingDir;
+        }
+        if (folderPath) a.dataset.folder = '1';
+      }
+      a.dataset.path = folderPath || hostPath || workspacePath;
+      // `/data/schema.md` may just as well be the repository's own `data/` folder: keep that
+      // reading for openFilePreview to try when the host has no such file.
+      if (!isFolder && hostPath && this._isExternalPreviewPath(hostPath, sessionId)) {
+        a.dataset.fallbackPath = workspacePath;
+      }
       a.dataset.sessionId = sessionId;
       a.setAttribute('href', '#');
       a.removeAttribute('target');
@@ -5123,7 +5898,8 @@ Object.assign(CodemanApp.prototype, {
   /**
    * Show the toggles that apply to the current view: MD for a markdown file in
    * either view, Page for an HTML file in either view (`'page'` = rendered),
-   * Lines/Wrap for the plain-text view only; `'none'` (loading, image, media,
+   * Lines/Wrap for the plain-text view only, Outline (2+ headings) and Reading
+   * view for the rendered markdown view only; `'none'` (loading, image, media,
    * PDF, edit mode) hides them all.
    */
   _updateFilePreviewToolbar(view) {
@@ -5146,6 +5922,22 @@ Object.assign(CodemanApp.prototype, {
     set('filePreviewPageBtn', view === 'page' || htmlSource, view === 'page');
     set('filePreviewLinesBtn', view === 'text', this._filePreviewPref('lineNumbers'));
     set('filePreviewWrapBtn', view === 'text', this._filePreviewPref('wrap'));
+    // Outline and Reading view belong to the rendered document. Any other view
+    // (source, a new load, edit mode, close) drops the outline and its spy.
+    const markdown = view === 'markdown';
+    if (!markdown) this._clearFilePreviewOutline();
+    set('filePreviewOutlineBtn', markdown && !!this._filePreviewOutline, !this.$('filePreviewOutline')?.hidden);
+    const reading = this._filePreviewPref('readingView');
+    set('filePreviewReadingBtn', markdown, reading);
+    const bodyClasses = this.$('filePreviewBody')?.classList;
+    if (markdown && reading) bodyClasses?.add('fp-reading');
+    else bodyClasses?.remove('fp-reading');
+    // Word count: hidden while nothing textual is on screen (loading, edit mode,
+    // an image, a rendered HTML page); `_renderFilePreviewText` fills it.
+    if (view === 'none' || view === 'page') {
+      const stats = this._filePreviewStatsEl();
+      if (stats) stats.hidden = true;
+    }
   },
 
   /** Mint the sandboxed page URL for an HTML file; null when the server refuses. */
@@ -5197,8 +5989,36 @@ Object.assign(CodemanApp.prototype, {
   // File Viewer edit mode (issue #212 — docs/file-viewer-edit-plan.md)
   // ═══════════════════════════════════════════════════════════════
 
+  /**
+   * Browser prompt before a close, reload or navigation drops unsaved text. Listens only while the
+   * text is dirty: a standing `beforeunload` listener would keep the page out of the back/forward
+   * cache for nothing.
+   */
+  _syncFilePreviewUnloadGuard() {
+    if (!this.filePreviewEdit?.dirty && !this._filePreviewUnloadGuard) return;
+    this._filePreviewUnloadGuard ??= (ev) => {
+      if (!this.filePreviewEdit?.dirty) return;
+      ev.preventDefault();
+      ev.returnValue = true; // older engines ignore preventDefault here
+      // This runs once the prompt is answered. A pop-out announces its close on pagehide only
+      // (_initWindowChannel), so one that stays is normally still marked; say so again, and size the
+      // pane for this window, in case the dashboard took it back while the prompt was open (a paused
+      // page answers no roll-call), or two windows size one PTY.
+      if (this.isSoloWindow) {
+        setTimeout(() => {
+          if (this._soloReleased) return;
+          this._postWindowMessage({ type: 'detached', id: this.soloSessionId });
+          this.sendResize?.(this.soloSessionId, { force: true })?.catch?.(() => {});
+        }, 0);
+      }
+    };
+    if (this.filePreviewEdit?.dirty) window.addEventListener('beforeunload', this._filePreviewUnloadGuard);
+    else window.removeEventListener('beforeunload', this._filePreviewUnloadGuard);
+  },
+
   _resetFilePreviewEdit() {
     this.filePreviewEdit = null;
+    this._syncFilePreviewUnloadGuard?.();
     this.filePreviewEditTarget = null;
     const editBtn = this.$('filePreviewEditBtn');
     if (editBtn) editBtn.hidden = true;
@@ -5281,6 +6101,7 @@ Object.assign(CodemanApp.prototype, {
     const textarea = this.$('filePreviewBody')?.querySelector('textarea.file-preview-editor');
     if (!textarea) return;
     edit.dirty = textarea.value !== edit.original;
+    this._syncFilePreviewUnloadGuard?.();
     const dirtyEl = this.$('filePreviewDirty');
     if (dirtyEl) dirtyEl.hidden = !edit.dirty;
     const saveBtn = this.$('filePreviewSaveBtn');
@@ -5602,7 +6423,7 @@ Object.assign(CodemanApp.prototype, {
         </div>
         <div class="attachment-history-header-actions">
           <button type="button" class="btn-icon-sm" id="attachmentHistoryRefreshBtn" title="Refresh" aria-label="Refresh attachments">&#x21BB;</button>
-          <button type="button" class="btn-icon-sm" id="attachmentHistoryCloseBtn" title="Close" aria-label="Close attachments">&times;</button>
+          <button type="button" class="btn-icon-sm popup-close" id="attachmentHistoryCloseBtn" title="Close" aria-label="Close attachments">&times;</button>
         </div>
       </div>
       <div class="attachment-history-list" id="attachmentHistoryList"></div>
@@ -5908,7 +6729,7 @@ Object.assign(CodemanApp.prototype, {
           <span class="status streaming">streaming</span>
         </div>
         <div class="log-viewer-window-actions">
-          <button onclick="app.closeLogViewerWindow(${escapeHtml(JSON.stringify(windowId))})" title="Close">×</button>
+          <button class="popup-close popup-close--compact" onclick="app.closeLogViewerWindow(${escapeHtml(JSON.stringify(windowId))})" title="Close">×</button>
         </div>
       </div>
       <div class="log-viewer-window-body" id="log-viewer-body-${windowId}">
@@ -6088,7 +6909,7 @@ Object.assign(CodemanApp.prototype, {
         </div>
         <div class="image-popup-actions">
           <button onclick="app.openImageInNewTab(${escapeHtml(JSON.stringify(imageUrl))})" title="Open in new tab">↗</button>
-          <button onclick="app.closeImagePopup(${escapeHtml(JSON.stringify(imageId))})" title="Close">×</button>
+          <button class="popup-close popup-close--compact" onclick="app.closeImagePopup(${escapeHtml(JSON.stringify(imageId))})" title="Close">×</button>
         </div>
       </div>
       <div class="image-popup-body">
@@ -6827,6 +7648,7 @@ Object.assign(CodemanApp.prototype, {
       const query = [];
       for (let i = 0; i < wanted.length; i += 2) if (wanted[i + 1] === true) query.push(`${wanted[i]}=1`);
       const res = await fetch('/api/system/stats' + (query.length ? '?' + query.join('&') : ''), {
+        headers: { 'X-Requested-With': 'fetch' },
         signal:
           typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
             ? AbortSignal.timeout(8000)

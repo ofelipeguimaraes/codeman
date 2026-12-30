@@ -7,7 +7,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -109,5 +109,47 @@ describe('collectWorkspaceSignals', () => {
     expect(signals?.statusShort).toContain('b.txt');
     expect(signals?.recentCommits).toContain('first commit');
     expect(signals?.hasChangesets).toBe(true);
+  });
+
+  it('never starts what the config of the repository or of a submodule names', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rmm-fsmon-'));
+    const git = (cwd: string, ...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.email=t@example.com', '-c', 'user.name=T', '-c', 'protocol.file.allow=always', ...args],
+        {
+          cwd,
+          stdio: 'pipe',
+        }
+      );
+    const lib = join(dir, 'lib');
+    const main = join(dir, 'main');
+    mkdirSync(lib);
+    mkdirSync(main);
+    git(lib, 'init', '-b', 'main');
+    writeFileSync(join(lib, 'a.txt'), 'one');
+    git(lib, 'add', 'a.txt');
+    git(lib, 'commit', '-m', 'lib');
+    git(main, 'init', '-b', 'main');
+    git(main, 'submodule', 'add', lib, 'sub');
+    git(main, 'commit', '-m', 'with submodule');
+    // fsmonitor in the repository itself, a clean filter in the submodule's own git folder.
+    const script = (marker: string): string => {
+      const file = join(dir, `${marker}.sh`);
+      writeFileSync(file, `#!/bin/sh\ntouch '${join(dir, marker)}'\ncat\n`, { mode: 0o755 });
+      return file;
+    };
+    const ran = () => [existsSync(join(dir, 'fsmonitor-ran')), existsSync(join(dir, 'filter-ran'))];
+    const sub = join(main, 'sub');
+    git(main, 'config', 'core.fsmonitor', script('fsmonitor-ran'));
+    git(sub, 'config', 'filter.planted.clean', script('filter-ran'));
+    writeFileSync(join(sub, '.gitattributes'), '* filter=planted\n');
+    writeFileSync(join(sub, 'a.txt'), 'two');
+
+    expect((await collectWorkspaceSignals(main))?.branch).toBe('main');
+    expect(ran()).toEqual([false, false]);
+    // The plants work: plain git status starts both.
+    git(main, 'status', '--short');
+    expect(ran()).toEqual([true, true]);
   });
 });

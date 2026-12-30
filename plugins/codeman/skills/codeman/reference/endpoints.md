@@ -30,8 +30,11 @@ no bearer token and no login endpoint for session control. The hook-secret bypas
 (`X-Codeman-Hook-Secret`) covers `POST /api/hook-event` and `POST /api/status-telemetry`
 only and can never drive a session.
 
-**The 401 is plain text.** It is the literal body `Unauthorized` with a
-`WWW-Authenticate: Basic realm="Codeman"` header, not the JSON envelope, so `jq` dies
+**The 401 is plain text.** It is the literal body `Unauthorized`, with a
+`WWW-Authenticate: Basic realm="Codeman"` header on top-level navigations and
+clients that send none of these headers, such as curl (plain `401` without it on requests
+with a non-`navigate` `Sec-Fetch-Mode`, non-empty `X-Requested-With`, or `Accept`
+containing `text/event-stream`), not the JSON envelope, so `jq` dies
 with a parse error and `.errorCode` is simply absent (see
 [symptom 6](#6-jq-parse-error-instead-of-an-errorcode)). Ten failed attempts from one
 IP then get a plain-text `429 Too Many Requests` with `Retry-After`, decaying over 15
@@ -129,7 +132,8 @@ Every JSON response: `{"success":true,"data":…}` or
 
 ⚠️ **The guards that run before any handler answer in PLAIN TEXT, not this envelope**,
 so `jq` reports a parse error and `.errorCode` is simply absent. All of them:
-`401 Unauthorized` (Basic auth, carries `WWW-Authenticate`), `401 Unauthorized: hook
+`401 Unauthorized` (Basic auth; carries `WWW-Authenticate` on navigations and
+for clients like curl, omitted on browser background requests), `401 Unauthorized: hook
 secret required`, `403 Forbidden: host not allowed` (Host allowlist), `403 Forbidden:
 cross-site request blocked` (Origin/CSRF guard), the auth rate limiter's
 `429 Too Many Requests` (with `Retry-After`; distinct from the JSON `RATE_LIMITED`
@@ -291,7 +295,7 @@ than into an existing checkout.
 | create a session in an arbitrary directory (no case, **no PTY**, id at `.data.session.id`) | `POST /api/v1/sessions`, then `POST /api/v1/sessions/:id/interactive` or `.../shell` to start it, see [Starting a worker](#starting-a-worker) |
 | send input | `POST /api/v1/sessions/:id/input` |
 | **read a worker's answer** (claude/codex/deepseek) | `GET /api/v1/sessions/:id/last-response` → `.data.{text,timestamp}`, clean transcript text, no TUI noise. ⚠️ **Poll it**, see [symptom 7](#7-last-response-returns-an-empty-string-right-after-stop) |
-| read the whole conversation | `GET /api/v1/sessions/:id/last-response?context=full` → `.data.messages[]`. ⚠️ **Only `{role,text}` is present for every mode.** `kind`/`label` come from claude (`prompt`/`response`), deepseek and the pane parser (which also emit `status`/`tool`) but NOT from codex; `timestamp` from claude and codex but not deepseek/pane; `turn` and `queued:true` (a prompt typed while the agent was working) from claude only. `.data.text` is unchanged by `context=full` — it stays the last assistant message, never `messages[-1]` |
+| read the whole conversation | `GET /api/v1/sessions/:id/last-response?context=full` → `.data.messages[]`. ⚠️ **Only `{role,text}` is present for every mode.** `kind`/`label` come from claude (`prompt`/`response`), deepseek and the pane parser (which also emit `status`/`tool`) but NOT from codex; `timestamp` from claude and codex but not deepseek/pane; `turn`, `queued:true` (a prompt typed while the agent was working) and `shellOutput:true` (the output of a `!` command the user ran: role `assistant`, but not the worker's words) from claude only. `.data.text` is unchanged by `context=full` — it stays the last assistant message, never `messages[-1]` |
 | read the last **answered turn** (claude only) | `GET /api/v1/sessions/:id/last-response?context=turn` → `.data.messages[]` holds every assistant message of the most recent turn that has one (the whole answer, not just its final row); `.data.text` is still the last assistant row. Other modes answer `text` only, with no `messages` |
 | read terminal (tail is in **BYTES**, raw ANSI) | `GET /api/v1/sessions/:id/terminal?tail=3000` → `.data.terminalBuffer`, for *diagnosis* (unsubmitted prompt?), not for reading answers |
 | full tmux scrollback (context bomb; post-mortems only) | `GET /api/v1/sessions/:id/terminal?full=1` |
@@ -300,7 +304,7 @@ than into an existing checkout.
 | the case's intent profile (Read My Mind: user goals + recent real prompts) | `GET /api/v1/sessions/:id/intent` → `.data.intent.{goals,recentPrompts}` (empty with `updatedAt: 0` until something is recorded) |
 | replace the user-goals text on the case's intent profile | `PUT /api/v1/sessions/:id/intent` body `{"goals":"…"}` (≤ 8192 chars, strict schema; REPLACES the text, read + merge first) |
 | forget the case's intent profile (only when the user asks) | `DELETE /api/v1/sessions/:id/intent` → `.data.deleted` |
-| predict the user's next prompt (Read My Mind; claude-mode only, 5-90 s, costs real tokens) | `POST /api/v1/sessions/:id/readmymind` body `{}` (rethink: `{"steer":"…","rejected":["…"]}`) → `.data.suggestions[].{prompt,why,kind}`, suggestions are PROPOSALS; never send one to a session unless the user asked. 409 = one already running; 400 = non-claude mode |
+| predict the user's next prompt (Read My Mind; claude-mode or Codex sessions only, 5-90 s, costs real tokens) | `POST /api/v1/sessions/:id/readmymind` body `{}` (rethink: `{"steer":"…","rejected":["…"]}`) → `.data.suggestions[].{prompt,why,kind}`, suggestions are PROPOSALS; never send one to a session unless the user asked. 409 = one already running; 400 = neither claude nor Codex |
 | server status / version | `GET /api/v1/status` → `.data.version` |
 | delete one session (yours only, via `delete_session`) | `DELETE /api/v1/sessions/:id`, never call it bare; the fail-closed helper in SKILL.md is the only self-protection that exists. Answers `{"success":true,"data":{}}`: an **empty** body is the success signal, there is nothing to read back |
 

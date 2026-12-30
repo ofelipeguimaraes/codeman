@@ -2873,17 +2873,6 @@ html[data-tab-orientation='vertical'].tab-rail-compact
   background: rgba(255, 255, 255, 0.1);
 }
 
-.session-tab.new-tab {
-  padding: 0.35rem 0.5rem;
-  color: var(--text-muted);
-  font-size: 1rem;
-  font-weight: 300;
-}
-
-.session-tab.new-tab:hover {
-  color: var(--green);
-}
-
 /* Tab alerts: a STEADY red/yellow base with a pulse breathing on top.
    ⚠ The original animation swung background AND border to transparent at its
    0%/100% keyframes, so for roughly half of every cycle an alerted tab was
@@ -3911,6 +3900,16 @@ html[data-session-list='sidebar'][data-sidebar='expanded'] .session-sidebar .tab
 html[data-tab-orientation='vertical']:not(.tab-rail-compact) .tab-rail .tab-name-row > .tab-actions > .tab-more,
 html[data-tab-orientation='vertical'].tab-rail-compact .session-tab.active > .tab-actions > .tab-more {
   display: inline-flex;
+}
+
+/* The header strip: only the active tab of a session that can be retitled, and only while
+   Retitle session is on (tabs-show-retitle, settings-ui.js). Never on a phone, where the
+   active tab's label reserve is sized for gear and close (mobile.css, mobile-tab-tap-zones). */
+@media (min-width: 769px) {
+  html.tabs-show-retitle .header .session-tab.active.tab-can-retitle > .tab-actions > .tab-more {
+    display: inline-flex;
+    width: 1.5rem;
+  }
 }
 
 .session-tab:hover > .tab-actions > .tab-more,
@@ -8516,6 +8515,21 @@ html[data-skin="og"] .welcome-primary:hover {
   max-width: 340px;
 }
 
+/* Longer than a laptop screen: without a height of its own its header, with the close button, was off the top. */
+@media (min-width: 600px) {
+  :is(#helpModal, #shortcutOverlayModal) > .modal-content {
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  :is(#helpModal, #shortcutOverlayModal) .modal-body {
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
 .modal-content.modal-lg {
   max-width: 540px;
   max-height: 85vh;
@@ -12928,9 +12942,36 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
 .file-tree-delete:hover {
   color: #ef5350;
 }
+.file-tree-rename,
+.file-tree-mkdir,
+.file-tree-upload {
+  display: none;
+  margin-left: 2px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: #888;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.file-tree-item:hover .file-tree-rename,
+.file-tree-item:hover .file-tree-mkdir,
+.file-tree-item:hover .file-tree-upload {
+  display: inline;
+}
+.file-tree-rename:hover,
+.file-tree-mkdir:hover,
+.file-tree-upload:hover {
+  color: #4fc3f7;
+}
 /* A touch screen has no hover, so the row's buttons stay visible there: otherwise the first tap
    on a row opens the preview and the buttons never show. */
 @media (hover: none) {
+  .file-tree-upload,
+  .file-tree-mkdir,
+  .file-tree-rename,
   .file-tree-download,
   .file-tree-delete {
     display: inline;
@@ -12993,6 +13034,7 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
 
   body:has(.main:not(.tiles-active, .webview-active) > .terminal-wrap) #filePreviewDockBtn {
     display: inline-flex;
+    align-items: center;
   }
 
   .main:not(.tiles-active, .webview-active) > .file-preview-overlay.is-docked {
@@ -13187,6 +13229,52 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
   height: 94vh !important;
 }
 
+/* File preview tab (`/file-preview`, app.js _initFilePreviewPage). The server sets
+   `html.file-preview-page` before first paint, so nothing of the dashboard shows:
+   only the preview (and the folder grid a folder link opens) remain, the preview
+   filling the tab. Its window controls (close, expand, dock, open in new tab, the
+   resize grip) would only leave an empty page or open the tab again. The
+   dashboard's own layers outside .app go too: the parked Approvals drawer casts
+   its shadow into the page from off screen. Toasts stay. */
+html.file-preview-page .app > :not(#filePreviewOverlay, #folderGridOverlay),
+html.file-preview-page body > :is(.loading-skeleton, .skip-link, #lifecycleWindow, #connectionLines, #offlineOverlay, #approvalsDrawer) {
+  display: none !important;
+}
+
+html.file-preview-page .file-preview-overlay {
+  background: var(--bg-dark);
+  padding: 0;
+}
+
+/* The preview cannot close in its own tab, so a folder grid opened from it
+   (Show folder, a folder link) goes over it instead of under it. */
+html.file-preview-page .folder-grid-overlay {
+  z-index: 5110;
+}
+
+html.file-preview-page .file-preview-overlay.visible {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+html.file-preview-page .file-preview-window,
+html.file-preview-page .file-preview-window.expanded {
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: none;
+  max-height: none;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html.file-preview-page :is(#filePreviewCloseBtn, #filePreviewExpandBtn, #filePreviewDockBtn, #filePreviewDetachBtn, #filePreviewResize) {
+  display: none !important;
+}
+
 /* Corner grip (panels-ui.js _bindFilePreviewResize). The window is centred, so a
    drag moves both edges: the handler doubles the pointer delta to keep the corner
    under the pointer. Only phones hide it (with Expand, mobile.css under 600px), since
@@ -13248,11 +13336,119 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
   letter-spacing: 0.02em;
 }
 
+/* Body and outline side by side. The outline sits at the inline start and
+   scrolls on its own; nothing here is positioned above the window's content,
+   so it stays inside the preview's own stacking (no z-index of its own beyond
+   the overlay mode below, which is local to this box). */
+.file-preview-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  container: file-preview-main / inline-size;
+}
+
 .file-preview-body {
   flex: 1;
+  min-width: 0;
   overflow: auto;
   padding: 0;
   background: var(--bg-dark);
+}
+
+/* ---- File Viewer outline (rendered markdown, panels-ui.js) ---- */
+
+.file-preview-outline {
+  flex: 0 0 clamp(180px, 24%, 280px);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 0.25rem;
+  background: var(--bg-input);
+  border-inline-end: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.file-preview-outline[hidden] {
+  display: none;
+}
+
+.file-preview-outline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fp-outline-link {
+  display: block;
+  width: 100%;
+  padding-block: 0.25rem;
+  padding-inline: 0.5rem;
+  border: 0;
+  border-inline-start: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  line-height: 1.35;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fp-outline-depth-1 .fp-outline-link {
+  padding-inline-start: 1.25rem;
+}
+
+.fp-outline-depth-2 .fp-outline-link {
+  padding-inline-start: 2rem;
+}
+
+.fp-outline-link:hover {
+  color: var(--text);
+  background: var(--bg-hover, rgba(255, 255, 255, 0.08));
+}
+
+.fp-outline-link:focus-visible {
+  outline: 2px solid var(--accent, #4ea1ff);
+  outline-offset: -2px;
+}
+
+.fp-outline-link[aria-current] {
+  color: var(--accent, #4ea1ff);
+  border-inline-start-color: var(--accent, #4ea1ff);
+}
+
+.file-preview-outline-more {
+  margin: 0.5rem 0.5rem 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+/* Too narrow to share (a phone, the docked pane, a window dragged small): the
+   outline lies over the start of the document instead of squeezing it, and
+   closes when an entry is picked. The width comes from the container, not the
+   viewport, so the docked pane on a wide screen gets this too. */
+@container file-preview-main (max-width: 719px) {
+  .file-preview-outline {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 1;
+    width: min(85%, 300px);
+    box-shadow: var(--elevated-shadow);
+  }
+}
+
+/* ---- File Viewer reading view: a comfortable measure for the document ----
+   Off by default: the document otherwise reflows to fill the window (see the
+   rendered markdown block below). */
+.file-preview-body.fp-reading > .file-preview-md {
+  max-width: calc(72ch + 2.5rem);
+  margin-inline: auto;
+  line-height: 1.7;
 }
 
 .file-preview-body pre {
@@ -13358,11 +13554,23 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
 }
 
 .file-preview-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
   padding: 0.35rem 0.75rem;
   font-size: 0.7rem;
   color: var(--text-muted);
   border-top: 1px solid var(--border);
   flex-shrink: 0;
+}
+
+/* Word count and reading time, at the end of the footer row. */
+.file-preview-stats {
+  margin-inline-start: auto;
+}
+
+.file-preview-stats[hidden] {
+  display: none;
 }
 
 /* ---- File Viewer edit mode (issue #212) ---- */
@@ -17965,8 +18173,8 @@ html:not([data-skin="og"]) {
    asking a question, and the user can ignore it. See reboot-restore-ui.js. */
 .reboot-restore-banner {
   display: flex;
-  align-items: center;
-  gap: 0.6rem;
+  flex-direction: column;
+  gap: 0.35rem;
   padding: 0.45rem 1rem;
   background: linear-gradient(90deg, #b45309, #92400e);
   border-bottom: 1px solid rgba(0, 0, 0, 0.35);
@@ -17976,6 +18184,18 @@ html:not([data-skin="og"]) {
   letter-spacing: 0.01em;
   flex-shrink: 0;
   z-index: 1250;
+}
+
+.reboot-restore-banner-row {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.reboot-restore-banner-accept[hidden] + .reboot-restore-banner-dismiss {
+  margin-left: auto;
 }
 
 .reboot-restore-banner[hidden] {
@@ -18027,6 +18247,28 @@ html:not([data-skin="og"]) {
 .reboot-restore-banner-accept:hover,
 .reboot-restore-banner-dismiss:hover {
   background: rgba(255, 255, 255, 0.24);
+}
+
+.reboot-restore-skipped {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 0.1rem 1.55rem 0.15rem;
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 500;
+}
+
+.reboot-restore-skipped[hidden] {
+  display: none;
+}
+
+.reboot-restore-skipped-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
 }
 
 .reboot-restore-banner-accept:disabled {
@@ -18939,19 +19181,13 @@ html[data-tab-orientation='vertical'] .home-sessions {
   transform: scale(0.97);
 }
 
-/* `.modal-close` ships as a bare 1.5rem glyph with no box — fine in a plain
-   modal header, but inside the tray it needs the same footprint as Save. */
+/* Beside Save in the tray. The size comes from popup-close.css, as for every popup. */
 :is(#appSettingsModal, #sessionOptionsModal, #createCaseModal) .set-head-actions .modal-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 9px;
-  font-size: 1.2rem;
-  color: var(--text-dim);
-  background: transparent;
+  color: var(--text);
+  background: var(--bg-hover);
   transition:
     background 0.15s ease,
     color 0.15s ease,
@@ -20759,16 +20995,26 @@ html[data-tab-orientation='vertical'] .tab-rail .tab-cluster.tab-filtered-out {
   display: none !important;
 }
 
-/* The box reuses .session-sidebar-filter / -input; this only adds the clear
-   button over its right edge and the "No sessions match" line. */
+/* Keep the clear button anchored to the input field even when a sibling
+   control sits beside it inside .tab-rail-search. */
 .tab-rail-search {
-  position: relative;
   /* Clear of the 16px resize handle on the rail's right edge. */
   padding-right: calc(0.25rem + 16px);
 }
 
+.tab-rail-search-field {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .tab-rail-search .session-sidebar-filter-input {
-  padding-right: 1.6rem;
+  display: block;
+  min-height: 26px;
+}
+
+.tab-rail-search-field:has(.tab-rail-search-clear:not([hidden])) .session-sidebar-filter-input {
+  padding-inline-end: 30px;
 }
 
 /* The native WebKit clear glyph would sit under ours. */
@@ -20779,16 +21025,19 @@ html[data-tab-orientation='vertical'] .tab-rail .tab-cluster.tab-filtered-out {
 .tab-rail-search-clear {
   position: absolute;
   top: 50%;
-  right: calc(0.45rem + 16px);
-  width: 1.2rem;
-  height: 1.2rem;
+  inset-inline-end: 2px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   padding: 0;
   transform: translateY(-50%);
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--text-dim);
-  font-size: 0.95rem;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
   line-height: 1;
   cursor: pointer;
 }
@@ -20796,7 +21045,6 @@ html[data-tab-orientation='vertical'] .tab-rail .tab-cluster.tab-filtered-out {
 .tab-rail-search-clear:hover,
 .tab-rail-search-clear:focus-visible {
   background: var(--control-bg-hover);
-  color: var(--text);
 }
 
 .tab-rail-search-clear[hidden],
@@ -23108,18 +23356,13 @@ html:is([data-skin="paper-gray"], [data-skin="catppuccin-latte"], [data-skin="ro
   flex-shrink: 0;
 }
 
-/* App Settings' close button: a 30px box, not the bare glyph of a plain modal. */
+/* App Settings' close button. Its size, like every popup's, comes from popup-close.css. */
 .local-model-window > .modal-header .modal-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 9px;
-  font-size: 1.2rem;
-  color: var(--text-dim);
-  background: transparent;
+  color: var(--text);
+  background: var(--bg-hover);
   transition:
     background 0.15s ease,
     color 0.15s ease,
@@ -29152,6 +29395,15 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
   display: none;
 }
 
+.chat-view-conversation {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
 .chat-view-scroll {
   flex: 1;
   min-height: 0;
@@ -29279,6 +29531,7 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
 }
 
 .chat-view-composer {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -29291,6 +29544,61 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
 
 .chat-view-composer:focus-within {
   border-color: rgba(var(--accent-rgb), 0.6);
+}
+
+/* The `/` menu, above the message box and as wide as it. */
+.chat-view-slash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 2;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.chat-view-slash[hidden] {
+  display: none;
+}
+
+.chat-view-slash-item {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.chat-view-slash-item:hover {
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.chat-view-slash-item--active,
+.chat-view-slash-item--active:hover {
+  background: rgba(var(--accent-rgb), 0.16);
+}
+
+.chat-view-slash-name {
+  flex: none;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chat-view-slash-desc {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chat-view-input {
@@ -29335,6 +29643,18 @@ html.reading-pane-shown .toolbar :is(#voiceInputBtn, #voiceInputBtnMobile, .btn-
 
 .chat-view-btn[hidden] {
   display: none;
+}
+
+.chat-view-jump {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  z-index: 1;
+  height: 44px;
+  border-radius: 22px;
+  background: var(--bg-card);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 .chat-view-btn:hover:not(:disabled) {

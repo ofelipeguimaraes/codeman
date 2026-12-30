@@ -527,6 +527,8 @@ Object.assign(CodemanApp.prototype, {
     this._renderFaviconPicker(settings);
     document.getElementById('appSettingsClaudeMdPath').value = settings.defaultClaudeMdPath || '';
     document.getElementById('appSettingsDefaultDir').value = settings.defaultWorkingDir || '';
+    document.getElementById('appSettingsCustomLinkSchemes').value =
+      window.CodemanCustomLinks?.normalize(settings.customLinkSchemes ?? [])?.join(', ') ?? '';
     // Use device-aware defaults for display settings (mobile has different defaults)
     const defaults = this.getDefaultSettings();
     document.getElementById('appSettingsRalphEnabled').checked = settings.ralphTrackerEnabled ?? defaults.ralphTrackerEnabled ?? false;
@@ -569,6 +571,12 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsAgentInboxPersist').checked = settings.agentInboxPersistEnabled === true;
     // Experimental agent coordination (inspect/stage/submit routes): synced, default OFF.
     document.getElementById('appSettingsAgentCoordination').checked = settings.agentCoordinationEnabled === true;
+    // Files panel upload (POST /api/sessions/:id/files/upload): synced, default OFF.
+    // Files panel rename + new folder: synced, default ON (absent = on, as the server reads it).
+    document.getElementById('appSettingsFilesPanelManage').checked = settings.filesPanelManageEnabled !== false;
+    document.getElementById('appSettingsFilesPanelUpload').checked = settings.filesPanelUploadEnabled === true;
+    // Experimental retitle session route + tab menu item: synced, default OFF.
+    document.getElementById('appSettingsRetitleSession').checked = settings.retitleSessionEnabled === true;
     // Custom Model Endpoint Profiles: synced, default OFF. The toggle governs both
     // the Run-menu picker's generated entries and this settings panel's visibility;
     // the endpoint list itself is server state, loaded on demand below.
@@ -2007,7 +2015,7 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Settings → System → Diagnostics: run `codeman doctor` on the server (GET /api/doctor) and list
+   * Settings > System > Diagnostics: run `codeman doctor` on the server (GET /api/doctor) and list
    * each tool. Built with DOM nodes and textContent: paths and versions come from the host.
    */
   async runDoctor() {
@@ -2028,7 +2036,7 @@ Object.assign(CodemanApp.prototype, {
         say(body?.error || 'The check failed.');
         return;
       }
-      const { tools, summary, platform } = body.data;
+      const { tools, summary, platform, tmux } = body.data;
       const glyph = { ok: '✓', missing: '✗', outdated: '!', error: '!', skipped: '–' };
       const list = document.createElement('ul');
       list.style.margin = '0';
@@ -2051,7 +2059,8 @@ Object.assign(CodemanApp.prototype, {
           p.textContent = t.path;
           li.append(p);
         }
-        if (t.status === 'missing' && t.installHint) {
+        // An `error` row carries a hint too: installed, but the service cannot find it.
+        if ((t.status === 'missing' || t.status === 'error') && t.installHint) {
           const h = document.createElement('div');
           h.textContent = `Install: ${t.installHint}`;
           li.append(h);
@@ -2063,10 +2072,64 @@ Object.assign(CodemanApp.prototype, {
         `${summary.ok} ok · ${summary.requiredMissing} required missing · ${summary.optionalMissing} optional missing` +
         ` (${platform.environment})`;
       out.replaceChildren(head, list);
+      if (tmux?.client && Array.isArray(tmux.servers)) {
+        out.insertBefore(this._renderTmuxInventory(tmux), list);
+      }
       out.style.display = 'block';
     } finally {
       if (btn) btn.disabled = false;
     }
+  },
+
+  _renderTmuxInventory(tmux) {
+    // #doctorResult is data-i18n-skip (host-supplied text), so the fixed labels are translated here.
+    const t = (text) => window.codemanT?.(text) ?? text;
+    const section = document.createElement('section');
+    const heading = document.createElement('h4');
+    heading.textContent = t('tmux runtime');
+    const list = document.createElement('dl');
+    const labeledValue = (element, label, value) => {
+      element.append(document.createTextNode(t(label)));
+      if (value !== undefined) {
+        const detail = document.createElement('code');
+        detail.textContent = value;
+        element.append(' ', detail);
+      }
+    };
+    const addEntry = (label, value) => {
+      const title = document.createElement('dt');
+      labeledValue(title, label, value);
+      const entry = document.createElement('dd');
+      list.append(title, entry);
+      return entry;
+    };
+    const addDetail = (entry, label, value) => {
+      const line = document.createElement('div');
+      labeledValue(line, label, value);
+      entry.append(line);
+    };
+    const addBinary = (entry, binary) => {
+      addDetail(entry, 'Executable:', binary.path);
+      if (binary.buildDate) addDetail(entry, 'Build date:', binary.buildDate);
+      else addDetail(entry, 'Build date unavailable');
+      if (binary.modifiedAt) addDetail(entry, 'File modified:', binary.modifiedAt);
+    };
+    const destination = addEntry('New sessions:', tmux.destinationSocket);
+    if (tmux.client.version) addDetail(destination, 'Installed version:', tmux.client.version);
+    else addDetail(destination, 'Version unavailable');
+    addBinary(destination, tmux.client);
+    for (const server of tmux.servers) {
+      const entry = addEntry('Socket:', server.socket);
+      if (server.version) addDetail(entry, 'Server version:', server.version);
+      else addDetail(entry, server.status === 'not running' ? 'Server is not running' : 'Server status unavailable');
+      if (server.paneCount !== undefined) addDetail(entry, 'Panes:', server.paneCount);
+      if (server.versionMismatch) addDetail(entry, 'Version mismatch: running server differs from the installed client.');
+      if (server.pid) addDetail(entry, 'Server PID:', server.pid);
+      if (server.startedAt) addDetail(entry, 'Server started:', server.startedAt);
+      if (server.binary) addBinary(entry, server.binary);
+    }
+    section.append(heading, list);
+    return section;
   },
 
   _setUpdateResult(html) {
@@ -3104,7 +3167,8 @@ Object.assign(CodemanApp.prototype, {
 
   openLifecycleLog() {
     const win = document.getElementById('lifecycleWindow');
-    win.style.display = 'block';
+    // A column, so the rows take what the header leaves: its height differs per device.
+    win.style.display = 'flex';
     // Reset transform so it appears centered initially
     if (!win._dragInitialized) {
       win.style.left = '50%';
@@ -3366,7 +3430,11 @@ Object.assign(CodemanApp.prototype, {
     // WebGL toggle: default ON (desktop), so only an explicit stored false counts
     // as "previously off" — used below to detect a real OFF→ON flip.
     const _prevWebglEnabled = (_prev.webglRendererEnabled ?? true) === true;
+    const schemeInput = document.getElementById('appSettingsCustomLinkSchemes');
+    const schemeEntries = (schemeInput?.value ?? '').split(',').map((value) => value.trim()).filter(Boolean);
+    const customLinkSchemes = schemeEntries.length ? window.CodemanCustomLinks?.normalize(schemeEntries) : [];
     const settings = {
+      customLinkSchemes,
       displayName: window.CodemanI18n?.normalizeDisplayName(
         document.getElementById('appSettingsDisplayName').value
       ) || 'Codeman',
@@ -3411,6 +3479,9 @@ Object.assign(CodemanApp.prototype, {
       ...this._configBackupRetentionPayload(_prev),
       agentInboxPersistEnabled: document.getElementById('appSettingsAgentInboxPersist').checked,
       agentCoordinationEnabled: document.getElementById('appSettingsAgentCoordination').checked,
+      filesPanelUploadEnabled: document.getElementById('appSettingsFilesPanelUpload')?.checked ?? (_prev.filesPanelUploadEnabled === true),
+      filesPanelManageEnabled: document.getElementById('appSettingsFilesPanelManage')?.checked ?? (_prev.filesPanelManageEnabled !== false),
+      retitleSessionEnabled: document.getElementById('appSettingsRetitleSession')?.checked ?? (_prev.retitleSessionEnabled === true),
       readMyMindEnabled: document.getElementById('appSettingsReadMyMind').checked,
       ultracodeFloatingWindows: document.getElementById('appSettingsUltracodeFloatingWindows').checked,
       showMultiMonitorButton: document.getElementById('appSettingsShowMultiMonitorButton').checked,
@@ -3534,6 +3605,13 @@ Object.assign(CodemanApp.prototype, {
     if (this._readSettingsFormOnce === true) {
       this._readSettingsFormOnce = false;
       return settings;
+    }
+
+    if (!customLinkSchemes) {
+      const message = 'Enter up to 20 valid desktop link schemes. Use 1 to 32 characters, starting with a letter, and exclude reserved schemes.';
+      this.showToast(window.CodemanI18n?.t(message) ?? message, 'error');
+      schemeInput?.focus();
+      return;
     }
 
     // SettingsUpdateSchema is .strict() and checks codexModel with this same
@@ -4612,8 +4690,9 @@ Object.assign(CodemanApp.prototype, {
    * ⚠️ GET /api/clis deliberately excludes discovery/launch (Phase 2's own
    * scope), so an edit cannot be pre-filled with the entry's existing binary
    * or argv — those two fields start blank and must be re-entered, since the
-   * update endpoint (PUT /api/clis/custom/:id) replaces the whole launch
-   * spec rather than patching it. id/label/badge DO come from the list row.
+   * update endpoint (PUT /api/clis/custom/:id) replaces the binaries and the
+   * launch variants with what is sent (it keeps every field the form does
+   * not show). id/label/badge DO come from the list row.
    */
   openCliCustomForm(editId) {
     const form = document.getElementById('cliCustomForm');
@@ -4895,7 +4974,7 @@ Object.assign(CodemanApp.prototype, {
     // merge then persists, which would freeze a 2-in-1's first-load posture
     // into a stored value. Every reader resolves the absent key through a
     // fresh getDefaultSettings() (?? defaults.showTileGridButton ?? true).
-    const defaults = { ...this.getDefaultSettings() };
+    const defaults = { customLinkSchemes: [], ...this.getDefaultSettings() };
     delete defaults.showTileGridButton;
     this._cachedAppSettings = defaults;
     return this._cachedAppSettings;
@@ -5232,6 +5311,8 @@ Object.assign(CodemanApp.prototype, {
   applyHeaderVisibilitySettings() {
     const settings = this.loadAppSettingsFromStorage();
     const defaults = this.getDefaultSettings();
+    // Files panel upload (synced, default OFF) and new folder (synced, default ON): the header's buttons follow.
+    this._syncFileBrowserUploadButton?.();
 
     document.documentElement.dataset.headerBrand = this._headerBrandMode(settings);
     const welcomeSlogan = document.getElementById('welcomeSlogan');
@@ -5280,6 +5361,9 @@ Object.assign(CodemanApp.prototype, {
         this.updateMobileCaseLabel?.(previous);
       }
     }
+    // The strip's "⋯" exists for Retitle session only, so it follows that synced setting; which
+    // tabs qualify is the row's own `tab-can-retitle` class (_canRetitleSession).
+    document.documentElement.classList.toggle('tabs-show-retitle', settings.retitleSessionEnabled === true);
     const compactHeader = MobileDetection.getDeviceType() !== 'desktop';
     const showFontControls = compactHeader ? false : (settings.showFontControls ?? defaults.showFontControls ?? false);
     const showSystemStats = compactHeader ? false : (settings.showSystemStats ?? defaults.showSystemStats ?? true);
@@ -5914,6 +5998,7 @@ Object.assign(CodemanApp.prototype, {
         // installs that had saved `false` (agent-skill-default-migration.ts).
         if (!('agentSkillEnabled' in appSettings)) delete merged.agentSkillEnabled;
         merged.showSessionTabSettingsButton = appSettings.showSessionTabSettingsButton === true;
+        if (!('customLinkSchemes' in appSettings)) delete merged.customLinkSchemes;
         this.saveAppSettingsToStorage(merged);
         this._applyServerCaseSettings?.(settings);
 

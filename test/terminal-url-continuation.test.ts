@@ -526,6 +526,7 @@ describe('native OSC 8 terminal URLs', () => {
     const confirm = vi.fn(() => true);
     const context = vm.createContext({
       console,
+      URL: globalThis.URL,
       CodemanApp: class CodemanApp {},
       document: { addEventListener: vi.fn() },
       window: { addEventListener: vi.fn(), removeEventListener: vi.fn(), confirm },
@@ -537,19 +538,34 @@ describe('native OSC 8 terminal URLs', () => {
       }
     ).__proto;
     const handler = proto._terminalOsc8LinkHandler.call({ _openTerminalUrl: open });
-    const url = 'https://docs.example.com/Doc.aspx?file=Q3%20Plan&action=default&mobileredirect=true';
-    handler.activate(null, url);
+    const rawUrl = 'https://docs.example.com/Q3 Plan/Doc.aspx?file=Q3%20Plan&action=default&mobileredirect=true';
+    const url = new globalThis.URL(rawUrl).href;
+    handler.activate(null, rawUrl);
     expect(open).toHaveBeenCalledExactlyOnceWith(url);
     expect(confirm).toHaveBeenCalledExactlyOnceWith(`Open this link?\n\n${url}`);
     confirm.mockReturnValue(false);
     handler.activate(null, 'http://localhost:3000/private');
     expect(confirm).toHaveBeenLastCalledWith('Open this link?\n\nhttp://localhost:3000/private');
     expect(open).toHaveBeenCalledTimes(1);
-    for (const unsafe of ['javascript:alert(1)', 'data:text/html,hello', 'file:///etc/passwd']) {
+    for (const unsafe of [
+      'javascript:alert(1)',
+      'data:text/html,hello',
+      'file:///etc/passwd',
+      'https://docs.example.com/bad\tlink',
+    ]) {
       handler.activate(null, unsafe);
     }
     expect(open).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledTimes(2);
+
+    // Credentials are refused for Codex labels only: here the whole target is
+    // confirmed first, and a username is ordinary in some hosts' clone links.
+    confirm.mockReturnValue(true);
+    for (const withUser of ['https://org@dev.azure.com/org/p/_git/repo', 'https://user:pass@docs.example.com/x']) {
+      handler.activate(null, withUser);
+      expect(confirm).toHaveBeenLastCalledWith(`Open this link?\n\n${withUser}`);
+      expect(open).toHaveBeenLastCalledWith(withUser);
+    }
   });
 
   it('previews files on the Codeman host and leaves other hosts to the transcript fallback', () => {

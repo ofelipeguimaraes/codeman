@@ -20,6 +20,8 @@
  *   CodemanApp Class           — Constructor and all state initialization (~80 properties)
  *   Pending Hooks              — Hook state machine for tab alerts
  *   Init                       — App bootstrap, mobile setup, WebGL init
+ *   File preview tab           - `_initFilePreviewPage()`: the boot of `/file-preview`, which runs
+ *                                INSTEAD of init() and opens one file in the preview overlay
  *   Event Listeners            — Keyboard shortcuts, resize, beforeunload
  *   SSE Connection             — connectSSE with exponential backoff (1-30s)
  *   Core SSE Event Handlers    — Session lifecycle, scheduled runs (~20 handlers)
@@ -93,6 +95,21 @@ const _crashDiag = {
   }
 };
 
+// Send breadcrumbs to the server. `keepalive` lets the request outlive the page the way
+// navigator.sendBeacon does; sendBeacon itself cannot carry X-Requested-With, and without
+// that header a signed-out tab on plain HTTP got a Basic challenge every 2s, each one a
+// native login prompt. The string body keeps the text/plain content type the server reads.
+function _sendCrashDiag(data, id) {
+  try {
+    fetch(CodemanBase.url('/api/crash-diag'), {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'X-Requested-With': 'fetch' },
+      body: JSON.stringify({ data, id }),
+    }).catch(() => {});
+  } catch {}
+}
+
 // Log previous crash breadcrumbs on startup, and re-beacon them under a
 // distinct page id — an iOS PWA reload wipes the in-memory trail, and without
 // this the fresh page's first beacon would be all the server ever sees.
@@ -100,18 +117,14 @@ try {
   const prev = localStorage.getItem('codeman-crash-diag');
   if (prev) {
     console.log('[CRASH-DIAG] Previous session breadcrumbs:\n' + prev);
-    navigator.sendBeacon(CodemanBase.url('/api/crash-diag'), JSON.stringify({ data: prev, id: _crashDiag._pageId + '-prev' }));
+    _sendCrashDiag(prev, _crashDiag._pageId + '-prev');
   }
 } catch {}
 _crashDiag.log('PAGE LOAD');
 
 // Heartbeat: send breadcrumbs to server every 2s so they survive tab freezes.
 function _crashDiagBeacon() {
-  try {
-    if (_crashDiag._entries.length > 0) {
-      navigator.sendBeacon(CodemanBase.url('/api/crash-diag'), JSON.stringify({ data: _crashDiag._entries.join('\n'), id: _crashDiag._pageId }));
-    }
-  } catch {}
+  if (_crashDiag._entries.length > 0) _sendCrashDiag(_crashDiag._entries.join('\n'), _crashDiag._pageId);
 }
 setInterval(() => {
   try { localStorage.setItem('codeman-crash-heartbeat', String(Date.now())); } catch {}
@@ -166,6 +179,9 @@ HTMLCanvasElement.prototype.getContext = function(type, ...args) {
   return ctx;
 };
 
+
+/** How long the 401 check after an SSE failure waits for an answer (`_probeSseAuthFailure`). */
+const SSE_AUTH_PROBE_TIMEOUT_MS = 10_000;
 
 // ═══════════════════════════════════════════════════════════════
 // SSE Handler Map — event-to-method routing table
@@ -797,6 +813,9 @@ class CodemanApp {
     // service-worker shell loads), with the server-injected global as a fallback.
     this.soloSessionId = this._detectSoloSessionId();
     this.isSoloWindow = !!this.soloSessionId;
+    // A file preview opened in its own browser tab (`/file-preview`, flagged by
+    // the server): only the preview overlay runs, see _initFilePreviewPage().
+    this.isFilePreviewPage = window.__CODEMAN_FILE_PREVIEW__ === true;
     // A session another page asked for with a `#session=<id>` link. It waits
     // here until the session list has that id (see _selectUrlSession).
     this._urlSessionId = this.isSoloWindow ? null : this._takeUrlSession();
@@ -831,6 +850,9 @@ class CodemanApp {
     this._liveOutputSinceFullPull = new Set(); // Set<sessionId>
     this._historyReloadDismissed = new Set(); // Until the next successful full mux replay
     this._liveOutputGen = new Map(); // Map<sessionId, number>
+    // Which first paint a tab switch picks, never whether it is correct.
+    this._bufferCachePaintGen = new Map(); // _liveOutputGen when the cache entry was painted
+    this._leftOnCachePaint = new Set(); // sessions left with no live output since that paint
     this._earlyReplayTravel = null; // { sessionId, moves: number[] } during a content-anchored replay
     // Sessions whose last re-pull came back THINNER than the live buffer (a
     // repaint-mode CLI pane, where tmux keeps no history of its own). The pull is
@@ -948,6 +970,7 @@ class CodemanApp {
     this._wsReady = false;      // True when WS is open and ready for I/O
     this._wsState = 'disconnected'; // connecting | connected | reconnecting | fallback | disconnected
     this._wsLastRecvAt = 0;     // ms timestamp of the last frame received on the active WS
+    this._wsConnectTimer = null;
     // Session whose socket dropped unintentionally, so output produced during
     // the outage is missing from its buffer. Output frames carry no sequence
     // number, so the only recovery is to refetch on the next successful open.
@@ -1017,6 +1040,8 @@ class CodemanApp {
     this._nextSseRetryAt = null;      // when the scheduled SSE retry fires (countdown)
     this._offlineOverlayDismissed = false;
     this._offlineRetryPending = false; // a user-triggered retry is in flight
+    this._signedOut = false;           // set when SSE failure probe returns 401
+    this._sseAuthProbeInFlight = false;
     this._offlineUiTicker = null;
     this._lastOfflineUiKey = '';
 
@@ -1043,6 +1068,39 @@ class CodemanApp {
     this._persistReliableTimer = null;
     this._reliableAckTimeoutMs = 4000; // unacked WS frame older than this ⇒ socket likely dead
     this._reliableMaxBytes = 256 * 1024; // cap on the persisted backlog
+    // A file preview tab sends no input and holds no tab layout, so it neither
+    // loads nor writes back the browser-wide queue: written from a page that
+    // never loaded it, the pagehide flush would replace the dashboard's
+    // pending input and seq counters with an empty set.
+    if (!this.isFilePreviewPage) this._initReliableDelivery();
+
+    // Local echo overlay — DOM overlay positioned at the visible ❯ prompt
+    // (not at buffer.cursorY, which reflects Ink's internal cursor position)
+    this._localEchoOverlay = null;  // created after terminal.open()
+    this._localEchoEnabled = false; // true when setting on + session active
+    // Predictive write-through echo (codex) — created after terminal.open()
+    // from the separate vendor/xterm-predictive-echo.js bundle (may stay null)
+    this._predictiveEcho = null;
+    this._localEchoPolicy = 'off';  // 'buffer' | 'predict' | 'off' (per active session)
+    this._restoringFlushedState = false; // true during selectSession buffer load — protects flushed Maps
+
+    // Accessibility: Focus trap for modals
+    this.activeFocusTrap = null;
+
+    // Notification system
+    this.notificationManager = new NotificationManager(this);
+    this.idleTimers = new Map(); // Map<sessionId, timeout> for stuck detection
+
+    // DOM element cache for performance (avoid repeated getElementById calls)
+    this._elemCache = {};
+
+    if (this.isFilePreviewPage) this._initFilePreviewPage();
+    else this.init();
+  }
+
+  /** The exactly-once input layer's browser-side half: load the persisted
+   *  queue, sweep it, and flush it when the page hides. */
+  _initReliableDelivery() {
     this._loadReliableState();
     this._reliableSweepTimer = setInterval(() => this._redeliverSweep(), 2000);
     // Flush the durable queue synchronously when the page is hidden/closed —
@@ -1072,28 +1130,6 @@ class CodemanApp {
         revealTabOnResume();
       }
     });
-
-    // Local echo overlay — DOM overlay positioned at the visible ❯ prompt
-    // (not at buffer.cursorY, which reflects Ink's internal cursor position)
-    this._localEchoOverlay = null;  // created after terminal.open()
-    this._localEchoEnabled = false; // true when setting on + session active
-    // Predictive write-through echo (codex) — created after terminal.open()
-    // from the separate vendor/xterm-predictive-echo.js bundle (may stay null)
-    this._predictiveEcho = null;
-    this._localEchoPolicy = 'off';  // 'buffer' | 'predict' | 'off' (per active session)
-    this._restoringFlushedState = false; // true during selectSession buffer load — protects flushed Maps
-
-    // Accessibility: Focus trap for modals
-    this.activeFocusTrap = null;
-
-    // Notification system
-    this.notificationManager = new NotificationManager(this);
-    this.idleTimers = new Map(); // Map<sessionId, timeout> for stuck detection
-
-    // DOM element cache for performance (avoid repeated getElementById calls)
-    this._elemCache = {};
-
-    this.init();
   }
 
   // Cached element getter - avoids repeated DOM queries
@@ -1386,7 +1422,7 @@ class CodemanApp {
     // path where that event never arrives.
     this.initRebootRestoreBanner?.();
     // Share a single settings fetch between both consumers
-    const settingsPromise = fetch('/api/settings').then(r => r.ok ? r.json() : null).then(env => env?.data ?? null).catch(() => null);
+    const settingsPromise = fetch('/api/settings', { headers: { 'X-Requested-With': 'fetch' } }).then(r => r.ok ? r.json() : null).then(env => env?.data ?? null).catch(() => null);
     this.loadQuickStartCases(null, settingsPromise);
     this._initRunMode();
     this.initWebviews?.();
@@ -1599,6 +1635,14 @@ class CodemanApp {
           this.handleTabRailSearchKeydown(e);
           return;
         }
+        // The chat view's `/` menu: Escape closes the menu alone (chat-view.js). This runs before the
+        // box's own handler, so the dismissal is noted here, open menu or not: without it, a command
+        // read already in flight opens the menu when it lands.
+        if (e.target?.classList?.contains('chat-view-input') && this._chatView) this._chatView.slashDismissed = true;
+        if (e.target?.classList?.contains('chat-view-input') && this._chatView?.slash) {
+          this._chatViewSlashClose();
+          return;
+        }
         // The local model window can sit on top of App Settings (it opens from a
         // row there): Escape closes the window alone and leaves Settings open.
         if (this.isLocalModelWindowOpen?.()) {
@@ -1741,6 +1785,56 @@ class CodemanApp {
   // re-docks when the window closes. A BroadcastChannel keeps state in sync
   // across windows (and survives a dashboard reload via roll-call).
   // ══════════════════════════════════════════════════════════════════════
+
+  /**
+   * Boot a file preview tab (`/file-preview?session=<id>&path=<p>`, plus
+   * `attachment=<id>` or `folder=<id>&name=<n>` for a preview the overlay read by
+   * id; panels-ui.js `_filePreviewPageUrl()` builds it). Only the file preview
+   * overlay runs, full-viewport: no terminal, SSE, WebSocket or input queue, and
+   * no global key handler, so Escape cannot close it onto an empty page. The
+   * session is read first through its ownership-checked route, which gives the
+   * preview the workspace it resolves paths against, and a session this browser
+   * cannot see is an error in the page, never a blank one. The file itself is
+   * then read by `openFilePreview()` through the same confined routes as the
+   * overlay.
+   */
+  async _initFilePreviewPage() {
+    MobileDetection.init();
+    this.applySkin();
+    this.applyLocalization();
+    document.documentElement.classList.remove('mobile-init');
+    document.body.classList.add('app-loaded');
+    const params = new URLSearchParams(location.search);
+    const sessionId = params.get('session') || '';
+    const filePath = params.get('path') || '';
+    const attachmentId = params.get('attachment') || null;
+    const folderId = params.get('folder');
+    const name = params.get('name');
+    const fail = (message) => {
+      this.$('filePreviewOverlay')?.classList.add('visible');
+      const titleEl = this.$('filePreviewTitle');
+      if (titleEl) titleEl.textContent = 'File preview';
+      const bodyEl = this.$('filePreviewBody');
+      if (bodyEl) {
+        const div = document.createElement('div');
+        div.className = 'binary-message';
+        div.textContent = message;
+        bodyEl.replaceChildren(div);
+      }
+    };
+    if (!sessionId || !filePath) return fail('This preview link is incomplete.');
+    try {
+      const res = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}`);
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body || body.success === false) return fail(body?.error || 'Cannot open this preview.');
+      // The route answers the raw session state; accept the envelope too.
+      this.sessions.set(sessionId, body.success === true && body.data ? body.data : body);
+    } catch {
+      return fail('Cannot open this preview.');
+    }
+    const options = folderId && name ? { folderFile: { folderId, name } } : {};
+    await this.openFilePreview(filePath, sessionId, attachmentId, options);
+  }
 
   /** Resolve the solo session id from the URL path (preferred) or the
    *  server-injected global (fallback). Returns null for the normal dashboard. */
@@ -2028,11 +2122,12 @@ class CodemanApp {
       // Announce presence so the dashboard marks this session's tab detached —
       // even if this window was opened directly by URL rather than window.open.
       this._postWindowMessage({ type: 'detached', id: this.soloSessionId });
-      // On close, tell the dashboard to re-dock. pagehide is the reliable signal
-      // on modern browsers; beforeunload is a belt-and-suspenders fallback.
+      // On close, tell the dashboard to re-dock. ⚠️ pagehide only: Chromium also
+      // fires beforeunload when the page hands a desktop link (or mailto:/tel:) to
+      // the OS and stays open, and re-docking a live pop-out leaves two windows
+      // sizing one PTY.
       const announceClose = () => this._postWindowMessage({ type: 'redocked', id: this.soloSessionId });
       window.addEventListener('pagehide', announceClose);
-      window.addEventListener('beforeunload', announceClose);
     } else {
       // Dashboard: ask any already-open solo windows to re-announce themselves
       // (covers a dashboard reload while popups remain open), then keep
@@ -2150,6 +2245,9 @@ class CodemanApp {
   /** Solo window: the session went back to a dashboard and this window could not close. */
   _showSoloReleased() {
     if (document.querySelector('.solo-gone-overlay')) return;
+    // The user may have stayed to keep a draft: a docked preview lies under this overlay, a
+    // floating one over it.
+    this._setFilePreviewDocked?.(false);
     const el = document.createElement('div');
     el.className = 'solo-gone-overlay';
     const title = document.createElement('h2');
@@ -2207,6 +2305,9 @@ class CodemanApp {
     // First, before the offline early return: any path into connectSSE
     // supersedes the previous attempt, and its deadline must go with it.
     this._clearTimer('_sseConnectTimeout');
+
+    // Do not reopen SSE after a 401 probe confirmed the session expired.
+    if (this._signedOut) return;
 
     // Check if browser is offline
     if (!navigator.onLine) {
@@ -2296,6 +2397,8 @@ class CodemanApp {
     this.eventSource.onopen = () => {
       this._clearTimer('_sseConnectTimeout');
       this.reconnectAttempts = 0;
+      this._signedOut = false;
+      this._sseAuthProbeInFlight = false;
       // Start the liveness clock here, not at the first frame: the watchdog
       // only ever fires while the status is 'connected', and this is the
       // moment that becomes true.
@@ -2474,6 +2577,14 @@ class CodemanApp {
     // replaced must not close or reschedule the connection that replaced it.
     if (this.eventSource !== eventSource) return;
     this._clearTimer('_sseConnectTimeout');
+    if (this._signedOut) {
+      this._clearTimer('sseReconnectTimeout');
+      this._nextSseRetryAt = null;
+      this.eventSource = null;
+      eventSource.close();
+      this._updateConnectionLossUi();
+      return;
+    }
     this.reconnectAttempts++;
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
       this.setConnectionStatus('disconnected');
@@ -2496,6 +2607,62 @@ class CodemanApp {
     this._updateConnectionLossUi();
     void this._reloadIfSignedOut({ auto: true });
     this.sseReconnectTimeout = setTimeout(() => this.connectSSE(), delay);
+    this._probeSseAuthFailure();
+  }
+
+  /**
+   * Check whether an SSE failure is actually a 401 signed-out session.
+   * Guarded so at most one probe is in flight at a time, and bounded, or a server that
+   * accepts the request and never answers would block every later probe.
+   */
+  _probeSseAuthFailure() {
+    if (this._signedOut || this._sseAuthProbeInFlight || typeof fetch !== 'function') return;
+    this._sseAuthProbeInFlight = true;
+    const statusUrl =
+      typeof CodemanBase !== 'undefined' && CodemanBase && typeof CodemanBase.url === 'function'
+        ? CodemanBase.url('/api/status')
+        : '/api/status';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), SSE_AUTH_PROBE_TIMEOUT_MS);
+    fetch(statusUrl, { headers: { 'X-Requested-With': 'fetch' }, signal: controller.signal })
+      .then((res) => {
+        if (res && res.status === 401 && this._connectionStatus !== 'connected') {
+          this._markSignedOut();
+        }
+      })
+      .catch(() => {
+        // Network error or aborted probe: keep the normal reconnect loop running.
+      })
+      .finally(() => {
+        clearTimeout(timeout);
+        this._sseAuthProbeInFlight = false;
+      });
+  }
+
+  /** Stop SSE reconnect retries and surface the signed-out UI. */
+  _markSignedOut() {
+    this._signedOut = true;
+    this._nextSseRetryAt = null;
+    this._offlineRetryPending = false;
+    this._clearTimer('sseReconnectTimeout');
+    this._clearTimer('_sseConnectTimeout');
+    this._clearTimer('_offlineRetryTimer');
+    if (this._sseStaleWatchdog) {
+      clearInterval(this._sseStaleWatchdog);
+      this._sseStaleWatchdog = null;
+    }
+    if (this._sseListenerCleanup) {
+      this._sseListenerCleanup();
+      this._sseListenerCleanup = null;
+    }
+    if (this.eventSource) {
+      const es = this.eventSource;
+      this.eventSource = null;
+      es.close();
+    }
+    this.setConnectionStatus('disconnected');
+    this._lastOfflineUiKey = '';
+    this._updateConnectionLossUi();
   }
 
   /**
@@ -2828,9 +2995,9 @@ class CodemanApp {
   // ═══════════════════════════════════════════════════════════════
 
   /** Strip dangerous elements and attributes from HTML (XSS prevention) */
-  _sanitizeHtml(html) {
+  _sanitizeHtml(html, customSchemes) {
     if (typeof window !== 'undefined' && typeof window.sanitizeMarkdownHtml === 'function') {
-      return window.sanitizeMarkdownHtml(html);
+      return window.sanitizeMarkdownHtml(html, customSchemes);
     }
     // Fail closed: DOMPurify unavailable — never return un-sanitized HTML.
     return String(html == null ? '' : html)
@@ -2950,7 +3117,9 @@ class CodemanApp {
             if (token.type === 'link' && /^file:\/\/\/(?!\/)/i.test(token.href)) token.href = token.href.slice(7);
           };
         }
-        let html = this._sanitizeHtml(marked.parse(prepared, options));
+        const customSchemes = this.loadAppSettingsFromStorage?.()?.customLinkSchemes;
+        const desktopLinks = window.CodemanCustomLinks?.policy(customSchemes);
+        let html = this._sanitizeHtml(marked.parse(prepared, options), customSchemes);
         // Wrap tables in a horizontal-scroll container so they overflow gracefully
         // on mobile without collapsing into block-level cells.
         html = html.replace(/<table>/g, '<div class="rv-table-wrap"><table>')
@@ -3015,11 +3184,10 @@ class CodemanApp {
         // the same element in the same breath, so no page Codeman opens ever gets
         // a `window.opener` handle back (reverse tabnabbing).
         //
-        // A fragment link stays in-page, and mailto:/tel: are handed to the OS —
-        // giving those a target just strands an empty tab.
+        // Fragments stay in-page. OS-handled schemes open without a new tab.
         tmpl.content.querySelectorAll('a[href]').forEach((a) => {
           const href = a.getAttribute('href') || '';
-          if (!href || href.startsWith('#') || /^(?:mailto|tel):/i.test(href)) return;
+          if (!href || href.startsWith('#') || /^(?:mailto|tel):/i.test(href) || desktopLinks?.hasScheme(href)) return;
           a.setAttribute('target', '_blank');
           a.setAttribute('rel', 'noopener noreferrer');
         });
@@ -3065,7 +3233,10 @@ class CodemanApp {
         const sessionId = pathLink.dataset.sessionId || body.dataset.sessionId || this.activeSessionId;
         const target = pathLink.dataset.linkified ? this._resolveLinkedFilePath?.(filePath, sessionId) : filePath;
         if (filePath && pathLink.dataset.folder) this.openFolderGrid(target || filePath, sessionId);
-        else if (filePath) this.openFilePreview(target || filePath, sessionId);
+        else if (filePath && pathLink.dataset.fallbackPath) {
+          // A document's `/data/x.md` link: the host path first, else the workspace's own folder.
+          this.openFilePreview(filePath, sessionId, null, { fallbackPath: pathLink.dataset.fallbackPath });
+        } else if (filePath) this.openFilePreview(target || filePath, sessionId);
         return true;
       }
 
@@ -3098,7 +3269,7 @@ class CodemanApp {
 
       // A `localhost` URL in the agent's answer: from another device that can
       // only load through the server, so hand it to a proxied web tab
-      // (webview-tabs.js). Every other link keeps its new-tab default.
+      // (webview-tabs.js). OS-handled links use the browser's native click.
       const urlLink = ev.target.closest('a[href]');
       if (urlLink && this.openLinkThroughWebTabIfLoopback?.(urlLink.href)) {
         ev.preventDefault();
@@ -3171,11 +3342,16 @@ class CodemanApp {
    * The raw Markdown of the newest answer in a message list: every row of its
    * turn, or the last row when the reader emits no numeric turns (Codex, the
    * pane parser). Tool and status blocks share the assistant role but are not
-   * the answer.
+   * the answer, and neither is a `!` command's output, which Claude did not write.
    */
   _responseViewerMarkdownFrom(messages) {
     const answers = messages.filter(
-      (msg) => msg && msg.role === 'assistant' && (!msg.kind || msg.kind === 'response') && msg.text?.trim()
+      (msg) =>
+        msg &&
+        msg.role === 'assistant' &&
+        (!msg.kind || msg.kind === 'response') &&
+        !msg.shellOutput &&
+        msg.text?.trim()
     );
     const last = answers[answers.length - 1];
     if (!last) return '';
@@ -3286,6 +3462,8 @@ class CodemanApp {
     // Guarded: a stale cached constants.js must degrade to plain text, not throw
     // out of the middle of rendering a message.
     if (typeof findFilePathLinks !== 'function') return;
+    const customSchemes = this.loadAppSettingsFromStorage?.()?.customLinkSchemes;
+    const desktopLinks = window.CodemanCustomLinks?.policy(customSchemes);
 
     // A markdown link whose destination is a path (`[report](/home/me/run/x.json)`,
     // Codex's usual way of citing a file) resolved against Codeman's own origin
@@ -3336,9 +3514,16 @@ class CodemanApp {
       let prefix = '';
       if (leadingLabel) prefix = `${label.textContent} `;
       else if (label?.nodeType === 1 && label.nodeName !== 'BR') prefix = 'x ';
-      const found = findFilePathLinks(prefix + (node.nodeValue || ''))
+      const text = node.nodeValue || '';
+      const found = findFilePathLinks(prefix + text, customSchemes)
         .filter((hit) => hit.index >= prefix.length)
         .map((hit) => ({ ...hit, index: hit.index - prefix.length }));
+      if (desktopLinks) {
+        for (const { url, startIndex } of findTerminalUrls(text, customSchemes)) {
+          if (desktopLinks.hasScheme(url)) found.push({ url, index: startIndex });
+        }
+        found.sort((a, b) => a.index - b.index);
+      }
       if (found.length > 0) targets.push([node, found]);
     }
 
@@ -3346,21 +3531,24 @@ class CodemanApp {
       const value = node.nodeValue;
       const frag = document.createDocumentFragment();
       let cursor = 0;
-      for (const { path, index, folder } of found) {
+      for (const { path, index, folder, url } of found) {
         if (index > cursor) frag.appendChild(document.createTextNode(value.slice(cursor, index)));
         const link = document.createElement('a');
-        link.className = 'rv-path';
-        link.href = '#';
-        link.dataset.path = path;
-        link.dataset.linkified = '1';
-        if (folder) link.dataset.folder = '1';
-        // A path reads left to right, and in a right-to-left sentence it must
-        // not vote on the sentence's direction (`_applyBlockDirection`, issue #715).
+        if (url) {
+          link.href = url;
+        } else {
+          link.className = 'rv-path';
+          link.href = '#';
+          link.dataset.path = path;
+          link.dataset.linkified = '1';
+          if (folder) link.dataset.folder = '1';
+        }
+        // Isolate the link from the surrounding sentence's text direction.
         link.dir = 'ltr';
-        link.title = path;
-        link.textContent = path;
+        if (path) link.title = path;
+        link.textContent = url || path;
         frag.appendChild(link);
-        cursor = index + path.length;
+        cursor = index + link.textContent.length;
       }
       if (cursor < value.length) frag.appendChild(document.createTextNode(value.slice(cursor)));
       node.parentNode?.replaceChild(frag, node);
@@ -3413,7 +3601,8 @@ class CodemanApp {
 
   _supportsCodexResponseFiles(sessionId) {
     const mode = this.sessions?.get(sessionId)?.mode;
-    return window.__codemanCliCatalog?.find((entry) => entry.id === mode)?.transcript === 'codex-rollout';
+    const modes = window.__codemanCodexRolloutModes;
+    return Array.isArray(modes) && modes.includes(mode);
   }
 
   /**
@@ -3441,6 +3630,39 @@ class CodemanApp {
     button.hidden = !this._supportsCodexResponseFiles(this.activeSessionId);
   }
 
+  _findCodexResponseUrl(messages, label) {
+    // A terminal label has no message ID. Only use it when all matching
+    // assistant anchors agree on a single absolute HTTP(S) destination.
+    const target = typeof label === 'string' ? label.trim() : '';
+    if (!target || !Array.isArray(messages)) return null;
+    const normalize = (value) => value.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+    const targetKey = normalize(target);
+    let match = null;
+    const rendered = document.createElement('template');
+    for (const message of messages) {
+      if (!message || message.role !== 'assistant' || typeof message.text !== 'string') continue;
+      // Skip link-free assistant text before running the Markdown parser.
+      if (!/\]\(|\]:|<a\s|https?:\/\/|www\./i.test(message.text)) continue;
+      // Skip messages that cannot contain the label unless entities or inline HTML may rewrite it.
+      if (
+        targetKey &&
+        !/&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);/i.test(message.text) &&
+        !/<[a-z!/]/i.test(message.text) &&
+        !normalize(message.text).includes(targetKey)
+      ) {
+        continue;
+      }
+      rendered.innerHTML = this._renderMarkdown(message.text);
+      for (const link of rendered.content.querySelectorAll('a')) {
+        if (link.textContent.trim() !== target) continue;
+        const safeUrl = window.CodemanTerminalLines?.safeHttpUrl(link.getAttribute('href') || '');
+        if (!safeUrl || (match && match !== safeUrl)) return null;
+        match = safeUrl;
+      }
+    }
+    return match;
+  }
+
   _findCodexResponseFile(messages, label, sessionId, sidebar = false) {
     const [prefix, suffix, ...extra] = sidebar ? label.split('…') : [];
     const abbreviated = Boolean(prefix && suffix && extra.length === 0);
@@ -3448,7 +3670,13 @@ class CodemanApp {
     let match = null;
     for (const message of messages) {
       const { text } = message;
-      if (message.role !== 'assistant' || typeof text !== 'string') continue;
+      // Sidebar file tabs can come from a Markdown link in a user prompt as well
+      // as an assistant reply. Keep inline label lookups assistant-only so a user
+      // prompt with the same label never makes an assistant link ambiguous.
+      if ((message.role !== 'assistant' && !(sidebar && message.role === 'user')) || typeof text !== 'string') continue;
+      // A pasted log can be very large, and rendering it blocks the page: skip text
+      // without any Markdown or HTML link syntax before the checks below.
+      if (sidebar && !/\]\(|\]:|<(?:file:|a\s)/i.test(text)) continue;
       if (sidebar && !containsFilename(text)) {
         // Markdown destinations can URI-encode the filename. Leave Markdown
         // escapes and HTML entities to the renderer when present.
@@ -3717,8 +3945,12 @@ class CodemanApp {
         // parser emit adjacent assistant/response blocks with no turn at all, and
         // an older server emits none either — all three must keep rendering one
         // badged card per message exactly as they do today.
-        const continuation =
+        // A `!` command's output (`shellOutput`) joins the command above it without a badge, since
+        // Claude wrote none of it, and Claude's own reply after it opens with one, as in the chat
+        // view (_chatViewRender).
+        const sameTurn =
           !!previous && previous.role === msg.role && typeof msg.turn === 'number' && previous.turn === msg.turn;
+        const continuation = !!msg.shellOutput || (sameTurn && !previous.shellOutput);
         body.appendChild(this._buildResponseViewerMessage(msg.text, msg.role, agentLabel, { ...msg, continuation }));
         previous = msg;
       }
@@ -4472,9 +4704,29 @@ class CodemanApp {
     this._ws = ws;
     this._wsSessionId = sessionId;
 
+    this._wsConnectTimer = setTimeout(() => {
+      this._wsConnectTimer = null;
+      // readyState OPEN covers a tab waking from suspension: the socket has
+      // opened, but this timer runs before its queued `onopen` does.
+      if (this._ws !== ws || this._wsReady || ws.readyState === WebSocket.OPEN) return;
+      // Detach handlers first so a late browser close event from the stalled
+      // socket cannot double-run close handling or clobber the replacement.
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onclose = null;
+      ws.onerror = null;
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+      this._handleWsClose(sessionId, ws, { code: 1006, reason: 'connect-timeout' });
+    }, window.CodemanWsReconnect?.CONNECT_TIMEOUT_MS ?? 8000);
+
     ws.onopen = () => {
       // Only mark ready if this is still the intended session
       if (this._ws === ws) {
+        this._clearTimer('_wsConnectTimer');
         this._wsReady = true;
         this._wsState = 'connected';
         this._wsReconnectAttempts = 0;
@@ -4536,84 +4788,7 @@ class CodemanApp {
     };
 
     ws.onclose = (event) => {
-      if (this._ws !== ws) return;
-      this._ws = null;
-      this._wsSessionId = null;
-      this._wsReady = false;
-      this._stopMobileResizeRetry();
-
-      // Decide what to do next from the close code + how many consecutive
-      // reconnects we've already made (pure policy in constants.js):
-      //   reconnect      → transient (server restart, network blip, ping timeout);
-      //                    schedule a backoff retry while this session stays active.
-      //   retry-fallback → too-many-connections / unknown rejection; show the HTTP
-      //                    fallback but keep retrying so we return to WS when it clears.
-      //   give-up        → 4004 (not found) / 4009 (terminated); the session is gone.
-      // _disconnectWs() nulls onclose for intentional disconnects, so we never land here for those.
-      const plan = window.CodemanWsReconnect.plan(event.code, this._wsReconnectAttempts || 0);
-      _crashDiag.log(
-        `WS CLOSE code=${event.code} reason=${event.reason || ''} action=${plan.action} attempts=${this._wsReconnectAttempts || 0}`
-      );
-
-      // Output frames carry no sequence number, so a dropped socket leaves a
-      // hole with nothing to replay it. ws.onopen re-sends dims and flushes
-      // queued INPUT; `needsRefresh` fires only on external-CLI startup and on
-      // SSE backpressure drain, never here.
-      //
-      // ⚠️ The gap this closes is NARROWER than "the device went offline". If
-      // the network drops, SSE drops with it and `handleInit`'s keepTerminal
-      // branch already reconciles on reconnect. The uncovered case is the WS
-      // dying while SSE stays up — a half-open socket, a proxy idle-timeout,
-      // a ping timeout — because `_onSSETerminal` discards every SSE terminal
-      // frame while `_wsReady` is true, and `_wsReady` only flips here, in
-      // onclose. Detecting a half-open socket takes up to the ping+pong window,
-      // and that whole span produces output nothing writes to the terminal.
-      //
-      // Reaching onclose at all means the drop was NOT intentional
-      // (_disconnectWs nulls this handler first), so mark the gap and let the
-      // next successful open reconcile from the server's buffer.
-      //
-      // Scoped to the session that actually lost bytes: a user who switches
-      // sessions during an outage gets a clean intentional disconnect for the
-      // new one, and its freshly-loaded buffer must not be refetched because a
-      // DIFFERENT session's socket dropped.
-      this._wsOutputGapSession = sessionId;
-
-      const stillActive = this.activeSessionId === sessionId;
-      if (plan.action === 'give-up') {
-        this._wsState = stillActive ? 'fallback' : 'disconnected';
-        this._updateConnectionIndicator();
-      } else if (plan.action === 'reconnect') {
-        if (stillActive) {
-          this._wsState = 'reconnecting';
-          this._updateConnectionIndicator();
-          const delay = plan.delayMs + Math.floor(Math.random() * 250); // jitter to de-sync herds
-          this._wsReconnectAttempts = (this._wsReconnectAttempts || 0) + 1;
-          this._wsReconnectTimer = setTimeout(() => {
-            this._wsReconnectTimer = null;
-            if (this.activeSessionId === sessionId) {
-              this._connectWs(sessionId);
-            }
-          }, delay);
-        } else {
-          this._wsState = 'disconnected';
-          this._updateConnectionIndicator();
-        }
-      } else {
-        // retry-fallback: surface the HTTP fallback, but keep trying on a bounded
-        // timer so the transport returns to WS once the transient condition clears.
-        this._wsState = stillActive ? 'fallback' : 'disconnected';
-        this._updateConnectionIndicator();
-        if (stillActive) {
-          this._wsReconnectAttempts = (this._wsReconnectAttempts || 0) + 1;
-          this._wsReconnectTimer = setTimeout(() => {
-            this._wsReconnectTimer = null;
-            if (this.activeSessionId === sessionId) {
-              this._connectWs(sessionId);
-            }
-          }, plan.delayMs);
-        }
-      }
+      this._handleWsClose(sessionId, ws, event);
     };
 
     ws.onerror = () => {
@@ -4621,8 +4796,91 @@ class CodemanApp {
     };
   }
 
+  _handleWsClose(sessionId, ws, event) {
+    if (this._ws !== ws) return;
+    this._clearTimer('_wsConnectTimer');
+    this._ws = null;
+    this._wsSessionId = null;
+    this._wsReady = false;
+    this._stopMobileResizeRetry();
+
+    // Decide what to do next from the close code + how many consecutive
+    // reconnects we've already made (pure policy in constants.js):
+    //   reconnect      → transient (server restart, network blip, ping timeout);
+    //                    schedule a backoff retry while this session stays active.
+    //   retry-fallback → too-many-connections / unknown rejection; show the HTTP
+    //                    fallback but keep retrying so we return to WS when it clears.
+    //   give-up        → 4004 (not found) / 4009 (terminated); the session is gone.
+    // _disconnectWs() nulls onclose for intentional disconnects, so we never land here for those.
+    const plan = window.CodemanWsReconnect.plan(event.code, this._wsReconnectAttempts || 0);
+    _crashDiag.log(
+      `WS CLOSE code=${event.code} reason=${event.reason || ''} action=${plan.action} attempts=${this._wsReconnectAttempts || 0}`
+    );
+
+    // Output frames carry no sequence number, so a dropped socket leaves a
+    // hole with nothing to replay it. ws.onopen re-sends dims and flushes
+    // queued INPUT; `needsRefresh` fires only on external-CLI startup and on
+    // SSE backpressure drain, never here.
+    //
+    // ⚠️ The gap this closes is NARROWER than "the device went offline". If
+    // the network drops, SSE drops with it and `handleInit`'s keepTerminal
+    // branch already reconciles on reconnect. The uncovered case is the WS
+    // dying while SSE stays up — a half-open socket, a proxy idle-timeout,
+    // a ping timeout — because `_onSSETerminal` discards every SSE terminal
+    // frame while `_wsReady` is true, and `_wsReady` only flips here, in
+    // onclose. Detecting a half-open socket takes up to the ping+pong window,
+    // and that whole span produces output nothing writes to the terminal.
+    //
+    // Reaching onclose at all means the drop was NOT intentional
+    // (_disconnectWs nulls this handler first), so mark the gap and let the
+    // next successful open reconcile from the server's buffer.
+    //
+    // Scoped to the session that actually lost bytes: a user who switches
+    // sessions during an outage gets a clean intentional disconnect for the
+    // new one, and its freshly-loaded buffer must not be refetched because a
+    // DIFFERENT session's socket dropped.
+    this._wsOutputGapSession = sessionId;
+
+    const stillActive = this.activeSessionId === sessionId;
+    if (plan.action === 'give-up') {
+      this._wsState = stillActive ? 'fallback' : 'disconnected';
+      this._updateConnectionIndicator();
+    } else if (plan.action === 'reconnect') {
+      if (stillActive) {
+        this._wsState = 'reconnecting';
+        this._updateConnectionIndicator();
+        const delay = plan.delayMs + Math.floor(Math.random() * 250); // jitter to de-sync herds
+        this._wsReconnectAttempts = (this._wsReconnectAttempts || 0) + 1;
+        this._wsReconnectTimer = setTimeout(() => {
+          this._wsReconnectTimer = null;
+          if (this.activeSessionId === sessionId) {
+            this._connectWs(sessionId);
+          }
+        }, delay);
+      } else {
+        this._wsState = 'disconnected';
+        this._updateConnectionIndicator();
+      }
+    } else {
+      // retry-fallback: surface the HTTP fallback, but keep trying on a bounded
+      // timer so the transport returns to WS once the transient condition clears.
+      this._wsState = stillActive ? 'fallback' : 'disconnected';
+      this._updateConnectionIndicator();
+      if (stillActive) {
+        this._wsReconnectAttempts = (this._wsReconnectAttempts || 0) + 1;
+        this._wsReconnectTimer = setTimeout(() => {
+          this._wsReconnectTimer = null;
+          if (this.activeSessionId === sessionId) {
+            this._connectWs(sessionId);
+          }
+        }, plan.delayMs);
+      }
+    }
+  }
+
   /** Close the active WebSocket connection (if any). */
   _disconnectWs() {
+    this._clearTimer('_wsConnectTimer');
     this._clearTimer('_wsReconnectTimer');
     // Deliberately do NOT reset _wsReconnectAttempts here: _connectWs() calls
     // this first, so a reset would restart the exponential backoff ladder at
@@ -4870,9 +5128,11 @@ class CodemanApp {
     // thing that must survive a crash, and a debounce puts it on the path most
     // likely to be lost. A counter that comes back BELOW the server's watermark
     // makes every later keystroke a silently-dropped duplicate (see _onWsInputAck).
-    this._persistReliableNow();
+    // After the drain, so the saved record says whether it was sent: a page
+    // that reloads before the ACK must know that (see _loadReliableState).
     this._updateConnectionIndicator();
     this._drainSession(sessionId);
+    this._persistReliableNow();
   }
 
   _nextSeq(sessionId) {
@@ -4896,16 +5156,19 @@ class CodemanApp {
     // the sweep force-reconnects (which resets sentAt=0 in _onWsReady).
     const sock = this._inputSocketFor(sessionId);
     if (sock) {
+      let sent = false;
       for (const rec of list) {
         if (rec.sentAt !== 0) continue;
         try {
           sock.ws.send(JSON.stringify({ t: 'i', d: rec.data, seq: rec.seq, cid: this._clientId }));
           rec.sentAt = Date.now();
           rec.tries++;
+          sent = true;
         } catch {
           break; // socket died mid-send — reconnect/POST drainer retries
         }
       }
+      if (sent) this._persistReliableState(); // keep `tries` true across a reload
       return;
     }
 
@@ -4931,7 +5194,8 @@ class CodemanApp {
             if (rec.useMux) body.useMux = true;
             resp = await fetch(`/api/sessions/${sessionId}/input`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              // The sweep repeats this every 2s, signed out or not: see _sendCrashDiag.
+              headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'fetch' },
               body: JSON.stringify(body),
               keepalive: rec.data.length < 65536,
               signal: typeof AbortSignal !== 'undefined' ? AbortSignal.timeout?.(10000) : undefined,
@@ -5152,7 +5416,10 @@ class CodemanApp {
                 data: r.data,
                 useMux: !!r.useMux,
                 ts: r.ts || Date.now(),
-                tries: 0,
+                // Kept, not reset: a record sent before the reload is a retry now,
+                // and a duplicate answer to it means it landed. Reset to 0, it read
+                // as lost and _onWsInputAck typed the prompt a second time.
+                tries: Number.isInteger(r.tries) && r.tries > 0 ? r.tries : 0,
                 sentAt: 0,
               }));
             if (kept.length) this._pendingDeliveries.set(s, kept);
@@ -5483,23 +5750,29 @@ class CodemanApp {
       nextRetryAt: this._nextSseRetryAt,
       overlayDismissed: this._offlineOverlayDismissed,
       retryPending: this._offlineRetryPending,
+      signedOut: !!this._signedOut,
     });
+
+    const isSignedOut = state.kind === 'signed-out';
 
     // The ticker drives both the countdown and the grace deadline; neither is
     // event-driven, so it must run whenever the transport is down, including
     // while the decision is still 'hidden' inside the grace window.
-    if (this._connDownSince === null) this._stopOfflineTicker();
+    if (this._connDownSince === null || isSignedOut) this._stopOfflineTicker();
     else this._startOfflineTicker();
 
-    const retryLabel = this._offlineRetryPending
-      ? 'Reconnecting…'
-      : state.retryInSec != null && state.retryInSec > 0
-        ? `Retrying in ${state.retryInSec}s`
-        : 'Retrying…';
+    const retryLabel = isSignedOut
+      ? ''
+      : this._offlineRetryPending
+        ? 'Reconnecting…'
+        : state.retryInSec != null && state.retryInSec > 0
+          ? `Retrying in ${state.retryInSec}s`
+          : 'Retrying…';
+    const actionLabel = isSignedOut ? 'Reload to sign in' : 'Retry now';
 
     // Called every second by the ticker, so skip the DOM writes when the rendered
     // result is unchanged (same reasoning as _updateConnectionIndicator).
-    const key = `${state.mode}|${state.kind}|${retryLabel}`;
+    const key = `${state.mode}|${state.kind}|${retryLabel}|${actionLabel}`;
     if (key === this._lastOfflineUiKey) return;
     this._lastOfflineUiKey = key;
 
@@ -5510,16 +5783,22 @@ class CodemanApp {
     if (state.mode === 'banner') {
       const text = this.$('offlineBannerText');
       const detail = this.$('offlineBannerDetail');
+      const retryBtn = this.$('offlineBannerRetry');
       if (text) text.textContent = state.title;
-      if (detail) detail.textContent = retryLabel;
+      if (detail) detail.textContent = isSignedOut ? state.detail : retryLabel;
+      if (retryBtn) retryBtn.textContent = actionLabel;
     } else if (state.mode === 'overlay') {
       const title = this.$('offlineOverlayTitle');
       const body = this.$('offlineOverlayBody');
       const host = this.$('offlineOverlayHost');
+      const hints = this.$('offlineOverlayHints');
+      const retryBtn = this.$('offlineOverlayRetry');
       const status = this.$('offlineOverlayStatus');
       if (title) title.textContent = state.title;
       if (body) body.textContent = state.detail;
       if (host) host.textContent = location.host;
+      if (hints) hints.hidden = isSignedOut;
+      if (retryBtn) retryBtn.textContent = actionLabel;
       if (status) status.textContent = retryLabel;
     }
   }
@@ -5538,6 +5817,10 @@ class CodemanApp {
   /** Retry button on the banner/overlay: reconnect now instead of waiting out
    *  the backoff (capped at 30s, and the WS plan can give up entirely). */
   retryConnection() {
+    if (this._signedOut) {
+      window.location.reload();
+      return;
+    }
     this._offlineRetryPending = true;
     this._nextSseRetryAt = null;
     this.reconnectAttempts = 0;
@@ -6009,7 +6292,7 @@ class CodemanApp {
 
   async loadState() {
     try {
-      const res = await fetch('/api/status');
+      const res = await fetch('/api/status', { headers: { 'X-Requested-With': 'fetch' } });
       const data = await res.json();
       this.handleInit(data?.data ?? {});
     } catch (err) {
@@ -8362,7 +8645,7 @@ class CodemanApp {
       // handler acts only on a focused tab, and the header strip has no row menu.
       const tabActionsHtml = `<span class="tab-actions"><span class="tab-gear" onclick="event.stopPropagation(); app.openSessionOptions(${escapeHtml(JSON.stringify(id))})" title="Session options" aria-label="Session options" tabindex="0">&#x2699;</span><span class="tab-detach" onclick="event.stopPropagation(); app.detachSession(${escapeHtml(JSON.stringify(id))})" title="Open in a new window" aria-label="Open session in a new window" tabindex="0">&#x29C9;</span><span class="tab-new" onclick="event.stopPropagation(); app.openTabNewSessionMenu(event, ${escapeHtml(JSON.stringify(id))})" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); app.openTabNewSessionMenu(event, ${escapeHtml(JSON.stringify(id))}); }" title="New session here" aria-label="New session in this tab's case" aria-haspopup="menu" tabindex="0">+</span><span class="tab-close" onclick="event.stopPropagation(); app.requestCloseSession(${escapeHtml(JSON.stringify(id))})" title="Close session" aria-label="Close session" tabindex="0">&times;</span><button type="button" class="tab-more" onclick="event.stopPropagation(); app.openTabRailActionMenu(event, ${escapeHtml(JSON.stringify(id))})" title="Session actions" aria-label="Session actions">&#x22EF;</button></span>`;
 
-      rowHtml.set(id, `<div class="session-tab ${isActive ? 'active' : ''}${alertClass}${workClass}${richClass}${paneExitBadge ? ' tab-agent-exited' : ''}${loadState ? ' tab-loading' : ''}${this.hasTabDetachOverride(id) ? ' tab-show-detach' : ''}${this._tileGrid?.has(id) ? ' in-tiles' : ''}"${richData}${railOrderStyle} data-id="${id}" data-color="${color}" ${loadState ? `data-load-phase="${escapeHtml(loadState.phase)}"` : ''} onclick="app.handleSessionTabClick(event, ${escapeHtml(JSON.stringify(id))})" oncontextmenu="app.openSessionTabContextMenu(event, ${escapeHtml(JSON.stringify(id))})" ondblclick="app.renameHeaderSessionTab(event, ${escapeHtml(JSON.stringify(id))})" tabindex="0" role="tab" aria-selected="${isActive ? 'true' : 'false'}" aria-busy="${loadState ? 'true' : 'false'}" aria-label="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" data-aria-source="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" ${tabTooltip ? `title="${escapeHtml(tabTooltip)}"` : ''}>
+      rowHtml.set(id, `<div class="session-tab ${isActive ? 'active' : ''}${alertClass}${workClass}${richClass}${paneExitBadge ? ' tab-agent-exited' : ''}${loadState ? ' tab-loading' : ''}${this.hasTabDetachOverride(id) ? ' tab-show-detach' : ''}${this._tileGrid?.has(id) ? ' in-tiles' : ''}${this._canRetitleSession?.(id) ? ' tab-can-retitle' : ''}"${richData}${railOrderStyle} data-id="${id}" data-color="${color}" ${loadState ? `data-load-phase="${escapeHtml(loadState.phase)}"` : ''} onclick="app.handleSessionTabClick(event, ${escapeHtml(JSON.stringify(id))})" oncontextmenu="app.openSessionTabContextMenu(event, ${escapeHtml(JSON.stringify(id))})" ondblclick="app.renameHeaderSessionTab(event, ${escapeHtml(JSON.stringify(id))})" tabindex="0" role="tab" aria-selected="${isActive ? 'true' : 'false'}" aria-busy="${loadState ? 'true' : 'false'}" aria-label="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" data-aria-source="${escapeHtml(paneExitAriaLabel(name, paneExitBadge))}" ${tabTooltip ? `title="${escapeHtml(tabTooltip)}"` : ''}>
           ${_tabIdx < 9 ? '<span class="tab-number">' + (_tabIdx + 1) + '</span>' : ''}
           ${loadState ? '<span class="tab-load-spinner" aria-hidden="true"></span>' : ''}
           <span class="tab-status ${status}" aria-hidden="true"></span>
@@ -9881,6 +10164,7 @@ class CodemanApp {
     if (!menu) return;
     const trigger = this._tabGroupMenuTrigger;
     const identity = this._tabGroupMenuKey;
+    if (trigger?.getAttribute?.('aria-haspopup') === 'menu') trigger.setAttribute('aria-expanded', 'false');
     this._tabGroupMenu = null;
     this._tabGroupMenuTrigger = null;
     this._tabGroupMenuKey = null;
@@ -10037,18 +10321,25 @@ class CodemanApp {
     ]);
   }
 
-  /** Keyboard actions for a web-tab row in the vertical rail: its settings plus group moves. */
+  /**
+   * A web-tab row's menu in the vertical rail ("...", right-click, Shift+F10): settings,
+   * Focus, group moves and close. It opens without a tab layout too, so the "..." button
+   * always works.
+   */
   openTabWebviewMenu(event, webviewId) {
     const ref = { kind: 'webview', id: webviewId };
-    const moves = [...this._tabRefFocusActions(ref), ...this._tabRefMoveActions(ref)];
-    if (!moves.length) {
-      this.showWebviewModal?.(webviewId);
-      return false;
-    }
-    return this._openTabLayoutMenu(event, `webview:${webviewId}`, 'Web tab actions', [
-      { label: 'Web tab settings', run: () => this.showWebviewModal?.(webviewId) },
-      ...moves,
-    ]);
+    return this._openTabLayoutMenu(
+      event,
+      `webview:${webviewId}`,
+      'Web tab actions',
+      [
+        { label: 'Web tab settings', run: () => this.showWebviewModal?.(webviewId) },
+        ...this._tabRefFocusActions(ref),
+        ...this._tabRefMoveActions(ref),
+        { label: 'Close web tab', className: 'danger', run: () => this.closeWebviewTab?.(webviewId) },
+      ],
+      { anyLayout: true }
+    );
   }
 
   _openTabLayoutMenu(event, identity, ariaLabel, actions, { anyLayout = false, showsMembers = false } = {}) {
@@ -10177,6 +10468,8 @@ class CodemanApp {
 
     this._tabGroupMenu = menu;
     this._tabGroupMenuTrigger = trigger;
+    // Only a menu button carries the state; a tree row's aria-expanded is its own group's.
+    if (trigger?.getAttribute?.('aria-haspopup') === 'menu') trigger.setAttribute('aria-expanded', 'true');
     this._tabGroupMenuKey = identity;
     this._syncHeaderGroupMenu();
     if (headerGroup) {
@@ -10761,6 +11054,14 @@ class CodemanApp {
     const MAX_KEYS = 10;
     const others = () => Object.keys(localStorage).filter((k) => k.startsWith(PREFIX) && k !== key);
     try {
+      // A snapshot too large to persist (256 KiB and up) lives in memory
+      // only, and it must also REMOVE the older persisted copy: once the
+      // in-memory one is evicted, a restore would otherwise paint that older
+      // frame first.
+      if (snapshot.length >= 256 * 1024) {
+        localStorage.removeItem(key);
+        return;
+      }
       // Evict down to the budget before writing a NEW key, dead sessions first
       // then oldest. (Overwriting an existing key doesn't grow the key count.)
       if (localStorage.getItem(key) === null) {
@@ -10831,6 +11132,10 @@ class CodemanApp {
     ) {
       try {
         const snapshot = this._serializeAddon.serialize({ scrollback: 1000 });
+        const paintGen = this._bufferCachePaintGen?.get(this.activeSessionId);
+        if (paintGen !== undefined && paintGen === (this._liveOutputGen?.get(this.activeSessionId) || 0)) {
+          this._leftOnCachePaint?.add(this.activeSessionId);
+        }
         if (this._isUsableXtermSnapshot(snapshot)) {
           // Delete-before-set so re-touching a session moves it to the end of
           // the Map's insertion order — otherwise eviction is FIFO and can drop
@@ -10847,9 +11152,9 @@ class CodemanApp {
           // wiping in-memory state). Cap per-snapshot at 256KB; codex
           // buffer-replay produces a visual mess of stacked banner redraws when
           // no snapshot exists, so persistence matters more here than for claude.
-          if (snapshot.length < 256 * 1024) {
-            this._persistXtermSnapshot(`codeman-xs-${this.activeSessionId}`, snapshot);
-          }
+          // The size cap lives in the helper, which also drops an older
+          // persisted copy when this one is too large to keep.
+          this._persistXtermSnapshot(`codeman-xs-${this.activeSessionId}`, snapshot);
         } else {
           this._xtermSnapshots.delete(this.activeSessionId);
           try { localStorage.removeItem(`codeman-xs-${this.activeSessionId}`); } catch {}
@@ -11621,6 +11926,8 @@ class CodemanApp {
     this._activateFileBrowserSession?.(sessionId);
     if (typeof CjkInput !== 'undefined') CjkInput.restoreDraft?.(sessionId);
     if (!reloadingSameSession || returningFromWebview) this.syncCasePickerToSession?.();
+    const leftOnCachePaint = this._leftOnCachePaint?.delete(sessionId) === true;
+    this._bufferCachePaintGen?.delete(sessionId);
     this._syncHistoryReloadAction?.();
     // A keyboard row hold belongs to the session it was taken for: release it here
     // if this one resizes instead (the geometry work below then fits it).
@@ -11835,6 +12142,9 @@ class CodemanApp {
           /* localStorage unavailable — proceed without snapshot */
         }
       }
+      // Nothing was written since the cached capture was painted: repaint from
+      // that capture (below) instead of the lossy serialized copy of it.
+      if (leftOnCachePaint && this.terminalBufferCache.get(sessionId)?.length <= 256 * 1024) snapshot = null;
       const sessionIsBusy = session && (session.status === 'busy' || session.status === 'working');
       let restoredSnapshot = false;
       if (snapshot && !sessionIsBusy && session?.mode !== 'shell') {
@@ -11873,7 +12183,8 @@ class CodemanApp {
         const { parsedAt: cacheParsedAt } = await this.chunkedTerminalWrite(
           cachedBuffer,
           TERMINAL_CHUNK_SIZE,
-          bufferLoadOwner
+          bufferLoadOwner,
+          { keepOpen: true } // keep live output gated until the fetch settles
         );
         cacheResetAndParseMs = cacheParsedAt - cacheReplayStartedAt;
         if (this._isStaleSelect(selectGen)) {
@@ -12034,10 +12345,12 @@ class CodemanApp {
         } else {
           // Update cache (cap at 20 entries)
           this.terminalBufferCache.set(sessionId, data.terminalBuffer);
+          this._bufferCachePaintGen?.set(sessionId, liveOutputGen);
           if (this.terminalBufferCache.size > 20) {
             // Evict oldest entry (first key in Map iteration order)
             const oldest = this.terminalBufferCache.keys().next().value;
             this.terminalBufferCache.delete(oldest);
+            this._bufferCachePaintGen?.delete(oldest);
           }
         }
       } else if (!cachedBuffer || clearedBeforeFresh) {
@@ -12444,6 +12757,8 @@ class CodemanApp {
     this._historyReloadDismissed?.delete(sessionId);
     this._syncHistoryReloadAction?.();
     this._liveOutputGen?.delete(sessionId);
+    this._bufferCachePaintGen?.delete(sessionId);
+    this._leftOnCachePaint?.delete(sessionId);
     this._clearHistoryTruncation(sessionId);
     this._xtermSnapshots?.delete(sessionId);
     try { localStorage.removeItem(`codeman-xs-${sessionId}`); } catch {}
@@ -12517,7 +12832,12 @@ class CodemanApp {
       // done. It is idempotent, so the real event finds nothing left to do.
       this._onSessionDeleted({ id: sessionId });
 
-      if (wasActive && grid?.open) {
+      if (wasActive && this.isSoloWindow && sessionId === this.soloSessionId) {
+        // A popped-out window shows one session, and _onSessionDeleted has just
+        // drawn "Session unavailable" over it, so no other session is selected
+        // here. The stored active session is the dashboard's, so it stays.
+        this.activeSessionId = null;
+      } else if (wasActive && grid?.open) {
         // `auto`: the app chose this tile because the previous one went away.
         const target = grid.has(tileNeighborId) ? tileNeighborId : grid.ids[0];
         this._selectTiledSession(target, { auto: true });

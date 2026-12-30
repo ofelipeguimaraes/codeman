@@ -32,6 +32,7 @@ export const BROWSER_TEST_GLOBS = [
   'test/session-sidebar-ux.browser.test.ts',
   'test/header-divider.browser.test.ts',
   'test/tab-strip-corner.browser.test.ts',
+  'test/strip-retitle.browser.test.ts',
   'test/header-host-sensors.browser.test.ts',
   'test/session-options-responsive.browser.test.ts',
   'test/inline-rename.test.ts',
@@ -70,6 +71,11 @@ export const BROWSER_TEST_GLOBS = [
   'test/local-model-ui.browser.test.ts',
   'test/home-breakpoint-swap.browser.test.ts',
   'test/log-viewer-reconnect.browser.test.ts',
+  'test/terminal-osc8-links.browser.test.ts',
+  'test/popout-desktop-link.browser.test.ts',
+  'test/file-preview-tab.browser.test.ts',
+  'test/popup-close.browser.test.ts',
+  'test/cjk-terminal-paste.browser.test.ts',
 ];
 
 /**

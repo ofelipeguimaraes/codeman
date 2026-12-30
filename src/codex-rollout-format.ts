@@ -1,10 +1,12 @@
 /**
- * @fileoverview Shape helpers for Codex rollout JSONL lines, shared by the two
+ * @fileoverview Shape helpers for Codex rollout JSONL lines, shared by the
  * readers of `~/.codex/sessions`: the Past Sessions scanner
- * (`codex-transcript.ts`, previews only) and the offline history reader
- * (`local-history.ts`, whole conversations).
+ * (`codex-transcript.ts`, previews only), the offline history reader
+ * (`local-history.ts`, whole conversations), the Read My Mind collectors
+ * (`readmymind-collectors.ts`) and the owned-rollout lookup in
+ * `session-routes.ts` (date folders only).
  *
- * Both readers must agree on three facts, so they live here once:
+ * The readers must agree on three facts, so they live here once:
  *
  *  - where the store is (`$CODEX_HOME/sessions`, else `~/.codex/sessions`);
  *  - which line shapes carry a user or assistant message;
@@ -49,6 +51,36 @@ export function codexHomeDir(): string {
 /** The rollout store under {@link codexHomeDir}. */
 export function codexSessionsRoot(): string {
   return join(codexHomeDir(), 'sessions');
+}
+
+/** One day in ms: the margin {@link codexDateDirBefore} keeps for the time zone of codex's date folders. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * True when a folder of the rollout store, given by its path segments below
+ * {@link codexSessionsRoot} (`['2026']`, `['2026', '11']` or
+ * `['2026', '11', '30']`), only holds rollouts CREATED before `floorMs`.
+ * Codex files each rollout under the date it was created, so a reader that
+ * only wants rollouts created since then (a session's own, stamped with its
+ * originator) can skip those folders without listing them. A day of margin on
+ * both clocks covers the time zone codex used to name the folder. Anything that
+ * is not a date folder is never skipped. A rollout resumed from an older day
+ * keeps its old folder, so a reader looking for one by id must not use this.
+ */
+export function codexDateDirBefore(segments: readonly string[], floorMs: number): boolean {
+  if (segments.length === 0 || segments.length > 3) return false;
+  const [year, month, day] = segments;
+  if (!/^\d{4}$/.test(year)) return false;
+  if (month !== undefined && !/^\d{2}$/.test(month)) return false;
+  if (day !== undefined && !/^\d{2}$/.test(day)) return false;
+  const margin = new Date(floorMs - DAY_MS);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const local = `${margin.getFullYear()}-${pad(margin.getMonth() + 1)}-${pad(margin.getDate())}`;
+  const utc = margin.toISOString().slice(0, 10);
+  const floorKey = local < utc ? local : utc;
+  // The LAST day a folder can hold, compared as YYYY-MM-DD strings ("31" is past every month's end).
+  const lastDay = `${year}-${month ?? '12'}-${day ?? '31'}`;
+  return lastDay < floorKey;
 }
 
 /**

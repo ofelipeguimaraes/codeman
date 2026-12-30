@@ -105,9 +105,11 @@ Object.assign(CodemanApp.prototype, {
   /**
    * Take a link the device cannot reach and open it through a proxied web tab.
    * Returns true when it took the link; false leaves the caller's own opening
-   * path (window.open, an anchor's default) untouched.
+   * path (window.open, an anchor's default) untouched. A file preview tab has
+   * no tab strip to open a web tab in, so there a link keeps its own default.
    */
   openLinkThroughWebTabIfLoopback(rawUrl) {
+    if (this.isFilePreviewPage) return false;
     if (!linkNeedsWebTabProxy(rawUrl, window.location?.hostname)) return false;
     void this.openUrlInWebTab(rawUrl);
     return true;
@@ -322,6 +324,16 @@ Object.assign(CodemanApp.prototype, {
     const isActive = id === this.activeWebviewId;
     const jsonId = escapeHtml(JSON.stringify(id));
     const icon = webview.icon ? escapeHtml(webview.icon) : '';
+    // The vertical rail adds a "..." menu on web tabs too so settings, Focus,
+    // group moves and close stay reachable when the rail hides the inline icons.
+    const moreButton =
+      this._tabOrientation?.() === 'vertical'
+        ? `<button type="button" class="tab-more" onclick="event.stopPropagation(); app.openTabWebviewMenu(event, ${jsonId})" title="Web tab actions" aria-label="Web tab actions" aria-haspopup="menu" aria-expanded="false">&#x22EF;</button>`
+        : '';
+    // Mirror session rows: in the wide vertical rail (and expanded sidebar),
+    // .tab-actions sits inside .tab-name-row so the existing CSS shows .tab-more.
+    const inlineActions = !!this.shouldInlineSessionActions?.();
+    const tabActionsHtml = `<span class="tab-actions"><span class="tab-gear" onclick="event.stopPropagation(); app.showWebviewModal(${jsonId})" title="URL settings" aria-label="URL settings" tabindex="0">&#x2699;</span><span class="tab-close" onclick="event.stopPropagation(); app.closeWebviewTab(${jsonId})" title="Close tab" aria-label="Close web tab" tabindex="0">&times;</span>${moreButton}</span>`;
 
     return `<div class="session-tab session-tab--web ${isActive ? 'active' : ''}" data-webview-id="${escapeHtml(id)}"
           onclick="app.handleWebviewTabClick(event, ${jsonId})"
@@ -333,9 +345,10 @@ Object.assign(CodemanApp.prototype, {
           <span class="tab-info">
             <span class="tab-name-row">
               <span class="tab-name">${escapeHtml(webview.name)}</span>
+              ${inlineActions ? tabActionsHtml : ''}
             </span>
           </span>
-          <span class="tab-actions"><span class="tab-gear" onclick="event.stopPropagation(); app.showWebviewModal(${jsonId})" title="URL settings" aria-label="URL settings" tabindex="0">&#x2699;</span><span class="tab-close" onclick="event.stopPropagation(); app.closeWebviewTab(${jsonId})" title="Close tab" aria-label="Close web tab" tabindex="0">&times;</span></span>
+          ${inlineActions ? '' : tabActionsHtml}
         </div>`;
   },
 
@@ -350,8 +363,9 @@ Object.assign(CodemanApp.prototype, {
 
   /**
    * Right-click (or the menu key) on a web tab in the vertical rail opens its
-   * actions (Focus, group moves, settings), the flat rail included, where it is
-   * the only way in. Everywhere else the browser keeps its own menu.
+   * actions (Focus, group moves, settings, close), the flat rail included, where it is
+   * the way in beside the row's "..." button. Like that button it needs no tab layout.
+   * Everywhere else the browser keeps its own menu.
    */
   handleWebviewTabContextMenu(event, id) {
     if (this._tabOrientation?.() !== 'vertical' || !this._tabLayoutEditable?.()) return false;

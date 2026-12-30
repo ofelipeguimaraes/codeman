@@ -415,6 +415,65 @@ describe('the tools', () => {
     expect(input.body).toMatchObject({ input: 'go\r', useMux: true, wait: true, waitTimeout: DEFAULT_WAIT_MS });
   });
 
+  it('send_prompt reports a Stop hook as a definite end of turn', async () => {
+    const fake = fakeCodeman(undefined, {
+      'POST /api/v1/sessions/*': () =>
+        ok({ delivered: true, wait: { signal: 'stop', until: ['stop', 'idle', 'exit'] } }),
+    });
+    const { tools } = runner(config({ allowAnySession: true }), fake);
+    const result = await tools.run('send_prompt', { session_id: USERS, text: 'go' });
+    expect({ outcome: result.structured?.outcome, signal: result.structured?.signal }).toEqual({
+      outcome: 'finished',
+      signal: 'stop',
+    });
+    expect(String(result.structured?.note)).toContain('finished its turn');
+  });
+
+  it.each([{ until: ['stop', 'idle', 'exit'] }, { until: ['idle', 'exit'] }])(
+    'send_prompt reports idle as not definite when until is $until',
+    async ({ until }) => {
+      const fake = fakeCodeman(undefined, {
+        'POST /api/v1/sessions/*': () => ok({ delivered: true, wait: { signal: 'idle', until } }),
+      });
+      const { tools } = runner(config({ allowAnySession: true }), fake);
+      const result = await tools.run('send_prompt', { session_id: USERS, text: 'go' });
+      expect({ outcome: result.structured?.outcome, signal: result.structured?.signal }).toEqual({
+        outcome: 'finished',
+        signal: 'idle',
+      });
+      expect(String(result.structured?.note)).toContain('not definite');
+      expect(String(result.structured?.note)).not.toContain('finished its turn');
+    }
+  );
+
+  it('send_prompt does not claim a finished turn when a wait including stop times out', async () => {
+    const fake = fakeCodeman(undefined, {
+      'POST /api/v1/sessions/*': () =>
+        ok({ delivered: true, wait: { signal: null, until: ['stop', 'idle', 'exit'], timedOut: true } }),
+    });
+    const { tools } = runner(config({ allowAnySession: true }), fake);
+    const result = await tools.run('send_prompt', { session_id: USERS, text: 'go' });
+    expect({ outcome: result.structured?.outcome, signal: result.structured?.signal }).toEqual({
+      outcome: 'still_working',
+      signal: null,
+    });
+    expect(String(result.structured?.note)).not.toContain('finished its turn');
+  });
+
+  it('send_prompt does not claim a finished turn when exit resolves a wait including stop', async () => {
+    const fake = fakeCodeman(undefined, {
+      'POST /api/v1/sessions/*': () =>
+        ok({ delivered: true, wait: { signal: 'exit', until: ['stop', 'idle', 'exit'] } }),
+    });
+    const { tools } = runner(config({ allowAnySession: true }), fake);
+    const result = await tools.run('send_prompt', { session_id: USERS, text: 'go' });
+    expect({ outcome: result.structured?.outcome, signal: result.structured?.signal }).toEqual({
+      outcome: 'exited',
+      signal: 'exit',
+    });
+    expect(String(result.structured?.note)).not.toContain('finished its turn');
+  });
+
   it('send_prompt reports a still-working timeout and a dead pane distinctly', async () => {
     const slow = fakeCodeman(undefined, {
       'POST /api/v1/sessions/*': () => ok({ delivered: true, wait: { signal: null, timedOut: true } }),
@@ -472,6 +531,20 @@ describe('the tools', () => {
     // No structuredContent: a client that prefers it would show the model metadata, not
     // the output (measured with Claude Code, a terminal read came back "empty").
     expect(result.structured).toBeUndefined();
+  });
+
+  it('read_output labels the output of a user command as shell output in a conversation read', async () => {
+    const messages = [
+      { role: 'user', text: '!ls' },
+      { role: 'assistant', text: 'file', shellOutput: true },
+      { role: 'assistant', text: 'done' },
+    ];
+    const fake = fakeCodeman(undefined, { 'GET /api/v1/sessions/*': () => ok({ messages }) });
+    const result = await runner(config(), fake).tools.run('read_output', {
+      session_id: USERS,
+      source: 'conversation',
+    });
+    expect(result.text).toBe('user: !ls\n\nshell output: file\n\nassistant: done');
   });
 
   it('read_output tidies a pane capture: LF line ends, blank runs collapsed, no trailing blanks', async () => {

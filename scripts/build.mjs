@@ -131,6 +131,7 @@ run('minify panels-ui.js', 'npx esbuild dist/web/public/panels-ui.js --minify --
 run('minify session-ui.js', 'npx esbuild dist/web/public/session-ui.js --minify --outfile=dist/web/public/session-ui.js --allow-overwrite');
 run('minify styles.css', 'npx esbuild dist/web/public/styles.css --minify --outfile=dist/web/public/styles.css --allow-overwrite');
 run('minify mobile.css', 'npx esbuild dist/web/public/mobile.css --minify --outfile=dist/web/public/mobile.css --allow-overwrite');
+run('minify popup-close.css', 'npx esbuild dist/web/public/popup-close.css --minify --outfile=dist/web/public/popup-close.css --allow-overwrite');
 
 // 5. Content-hash cache busting
 console.log('\n[build] content-hash cache busting');
@@ -139,6 +140,7 @@ console.log('\n[build] content-hash cache busting');
   const HASHABLE = [
     'styles.css',
     'mobile.css',
+    'popup-close.css',
     'constants.js',
     'i18n-pt-br.js',
     'i18n.js',

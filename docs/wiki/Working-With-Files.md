@@ -51,12 +51,36 @@ points to), anything under `.git`, and the sensitive files the viewer will not s
 offered for remote (SSH) sessions or for tmux sessions opened from outside Codeman. Deleting
 from search results takes the row out of the results.
 
+Rows also carry a pencil that renames the file or folder, and folder rows a + that makes a new
+folder inside them; the folder button in the panel header makes one at the top of the listing.
+Both ask for one name, keep the entry in its folder, and never replace something that already
+has the name (you get an error instead). They refuse the same things delete refuses (symbolic
+links, `.git`, sensitive files and folders such as `.env` or `.ssh`) and are not offered for
+remote (SSH) sessions or for tmux sessions opened from outside Codeman. A folder that a live
+session works in cannot be renamed until that session is stopped (the error names it), and
+nothing in Codeman's own data folder (`~/.codeman`) or Claude's configuration folder
+(`~/.claude`) can be renamed, deleted or created from the panel. A linked git worktree
+(a folder made by `git worktree add`), or a folder holding one, is not renamed either: use
+`git worktree move`, which keeps git's record of it up to date. **Rename and new folder in the
+Files panel** in App Settings (under **Files panel**, on by default) switches both off.
+
+Upload is off by default: turn on **Upload in the Files panel** in App Settings (under
+**Files panel**) to get an arrow on each folder row and in the panel header. It uploads files
+into that folder under their own names. It takes images and documents (PDF, Office files, zip,
+and text such as Markdown, CSV, JSON or YAML) up to 50 MB each, each checked against its
+contents, and never scripts or videos (the file picker offers only those types); it never
+replaces a file that is already there. The
+folder and the name are yours to choose, so a YAML file can land as a CI config, and an HTML
+file in an ordinary folder opens as a rendered (sandboxed) page. Codeman's own `~/.codeman`
+and Claude's `~/.claude` are refused. To hand a file to the agent with your prompt instead, use the Attach
+button, which puts it in `.codeman-uploads/`.
+
 It renders what it can:
 
 | Kind                     | Behaviour                                                                 |
 | ------------------------ | ------------------------------------------------------------------------- |
 | Text and code            | Plain preview with Lines (line numbers) and Wrap toggles in the header. Long files are truncated in plain preview. |
-| Markdown                 | Rendered by default: headings, tables, code blocks with copy buttons, images and links relative to the file (root-relative ones resolve from the workspace root, as on GitHub; for a file in a worktree beside the workspace that the agent is in, they resolve from the top of that worktree). Links to another heading of the same file (`[Install](#installation)`) scroll to it, with GitHub's heading names (lower-case, punctuation dropped, repeats numbered `-1`, `-2`), and never leave the page. Opened from an attachment card, where the file's folder is unknown, relative images show their alt text and relative links show as plain text. Persian, Arabic and Hebrew read right to left, each block following its own first letter, while code stays left to right. The MD pill in the header flips to source. |
+| Markdown                 | Rendered by default: headings, tables, code blocks with copy buttons, images and links relative to the file (root-relative ones resolve from the workspace root, as on GitHub, except that a link starting like a path on the machine, such as `/home/...`, `/mnt/c/...` or `/tmp/...`, opens that file and falls back to the workspace folder of the same name when it does not exist; for a file in a worktree beside the workspace that the agent is in, they resolve from the top of that worktree). Links to another heading of the same file (`[Install](#installation)`) scroll to it, with GitHub's heading names (lower-case, punctuation dropped, repeats numbered `-1`, `-2`), and never leave the page. Opened from an attachment card, where the file's folder is unknown, relative images show their alt text and relative links show as plain text. Persian, Arabic and Hebrew read right to left, each block following its own first letter, while code stays left to right. The MD pill in the header flips to source. The Outline button lists the headings; click one to jump there, and the one you are reading is highlighted as you scroll (on a phone or in the docked pane the outline opens over the document and closes after a pick). Reading view narrows long lines to a comfortable width. Both are remembered on this device. The footer shows the word count and reading time, also for `.txt`. |
 | Images                   | Inline.                                                                    |
 | Audio and video          | Inline with a working scrub bar, because range requests are supported.     |
 | Spreadsheets (`.xlsx`)   | Read-only grid, parsed in your browser (never on the server), up to 10 MB. `.xls` and `.ods` are download only. |
@@ -73,6 +97,13 @@ The preview window has **Back** and **Forward** buttons (also `Alt+←` and `Alt
 have opened a second file, so a link into another document is no longer one way. **Expand**
 fills the screen and is remembered per device, and the corner grip resizes the window. On a
 phone the window is always full screen, so Expand and the grip are hidden there.
+
+**Open in new tab** (the arrow box in the header) opens the file in a browser tab of its own. In the Mac app a Markdown file opens as its source there, not rendered.
+A Markdown file opens there rendered, exactly as in the window, with the same MD, Lines and Wrap
+pills; relative images load, and a path link opens the linked file in that same tab. The tab
+reads the file the way the window did, so it needs the session it came from: once that session
+is closed, the tab shows "Session ... not found" instead of the file. Images, PDFs, video,
+Office documents and HTML pages open their own raw or converted view, as before.
 
 Closing the preview pauses and unloads any playing media. A video that keeps playing after
 you close the panel means you are on an old version.
@@ -143,9 +174,9 @@ File paths in a session are links. That works in two places:
   (`[report](/tmp/run/report.json)`, the way Codex cites files) opens the same way.
 
 In a Codex session, with the **Codex files** setting on (App Settings > Header & Panels,
-per device, off by default), clicking a file name Codex underlined opens it in Codeman's
-preview when it names a single supported file from the conversation; anything else goes to
-Codex as before. The same setting adds three more: a **Response files** header button that lists the files linked in
+per device, off by default), clicking a label Codex underlined opens a single HTTP(S) web link
+from the conversation in the browser after confirming, or opens a single supported file in
+Codeman's preview; anything else goes to Codex as before. The same setting adds three more: a **Response files** header button that lists the files linked in
 the latest reply (desktop only), a file name in Codex's own sidebar opening the preview when it
 matches a single linked file, and a **Dock** button that, on a wide window with a single
 terminal, switches between a preview beside the terminal and a floating one.

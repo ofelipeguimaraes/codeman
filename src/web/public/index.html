@@ -22,6 +22,7 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%2360a5fa'/%3E%3Cstop offset='100%25' stop-color='%233b82f6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='6' fill='%230a0a0a'/%3E%3Cpath d='M18 4L8 18h6l-2 10 10-14h-6z' fill='url(%23g)'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="mobile.css" media="(max-width: 1023px)">
+  <link rel="stylesheet" href="popup-close.css">
   <!-- xterm.css loaded async — terminal won't display until xterm.js runs anyway -->
   <link rel="preload" href="vendor/xterm.css" as="style" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="vendor/xterm.css"></noscript>
@@ -347,18 +348,20 @@
          killed and is asking whether to rebuild them. Populated by
          reboot-restore-ui.js; nothing is created until the user clicks. -->
     <div class="reboot-restore-banner" id="rebootRestoreBanner" role="status" hidden>
-      <span class="reboot-restore-banner-icon" aria-hidden="true">↺</span>
-      <span class="reboot-restore-banner-text" id="rebootRestoreBannerText"></span>
-      <span class="reboot-restore-banner-detail" id="rebootRestoreBannerDetail"></span>
-      <span class="reboot-restore-banner-note">Conversations return; terminal history does not.</span>
-      <button
-        class="reboot-restore-banner-accept"
-        id="rebootRestoreBannerAccept"
-        onclick="app.restoreRebootSessions()"
-      >
-        Restore
-      </button>
-      <button class="reboot-restore-banner-dismiss" onclick="app.dismissRebootRestore()">Dismiss</button>
+      <div class="reboot-restore-banner-row">
+        <span class="reboot-restore-banner-icon" aria-hidden="true">↺</span>
+        <span class="reboot-restore-banner-text" id="rebootRestoreBannerText"></span>
+        <span class="reboot-restore-banner-detail" id="rebootRestoreBannerDetail"></span>
+        <span class="reboot-restore-banner-note">Conversations return; terminal history does not.</span>
+        <button
+          class="reboot-restore-banner-accept"
+          id="rebootRestoreBannerAccept"
+          onclick="app.restoreRebootSessions()"
+        >
+          Restore
+        </button>
+        <button class="reboot-restore-banner-dismiss" onclick="app.dismissRebootRestore()">Dismiss</button>
+      </div>
     </div>
 
     <!-- Timer Banner (shown when timed run is active) -->
@@ -450,7 +453,7 @@
             </div>
           </div>
           <button class="btn-icon-sm" onclick="event.stopPropagation(); app.toggleRalphDetach()" title="Detach/Attach panel" id="ralphDetachBtn">&#x29C9;</button>
-          <button class="btn-icon-sm" onclick="event.stopPropagation(); app.closeRalphTracker()" title="Close tracker">&times;</button>
+          <button class="btn-icon-sm popup-close" onclick="event.stopPropagation(); app.closeRalphTracker()" title="Close tracker">&times;</button>
         </div>
       </div>
 
@@ -510,14 +513,16 @@
         <!-- Session-name search (app.js setTabRailSearch): a view filter over the
              rows below, in memory only. Shown with the rail, never elsewhere. -->
         <div class="session-sidebar-filter tab-rail-search">
-          <input type="search" id="tabRailSearch" class="session-sidebar-filter-input"
-            placeholder="Search sessions" aria-label="Search sessions"
-            autocomplete="off" spellcheck="false"
-            oninput="app.setTabRailSearch(this.value)"
-            onkeydown="app.handleTabRailSearchKeydown(event)">
-          <button type="button" id="tabRailSearchClear" class="tab-rail-search-clear"
-            aria-label="Clear search" title="Clear search"
-            onclick="app.clearTabRailSearch()" hidden>&times;</button>
+          <div class="tab-rail-search-field">
+            <input type="search" id="tabRailSearch" class="session-sidebar-filter-input"
+              placeholder="Search sessions" aria-label="Search sessions"
+              autocomplete="off" spellcheck="false"
+              oninput="app.setTabRailSearch(this.value)"
+              onkeydown="app.handleTabRailSearchKeydown(event)">
+            <button type="button" id="tabRailSearchClear" class="tab-rail-search-clear"
+              aria-label="Clear search" title="Clear search"
+              onclick="app.clearTabRailSearch()" hidden>&times;</button>
+          </div>
         </div>
         <div id="tabRailSearchEmpty" class="tab-rail-search-empty" role="status" hidden>No sessions match</div>
         <div
@@ -774,7 +779,7 @@
     <div class="project-insights-panel" id="projectInsightsPanel">
       <div class="project-insights-header">
         <span class="project-insights-title">Project Insights</span>
-        <button class="btn-icon-sm" onclick="app.closeProjectInsightsPanel()" title="Close">&times;</button>
+        <button class="btn-icon-sm popup-close" onclick="app.closeProjectInsightsPanel()" title="Close">&times;</button>
       </div>
       <div class="project-insights-body" id="projectInsightsList"></div>
       <div class="project-insights-resize-handle"></div>
@@ -786,9 +791,11 @@
         <span class="file-browser-title">Files</span>
         <div class="file-browser-actions">
           <button class="btn-icon-sm btn-file-browser-hidden" onclick="app.toggleFileBrowserHidden()" title="Show hidden files and folders" aria-label="Show hidden files and folders" aria-pressed="false" id="fileBrowserHiddenBtn">.*</button>
+          <button class="btn-icon-sm" onclick="app.uploadFilesInFileBrowser()" title="Upload files" aria-label="Upload files" id="fileBrowserUploadBtn" hidden>&#x2191;</button>
+          <button class="btn-icon-sm" onclick="app.createFolderInFileBrowser()" title="New folder" aria-label="New folder" id="fileBrowserMkdirBtn">+</button>
           <button class="btn-icon-sm" onclick="app.refreshFileBrowser()" title="Refresh">&#x21BB;</button>
           <button class="btn-icon-sm" onclick="app.toggleFileBrowserExpand()" title="Expand/Collapse All" id="fileBrowserExpandBtn">&#x229E;</button>
-          <button class="btn-icon-sm" onclick="app.closeFileBrowserPanel()" title="Close">&times;</button>
+          <button class="btn-icon-sm popup-close" onclick="app.closeFileBrowserPanel()" title="Close">&times;</button>
         </div>
       </div>
       <div class="file-browser-root" id="fileBrowserRoot" hidden>
@@ -812,7 +819,7 @@
         <div class="git-status-actions">
           <button class="btn-icon-sm" onclick="app.refreshGitStatusNow()" title="Refresh" aria-label="Refresh git status">&#x21BB;</button>
           <button class="btn-icon-sm" id="gitStatusFetchBtn" onclick="app.fetchGitStatusNow()" title="Fetch" aria-label="Fetch git status">&#x2913;</button>
-          <button class="btn-icon-sm" onclick="app.closeGitStatusPanel()" title="Close" aria-label="Close git status">&times;</button>
+          <button class="btn-icon-sm popup-close" onclick="app.closeGitStatusPanel()" title="Close" aria-label="Close git status">&times;</button>
         </div>
       </div>
       <div class="git-status-body" id="gitStatusBody" data-i18n-skip></div>
@@ -825,7 +832,7 @@
         <span class="edit-history-title">Edit history <span class="edit-history-count" id="editHistoryCount" data-i18n-skip></span></span>
         <div class="edit-history-actions">
           <button class="btn-icon-sm" onclick="app.refreshEditHistory()" title="Refresh" aria-label="Refresh edit history">&#x21BB;</button>
-          <button class="btn-icon-sm" onclick="app.closeEditHistoryPanel()" title="Close" aria-label="Close edit history">&times;</button>
+          <button class="btn-icon-sm popup-close" onclick="app.closeEditHistoryPanel()" title="Close" aria-label="Close edit history">&times;</button>
         </div>
       </div>
       <div class="edit-history-controls">
@@ -848,6 +855,8 @@
             <button class="btn-icon-sm" id="filePreviewFolderBtn" onclick="app.openFolderOfPreview()" title="Show folder" aria-label="Show folder" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
             <button class="btn-icon-sm file-preview-pill" id="filePreviewMdBtn" onclick="app.toggleFilePreviewMd()" title="Rendered markdown" aria-label="Rendered markdown" aria-pressed="true" hidden>MD</button>
             <button class="btn-icon-sm file-preview-pill" id="filePreviewPageBtn" onclick="app.toggleFilePreviewPage()" title="Rendered page" aria-label="Rendered page" aria-pressed="true" hidden>Page</button>
+            <button class="btn-icon-sm" id="filePreviewOutlineBtn" onclick="app.toggleFilePreviewOutline()" title="Outline" aria-label="Outline" aria-controls="filePreviewOutline" aria-pressed="false" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="13" y1="18" x2="21" y2="18"/></svg></button>
+            <button class="btn-icon-sm" id="filePreviewReadingBtn" onclick="app.toggleFilePreviewReadingView()" title="Reading view" aria-label="Reading view" aria-pressed="false" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg></button>
             <button class="btn-icon-sm" id="filePreviewLinesBtn" onclick="app.toggleFilePreviewLines()" title="Line numbers" aria-label="Line numbers" aria-pressed="false" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg></button>
             <button class="btn-icon-sm" id="filePreviewWrapBtn" onclick="app.toggleFilePreviewWrap()" title="Wrap lines" aria-label="Wrap lines" aria-pressed="true" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><path d="M3 12h15a3 3 0 1 1 0 6h-4"/><polyline points="16 16 14 18 16 20"/><line x1="3" y1="18" x2="10" y2="18"/></svg></button>
             <button class="btn-icon-sm file-preview-edit-btn" id="filePreviewEditBtn" onclick="app.enterFilePreviewEdit()" title="Edit file" aria-label="Edit file" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>
@@ -855,17 +864,23 @@
             <button class="btn-icon-sm" id="filePreviewDetachBtn" onclick="app.detachFilePreview()" title="Open in new tab" aria-label="Open in new tab" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></button>
             <button type="button" class="btn-icon-sm" id="filePreviewDockBtn" hidden onclick="app.toggleFilePreviewDock()" title="Dock preview" aria-label="Dock preview" aria-pressed="false"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
             <button class="btn-icon-sm" id="filePreviewExpandBtn" onclick="app.toggleFilePreviewExpanded()" title="Expand" aria-label="Expand" aria-pressed="false"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg></button>
-            <button class="btn-icon-sm" onclick="app.closeFilePreview()" title="Close">&times;</button>
+            <button class="btn-icon-sm popup-close" id="filePreviewCloseBtn" onclick="app.closeFilePreview()" title="Close">&times;</button>
           </div>
         </div>
-        <div class="file-preview-body" id="filePreviewBody"></div>
+        <div class="file-preview-main">
+          <nav class="file-preview-outline" id="filePreviewOutline" aria-label="Document outline" hidden>
+            <ol class="file-preview-outline-list" id="filePreviewOutlineList" data-i18n-skip></ol>
+            <p class="file-preview-outline-more" id="filePreviewOutlineMore" hidden>Only the first 1000 headings are listed.</p>
+          </nav>
+          <div class="file-preview-body" id="filePreviewBody"></div>
+        </div>
         <div class="file-preview-editbar" id="filePreviewEditBar" hidden>
           <span class="file-preview-dirty" id="filePreviewDirty" hidden>Unsaved changes</span>
           <span class="file-preview-editbar-spacer"></span>
           <button class="file-preview-editbar-btn" onclick="app.cancelFilePreviewEdit()">Cancel</button>
           <button class="file-preview-editbar-btn file-preview-editbar-btn--save" id="filePreviewSaveBtn" onclick="app.saveFilePreviewEdit()" disabled>Save</button>
         </div>
-        <div class="file-preview-footer" id="filePreviewFooter"></div>
+        <div class="file-preview-footer"><span id="filePreviewFooter"></span><span class="file-preview-stats" id="filePreviewStats" hidden></span></div>
         <div class="file-preview-resize" id="filePreviewResize" title="Drag to resize" aria-hidden="true"></div>
       </div>
     </div>
@@ -877,7 +892,7 @@
           <span class="file-preview-title" id="folderGridTitle" data-i18n-skip></span>
           <div class="file-preview-actions">
             <button class="btn-icon-sm" id="folderGridUpBtn" onclick="app.folderGridUp()" title="Parent folder" aria-label="Parent folder">&uarr;</button>
-            <button class="btn-icon-sm" onclick="app.closeFolderGrid()" title="Close" aria-label="Close">&times;</button>
+            <button class="btn-icon-sm popup-close" onclick="app.closeFolderGrid()" title="Close" aria-label="Close">&times;</button>
           </div>
         </div>
         <div class="folder-grid-folders" id="folderGridFolders" data-i18n-skip></div>
@@ -1448,7 +1463,7 @@
           <button class="btn-icon-sm" onclick="app.reconcileMuxSessions()" title="Refresh tmux sessions">&#x21BB;</button>
           <button class="btn-icon-sm" onclick="app.toggleMonitorDetach()" title="Detach panel" id="monitorDetachBtn">&#x29C9;</button>
           <button class="btn-icon-sm" onclick="app.toggleMonitorPanel()" title="Toggle panel" id="monitorToggleBtn">&#x25B2;</button>
-          <button class="btn-icon-sm" onclick="app.closeMonitor()" title="Close monitor">&times;</button>
+          <button class="btn-icon-sm popup-close" onclick="app.closeMonitor()" title="Close monitor">&times;</button>
         </div>
       </div>
       <div class="monitor-resize-handle" id="monitorResizeHandle"></div>
@@ -1492,7 +1507,7 @@
           <button class="btn-toolbar btn-sm btn-danger" onclick="app.clearAllSubagents()" title="Clear all tracked subagents">Clear All</button>
           <button class="btn-icon-sm" onclick="app.toggleSubagentsDetach()" title="Detach panel" id="subagentsDetachBtn">&#x29C9;</button>
           <button class="btn-icon-sm" onclick="app.toggleSubagentsPanel()" title="Toggle panel" id="subagentsToggleBtn">&#x25B2;</button>
-          <button class="btn-icon-sm" onclick="app.closeSubagentsPanel()" title="Close">&times;</button>
+          <button class="btn-icon-sm popup-close" onclick="app.closeSubagentsPanel()" title="Close">&times;</button>
         </div>
       </div>
       <div class="subagents-resize-handle" id="subagentsResizeHandle"></div>
@@ -1516,7 +1531,7 @@
         </div>
         <div class="subagents-panel-actions">
           <button class="btn-icon-sm" onclick="app.toggleUltracodeAgentsPanel()" title="Toggle panel">&#x25B2;</button>
-          <button class="btn-icon-sm" onclick="app.closeUltracodeAgentsPanel()" title="Close">&times;</button>
+          <button class="btn-icon-sm popup-close" onclick="app.closeUltracodeAgentsPanel()" title="Close">&times;</button>
         </div>
       </div>
       <div class="subagents-panel-body">
@@ -2338,6 +2353,13 @@
               <div class="set-group">
                 <div class="set-group-head"><h4>Scrolling &amp; rendering</h4></div>
                 <div class="set-group-body">
+                  <div class="set-row has-field" data-search="desktop app links uri scheme evernote obsidian vscode">
+                    <div class="set-row-text">
+                      <label class="set-row-label" for="appSettingsCustomLinkSchemes">Desktop link schemes</label> <span class="set-scope">synced</span>
+                      <span class="set-row-desc" id="appSettingsCustomLinkSchemesHelp">Enter up to 20 comma-separated schemes for apps you trust. Links that start with scheme:// open in apps on the device running this browser. Leave blank to disable desktop links.</span>
+                    </div>
+                    <input type="text" id="appSettingsCustomLinkSchemes" class="set-input" aria-describedby="appSettingsCustomLinkSchemesHelp" placeholder="evernote, obsidian, vscode" autocapitalize="off" spellcheck="false">
+                  </div>
                   <div class="set-row" data-search="wheel scroll local history scrollback transcript">
                     <div class="set-row-text">
                       <span class="set-row-label">Wheel Scrolls Local History <span class="set-scope">synced</span></span>
@@ -2437,7 +2459,7 @@
                     <label class="set-chip" data-preview="header" data-preview-order="2" data-preview-text="3400 MHz"><input type="checkbox" id="appSettingsShowCpuMhz"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>CPU MHz</span></label>
                     <label class="set-chip" data-preview="header" data-preview-order="3"><input type="checkbox" id="appSettingsShowRedrawButton"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"/><polyline points="23 20 23 14 17 14"/><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"/></svg><span>Redraw Terminal</span></label>
                     <label class="set-chip" data-preview="header" data-preview-order="4"><input type="checkbox" id="appSettingsShowResponseViewer"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><span>Response Viewer</span></label>
-                    <label class="set-chip" data-search="codex files response files sidebar file tabs dock preview" data-preview="header" data-preview-order="4.5" title="Codex sessions: underlined file names and Codex sidebar file tabs open in the preview, a Response files header button, and a Dock control on file previews"><input type="checkbox" id="appSettingsCodexFilePreviews"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h6"/></svg><span>Codex files</span></label>
+                    <label class="set-chip" data-search="codex files response files sidebar file tabs dock preview" data-preview="header" data-preview-order="4.5" title="Codex sessions: underlined labels open a matching web link after confirming or a file in the preview, Codex sidebar file tabs open in the preview, a Response files header button, and a Dock control on file previews"><input type="checkbox" id="appSettingsCodexFilePreviews"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8m-8 4h6"/></svg><span>Codex files</span></label>
                     <label class="set-chip" data-preview="header" data-preview-order="5"><input type="checkbox" id="appSettingsShowAwayDigestButton"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg><span>Away Digest</span></label>
                     <label class="set-chip" data-preview="header" data-preview-order="6"><input type="checkbox" id="appSettingsShowSessionButton"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span>Session Manager</span></label>
                     <label class="set-chip" data-preview="header" data-preview-order="9"><input type="checkbox" id="appSettingsShowAttachmentsButton"><svg class="set-chip-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>Attachments</span></label>
@@ -2541,6 +2563,33 @@
                       <span class="set-row-desc">Lets agents read another session's output in bounded pages and type a prompt into a local Codex composer, then press Enter once after checking it is unchanged (the inspect, stage and submit commands). Experimental: the commands and their HTTP routes may change in any release. Off by default; while off those routes refuse every request.</span>
                     </div>
                     <label class="switch switch-sm"><input type="checkbox" id="appSettingsAgentCoordination"><span class="slider"></span></label>
+                  </div>
+                  <div class="set-row" data-search="experimental retitle session rename title haiku conversation">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Retitle session from conversation</span>
+                      <span class="set-row-desc">Adds a Retitle session action to a session's ⋯ menu that updates the tab name and Claude's own session title from the conversation using an isolated Haiku one-shot (local Claude sessions only; typed titles are API-only). The ⋯ menu is on the active tab of the tab strip (not on phones), in the vertical tab rail, the expanded left sidebar and each tile's header. Off by default; while off the route refuses every request.</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="appSettingsRetitleSession"><span class="slider"></span></label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="set-group">
+                <div class="set-group-head"><h4>Files panel</h4><span class="set-scope">synced</span></div>
+                <div class="set-group-body">
+                  <div class="set-row" data-search="files panel rename new folder create pencil workspace">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Rename and new folder in the Files panel</span>
+                      <span class="set-row-desc">Adds a pencil that renames a file or folder to each row of the Files panel, and a + that makes a new folder to each folder row and the panel header. Nothing existing is ever replaced. On by default; while off both are refused for every request.</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="appSettingsFilesPanelManage"><span class="slider"></span></label>
+                  </div>
+                  <div class="set-row" data-search="files panel upload button folder workspace images documents">
+                    <div class="set-row-text">
+                      <span class="set-row-label">Upload in the Files panel</span>
+                      <span class="set-row-desc">Adds an upload button to the Files panel header and to each folder row. Each picked image or document is saved under its own name in the chosen folder of the session's workspace, never over an existing file. Off by default; while off the upload is refused for every request.</span>
+                    </div>
+                    <label class="switch switch-sm"><input type="checkbox" id="appSettingsFilesPanelUpload"><span class="slider"></span></label>
                   </div>
                 </div>
               </div>
@@ -4755,7 +4804,7 @@
         <div class="notif-drawer-actions">
           <button class="btn-notif-action" onclick="app.notificationManager?.markAllRead()" title="Mark all read">&#x2713;</button>
           <button class="btn-notif-action" onclick="app.notificationManager?.clearAll()" title="Clear all">&#x1F5D1;</button>
-          <button class="btn-notif-action" onclick="app.toggleNotifications()" title="Close">&times;</button>
+          <button class="btn-notif-action popup-close popup-close--compact" onclick="app.toggleNotifications()" title="Close">&times;</button>
         </div>
       </div>
       <div class="notif-drawer-list" id="notifList"></div>
@@ -4880,7 +4929,7 @@
   </div>
 
   <!-- Session Lifecycle Audit Log (floating window) -->
-  <div id="lifecycleWindow" style="display:none;position:fixed;z-index:2000;top:60px;left:50%;transform:translateX(-50%);width:900px;max-width:95vw;min-width:400px;min-height:250px;height:520px;background:#111;border:1px solid #333;border-radius:8px;box-shadow:0 8px 32px rgba(0,0,0,0.6);resize:both;overflow:hidden">
+  <div id="lifecycleWindow" style="display:none;flex-direction:column;position:fixed;z-index:2000;top:60px;left:50%;transform:translateX(-50%);width:900px;max-width:95vw;min-width:400px;min-height:250px;height:520px;background:#111;border:1px solid #333;border-radius:8px;box-shadow:0 8px 32px rgba(0,0,0,0.6);resize:both;overflow:hidden">
     <div id="lifecycleWindowHeader" style="display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:#1a1a2e;border-bottom:1px solid #333;cursor:move;user-select:none;border-radius:8px 8px 0 0">
       <span style="color:#e0e0e0;font-size:13px;font-weight:600">Session Lifecycle Log</span>
       <div style="display:flex;gap:8px;align-items:center">
@@ -4900,10 +4949,10 @@
           <input id="lifecycleFilterSession" type="text" placeholder="Session ID..." style="background:#0d0d0d;color:#e0e0e0;border:1px solid #444;border-radius:4px;padding:2px 6px;font-size:11px;width:120px">
           <button onclick="app.loadLifecycleLog()" style="background:#333;color:#ccc;border:1px solid #444;border-radius:4px;padding:2px 8px;font-size:11px;cursor:pointer">Refresh</button>
         </div>
-        <button onclick="app.closeLifecycleLog()" style="background:none;border:none;color:#888;font-size:18px;cursor:pointer;padding:0 4px;line-height:1" aria-label="Close">&times;</button>
+        <button class="popup-close popup-close--compact" onclick="app.closeLifecycleLog()" aria-label="Close">&times;</button>
       </div>
     </div>
-    <div style="overflow:auto;height:calc(100% - 36px);padding:4px 0">
+    <div style="overflow:auto;flex:1;min-height:0;padding:4px 0">
       <table id="lifecycleTable" style="width:100%;border-collapse:collapse;font-size:12px;font-family:monospace">
         <thead>
           <tr style="color:#888;text-align:left;border-bottom:1px solid #333;position:sticky;top:0;background:#111">
@@ -4945,7 +4994,7 @@
       <h2 class="offline-overlay-title" id="offlineOverlayTitle">Can't reach the Codeman server</h2>
       <p class="offline-overlay-body" id="offlineOverlayBody"></p>
       <div class="offline-overlay-host" id="offlineOverlayHost"></div>
-      <ul class="offline-overlay-hints">
+      <ul class="offline-overlay-hints" id="offlineOverlayHints">
         <li>Check Wi-Fi or mobile data</li>
         <li>Check your VPN / Tailscale is connected</li>
         <li>Check the Codeman server is still running</li>

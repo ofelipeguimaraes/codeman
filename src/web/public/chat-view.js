@@ -11,17 +11,22 @@
  *   never an id list here), local or Docker, not remote and not adopted, and not on a phone.
  * - Which view a session shows: the per-device choice remembered for that session
  *   (`codeman:chatViewModes` in localStorage), else the per-device setting `chatViewDefault`
- *   (default off, so a session opens in Terminal until the user picks Chat).
+ *   (default off, so a session opens in Terminal until the user picks Chat). A command that
+ *   answers in Claude's terminal interface shows Terminal until the user switches back, without
+ *   changing the remembered choice.
  * - The Chat / Terminal switch: shown on an eligible session only when the per-device setting
  *   `showChatViewSwitch` is true (default off: an absent key means hidden, so nobody sees the
  *   switch without choosing it). Hidden, it changes nothing else: the session keeps its view,
  *   and Alt+Shift+C still switches.
  * - Live updates: the conversation is re-read (debounced) on the session's `transcript:update`,
  *   `session:working` and `session:idle`. Nothing is read while the chat view is hidden.
+ * - Jump to latest returns a reader to the bottom and resumes following new messages.
  * - Sending: `POST /api/sessions/:id/input` with `useMux: true`, so the server pastes the text,
  *   presses Enter and re-presses it while the prompt still sits in Claude's composer. The
  *   browser's WebSocket path writes raw bytes and arms no such check. A `clientId` of this page
  *   load and a sequence number make a retried request apply once.
+ * - Slash commands: typing `/` opens a menu of the session's commands, `/clear` empties the thread
+ *   at once, and a bare `/quit` or `/exit` closes the session.
  * - A dialog in the pane (permission, question, plan approval) shows as a notice with a button
  *   that switches to the terminal, where it is answered.
  *
@@ -30,7 +35,7 @@
  *
  * @mixin Extends CodemanApp.prototype via Object.assign
  * @dependency app.js (this.activeSessionId, this.sessions, this.pendingHooks, _buildResponseViewerMessage,
- *   _bindResponseViewerInteractions, _getResponseViewerAgentLabel, _sendInputAsync, showToast)
+ *   _bindResponseViewerInteractions, _getResponseViewerAgentLabel, _sendInputAsync, showToast, closeSession)
  * @dependency constants.js (CodemanChatView)
  * @dependency api-client.js at runtime (this._api, this._apiJson)
  * @dependency image-input.js at runtime (_admitPromptAttachments, _uploadAndInsertImages)
@@ -70,11 +75,15 @@ const CHAT_VIEW_SEND_BACKOFF_MS = 600;
  */
 const CHAT_VIEW_IDLE_GRACE_MS = 2000;
 /**
- * How long a sent slash command stays drawn as pending when it started no turn. Claude Code
- * records a slash command as tags the conversation leaves out, so the transcript never confirms
- * the pending copy; a command that started a turn stays drawn until the turn ends.
+ * How long a sent slash command stays drawn as pending when it started no turn. Claude writes
+ * some commands to the transcript (the reader draws them as typed, which confirms the pending
+ * copy), others never; a command that started a turn stays drawn until the turn ends.
  */
 const CHAT_VIEW_SLASH_PENDING_MS = 4000;
+/** The longest a sent picker command keeps the message box locked while it waits for the command list. */
+const CHAT_VIEW_PICKER_WAIT_MS = 5000;
+/** How long the `/` menu reuses a session's command list before it reads it again. */
+const CHAT_VIEW_SLASH_TTL_MS = 30000;
 
 Object.assign(CodemanApp.prototype, {
   // ─── Eligibility and choice ──────────────────────────────────
@@ -116,6 +125,8 @@ Object.assign(CodemanApp.prototype, {
 
   /** 'chat' or 'terminal' for `sessionId`. */
   chatViewModeFor(sessionId) {
+    // A picker command shows the terminal until the user switches back (_chatViewOpenPicker).
+    if (this._chatViewPickerSessions?.has(sessionId)) return 'terminal';
     const stored = this._chatViewStoredModes()[sessionId];
     if (stored === 'chat' || stored === 'terminal') return stored;
     if (this._chatViewMemoryModes?.has(sessionId)) return this._chatViewMemoryModes.get(sessionId);
@@ -124,6 +135,8 @@ Object.assign(CodemanApp.prototype, {
 
   setChatViewMode(sessionId, mode) {
     if (!sessionId || (mode !== 'chat' && mode !== 'terminal')) return;
+    // A choice the user makes ends a picker's temporary Terminal (_chatViewOpenPicker).
+    this._chatViewPickerSessions?.delete(sessionId);
     if (!this._chatViewMemoryModes) this._chatViewMemoryModes = new Map();
     this._chatViewMemoryModes.set(sessionId, mode);
     const modes = this._chatViewStoredModes();
@@ -215,6 +228,8 @@ Object.assign(CodemanApp.prototype, {
     root.setAttribute('aria-label', 'Conversation');
     root.hidden = true;
 
+    const conversation = document.createElement('div');
+    conversation.className = 'chat-view-conversation';
     // The Response Viewer's body class: the chat view renders exactly as the viewer does.
     const scroller = document.createElement('div');
     scroller.className = 'chat-view-scroll response-viewer-body';
@@ -227,6 +242,21 @@ Object.assign(CodemanApp.prototype, {
     empty.className = 'chat-view-empty';
     empty.hidden = true;
     scroller.append(thread, empty);
+
+    const jumpBtn = document.createElement('button');
+    jumpBtn.type = 'button';
+    jumpBtn.className = 'chat-view-btn chat-view-jump';
+    // Outside the skipped conversation, so i18n.js translates the label, both ways.
+    jumpBtn.textContent = 'Jump to latest';
+    jumpBtn.hidden = true;
+    jumpBtn.addEventListener('click', () => {
+      const view = this._chatView;
+      view.stuck = true;
+      view.readerScrollUntil = 0;
+      scroller.focus({ preventScroll: true });
+      this._chatViewPin(view);
+    });
+    conversation.append(scroller, jumpBtn);
 
     const dialog = document.createElement('div');
     dialog.className = 'chat-view-dialog';
@@ -301,16 +331,28 @@ Object.assign(CodemanApp.prototype, {
     sendBtn.className = 'chat-view-btn chat-view-btn-primary';
     sendBtn.textContent = 'Send';
     actions.append(attachBtn, fileInput, stopBtn, sendBtn);
-    composer.append(input, actions);
+    // The `/` menu: skills and commands that match what follows the `/`, drawn above the box.
+    const slashMenu = document.createElement('div');
+    slashMenu.className = 'chat-view-slash';
+    slashMenu.id = 'chatViewSlashMenu';
+    slashMenu.setAttribute('role', 'listbox');
+    slashMenu.setAttribute('aria-label', this._chatViewT('Commands'));
+    slashMenu.setAttribute('data-i18n-skip', '');
+    slashMenu.hidden = true;
+    input.setAttribute('aria-controls', slashMenu.id);
+    input.setAttribute('aria-autocomplete', 'list');
+    input.setAttribute('aria-expanded', 'false');
+    composer.append(slashMenu, input, actions);
 
     // The status line follows the last message, inside the scrolling area, so an eye watching
     // the newest output finds it there and not at the bottom of the window. It keeps its row
     // while hidden (styles.css), so its coming and going never moves the conversation.
     scroller.insertBefore(status, empty);
-    root.append(scroller, dialog, composer);
+    root.append(conversation, dialog, composer);
     wrap.append(root, toggle);
 
     input.addEventListener('keydown', (ev) => {
+      if (this._chatViewSlashKey(ev)) return;
       // Firefox and Chromium insert nothing for Alt+Enter in a textarea, so the box adds the
       // line itself. The preventDefault also stops a second line where the browser does add one
       // (Option+Return on macOS), and the input event autosizes the box and saves the draft.
@@ -337,7 +379,17 @@ Object.assign(CodemanApp.prototype, {
       this._chatViewAutosize();
       this._chatViewSyncComposer();
       if (this._chatView?.sessionId) this._chatViewDrafts().set(this._chatView.sessionId, input.value);
+      if (this._chatView) this._chatView.slashDismissed = false;
+      this._chatViewSlashUpdate();
     });
+    // A caret moved by a click or an arrow key can leave or enter the first word.
+    input.addEventListener('click', () => this._chatViewSlashUpdate());
+    input.addEventListener('keyup', (ev) => {
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'Home' || ev.key === 'End') {
+        this._chatViewSlashUpdate();
+      }
+    });
+    input.addEventListener('blur', () => this._chatViewSlashClose());
     // A pasted screenshot or file goes the way of the paperclip button; pasted text with no file
     // the attach rules admit lands in the box natively, as in the phone's Compose box.
     input.addEventListener('paste', (ev) => {
@@ -351,6 +403,13 @@ Object.assign(CodemanApp.prototype, {
       if (media.length === 0) return;
       ev.preventDefault();
       this._chatViewUpload(media, this._chatView?.sessionId);
+    });
+    // A press on a row must not take focus from the box, or the blur closes the menu first.
+    slashMenu.addEventListener('mousedown', (ev) => {
+      ev.preventDefault();
+      if (ev.button !== 0) return;
+      const row = ev.target.closest?.('.chat-view-slash-item');
+      if (row) this._chatViewSlashAccept(Number(row.dataset.index));
     });
     composer.addEventListener('submit', (ev) => {
       ev.preventDefault();
@@ -418,6 +477,7 @@ Object.assign(CodemanApp.prototype, {
       chatBtn,
       termBtn,
       scroller,
+      jumpBtn,
       thread,
       empty,
       dialog,
@@ -426,6 +486,12 @@ Object.assign(CodemanApp.prototype, {
       input,
       sendBtn,
       stopBtn,
+      slashMenu,
+      // The open menu's rows and the highlighted one: { query, items, index } or null.
+      slash: null,
+      // Esc closed the menu: a command list that lands later does not reopen it. The dismissal
+      // lasts until the next input event, the menu opening again, or a switch to another session.
+      slashDismissed: false,
       sessionId: null,
       keys: [],
       // The visible messages of the last draw, for matching pending prompts against.
@@ -491,6 +557,19 @@ Object.assign(CodemanApp.prototype, {
         if (e.ctrlKey) return;
         if (e.deltaY < 0 && !this._chatViewInnerScrollsUp(e.target, scroller)) up();
         else reader();
+      },
+      { passive: true }
+    );
+    // The jump button lies over the scroller, not in it, so a wheel turned on it scrolls nothing by
+    // itself. A first notch up makes the button appear under a resting pointer: without this the
+    // scrolling would stop there. (deltaY is in pixels as long as deltaMode is not read, Firefox too.)
+    view.jumpBtn.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.ctrlKey) return;
+        if (e.deltaY < 0) up();
+        else reader();
+        scroller.scrollBy({ top: e.deltaY, behavior: 'instant' });
       },
       { passive: true }
     );
@@ -577,11 +656,16 @@ Object.assign(CodemanApp.prototype, {
     return false;
   },
 
-  /** Remember the scroller's position and sizes, which the next scroll event compares with. */
+  /** Record the scroller's position and sizes and sync the jump button. */
   _chatViewNoteLayout(view) {
     view.seenTop = view.scroller.scrollTop;
     view.seenHeight = view.scroller.scrollHeight;
     view.seenBox = view.scroller.clientHeight;
+    view.jumpBtn.hidden = !(
+      !view.stuck &&
+      view.seenBox > 0 &&
+      view.seenHeight - view.seenTop - view.seenBox >= CHAT_VIEW_BOTTOM_SLACK_PX
+    );
   },
 
   /** Show the bottom of the conversation. */
@@ -654,6 +738,7 @@ Object.assign(CodemanApp.prototype, {
 
     const wasShowing = !view.root.hidden;
     const previousId = view.sessionId;
+    if (previousId !== id || !showChat) this._chatViewSlashClose();
     view.root.hidden = !showChat;
     document.querySelector('.terminal-wrap')?.classList.toggle('chat-view-active', showChat);
     // styles.css hides the keyboard accessory bar while this is set: its keys write into the pane.
@@ -671,6 +756,7 @@ Object.assign(CodemanApp.prototype, {
 
     if (previousId !== id) {
       view.sessionId = id;
+      view.slashDismissed = false;
       view.keys = [];
       view.lastMessages = [];
       // Another session's conversation opens at its bottom.
@@ -706,6 +792,7 @@ Object.assign(CodemanApp.prototype, {
       clearInterval(this._chatView.statusTimer);
       this._chatView.statusTimer = null;
     }
+    this._chatViewSlashClose();
     this._chatView.root.hidden = true;
     this._chatView.toggle.hidden = true;
     document.querySelector('.terminal-wrap')?.classList.remove('chat-view-active');
@@ -719,9 +806,12 @@ Object.assign(CodemanApp.prototype, {
    */
   _chatViewForget(sessionId) {
     this._chatViewDrafts().delete(sessionId);
+    this._chatViewPickerSessions?.delete(sessionId);
+    this._chatViewClearedAfter?.delete(sessionId);
     this._chatViewTurnStarts?.delete(sessionId);
     this._chatViewIdleSeen?.delete(sessionId);
     this._chatViewKeepAliveTurns?.delete(sessionId);
+    this._chatViewSlashCache?.delete(sessionId);
     if (this._chatView) this._chatView.pending = this._chatView.pending.filter((p) => p.sessionId !== sessionId);
     if (this._chatView?.sessionId === sessionId) {
       this._chatView.sessionId = null;
@@ -905,7 +995,8 @@ Object.assign(CodemanApp.prototype, {
       const data = await this._apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/last-response?context=full`);
       // A read that finished after the user moved on is dropped.
       if (view.sessionId !== sessionId || !this._chatViewShowing()) return;
-      if (data && Array.isArray(data.messages)) this._chatViewRender(data.messages);
+      if (data && Array.isArray(data.messages))
+        this._chatViewRender(this._chatViewAfterClear(sessionId, data.messages));
     } finally {
       view.loading = false;
       if (view.reloadAgain) {
@@ -940,9 +1031,14 @@ Object.assign(CodemanApp.prototype, {
     for (let i = from; i < messages.length; i++) {
       const msg = messages[i];
       const previous = i > 0 ? messages[i - 1] : null;
-      // Same rule as the Response Viewer's full view: one badge per speaker per turn.
+      // Same rule as the Response Viewer's full view: one badge per speaker per turn. A `!`
+      // command's output carries no badge, so a reply after it still shows Claude's.
       const continuation =
-        !!previous && previous.role === msg.role && typeof msg.turn === 'number' && previous.turn === msg.turn;
+        !!previous &&
+        !previous.shellOutput &&
+        previous.role === msg.role &&
+        typeof msg.turn === 'number' &&
+        previous.turn === msg.turn;
       const adopted = msg.role === 'user' ? this._chatViewAdoptPending(messages, i, continuation) : null;
       fragment.appendChild(adopted || this._chatViewBuildMessage(msg, agentLabel, continuation));
     }
@@ -958,6 +1054,11 @@ Object.assign(CodemanApp.prototype, {
   /** One drawn message. A long prompt folds to its first lines. */
   _chatViewBuildMessage(msg, agentLabel, continuation) {
     const meta = { ...msg, continuation };
+    // The output of a `!` command belongs to the command above it: Claude wrote none of it, so
+    // it gets no badge of Claude's.
+    if (msg.shellOutput) {
+      return this._buildResponseViewerMessage(msg.text, 'assistant', agentLabel, { ...meta, continuation: true });
+    }
     if (msg.role !== 'user') return this._buildResponseViewerMessage(msg.text, 'assistant', agentLabel, meta);
     const text = window.CodemanChatView.promptText(msg.text);
     const fold = window.CodemanChatView.promptFold(text);
@@ -1114,6 +1215,183 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
+  // ─── The `/` menu ──────────────────────────────────────────────
+
+  /**
+   * The session's slash commands (GET /api/sessions/:id/slash-commands), cached for
+   * CHAT_VIEW_SLASH_TTL_MS. Returns what is cached now and starts a read when it is missing or
+   * old; the menu redraws when that read lands. The entry keeps the read in flight as `promise`,
+   * so a caller that needs the list now can await it. Only a read that returned a list counts as
+   * fresh: after a failed one, the next call reads again.
+   */
+  _chatViewSlashCommands(sessionId) {
+    if (!this._chatViewSlashCache) this._chatViewSlashCache = new Map();
+    const entry = this._chatViewSlashCache.get(sessionId);
+    const fresh = entry && Date.now() - entry.at < CHAT_VIEW_SLASH_TTL_MS;
+    if (!fresh && !entry?.loading) {
+      const next = { commands: entry?.commands ?? null, at: entry?.at ?? 0, loading: true };
+      this._chatViewSlashCache.set(sessionId, next);
+      next.promise = this._apiJson(`/api/sessions/${encodeURIComponent(sessionId)}/slash-commands`)
+        .then((data) => {
+          const commands = data?.commands;
+          // A failed read (_apiJson answers null) leaves `at` alone, so the next call retries it.
+          // It also draws nothing: a redraw would start that next read at once, and loop on a
+          // server that keeps failing.
+          if (!Array.isArray(commands)) return;
+          next.commands = commands;
+          next.at = Date.now();
+          // A menu the user closed with Esc stays closed until they type again.
+          if (this._chatView?.sessionId === sessionId && !this._chatView.slashDismissed) this._chatViewSlashUpdate();
+        })
+        .catch(() => {})
+        .finally(() => {
+          next.loading = false;
+        });
+    }
+    return this._chatViewSlashCache.get(sessionId)?.commands ?? null;
+  },
+
+  /** Open, redraw or close the menu for the message box's current text and caret. */
+  _chatViewSlashUpdate() {
+    const view = this._chatView;
+    if (!view || !view.sessionId || !this._chatViewShowing() || document.activeElement !== view.input) {
+      this._chatViewSlashClose();
+      return;
+    }
+    const helpers = window.CodemanChatView;
+    const query = helpers?.slashQuery(view.input.value, view.input.selectionStart);
+    if (query === null || query === undefined) {
+      this._chatViewSlashClose();
+      return;
+    }
+    const commands = this._chatViewSlashCommands(view.sessionId);
+    const items = commands ? helpers.slashMatches(commands, query) : [];
+    if (items.length === 0) {
+      this._chatViewSlashClose();
+      return;
+    }
+    // A row the user picked with the arrows is kept by its name, because a refreshed list can put
+    // another command at its row number.
+    const pickedName =
+      view.slash?.query === query && view.slash.moved ? view.slash.items[view.slash.index]?.name : undefined;
+    const picked = pickedName === undefined ? -1 : items.findIndex((command) => command.name === pickedName);
+    // The menu opens again (a click or a caret key), so the Esc dismissal is over.
+    view.slashDismissed = false;
+    // `moved` says the user picked a row with the arrows. It holds only while the query stays and
+    // the list still has that command.
+    view.slash = { query, items, index: Math.max(0, picked), moved: picked !== -1 };
+    this._chatViewSlashRender();
+  },
+
+  _chatViewSlashRender() {
+    const view = this._chatView;
+    const slash = view?.slash;
+    if (!slash) return;
+    const rows = slash.items.map((command, index) => {
+      const row = document.createElement('div');
+      row.className = 'chat-view-slash-item';
+      row.id = `chatViewSlashItem${index}`;
+      row.setAttribute('role', 'option');
+      row.dataset.index = String(index);
+      const selected = index === slash.index;
+      row.setAttribute('aria-selected', String(selected));
+      if (selected) row.classList.add('chat-view-slash-item--active');
+      const name = document.createElement('span');
+      name.className = 'chat-view-slash-name';
+      name.textContent = `/${command.name}`;
+      const description = document.createElement('span');
+      description.className = 'chat-view-slash-desc';
+      // A built-in's description is Codeman's own text, so it reads in the page's language; a
+      // skill's comes from the user's file and stays as written.
+      description.textContent =
+        command.kind === 'builtin' ? this._chatViewT(command.description || '') : command.description || '';
+      row.append(name, description);
+      return row;
+    });
+    view.slashMenu.replaceChildren(...rows);
+    view.slashMenu.hidden = false;
+    view.input.setAttribute('aria-expanded', 'true');
+    view.input.setAttribute('aria-activedescendant', `chatViewSlashItem${slash.index}`);
+    rows[slash.index]?.scrollIntoView?.({ block: 'nearest' });
+  },
+
+  _chatViewSlashClose() {
+    const view = this._chatView;
+    if (!view || (!view.slash && view.slashMenu.hidden)) return;
+    view.slash = null;
+    view.slashMenu.hidden = true;
+    view.slashMenu.replaceChildren();
+    view.input.setAttribute('aria-expanded', 'false');
+    view.input.removeAttribute('aria-activedescendant');
+  },
+
+  /** Put `/<name> ` in place of the first word, keep the rest of the text, and close. */
+  _chatViewSlashAccept(index) {
+    const view = this._chatView;
+    const command = view?.slash?.items[index];
+    if (!command) return;
+    const value = view.input.value;
+    const end = value.search(/\s/);
+    const rest = end === -1 ? '' : value.slice(end).replace(/^[ \t]+/, '');
+    const head = `/${command.name} `;
+    view.input.value = head + rest;
+    view.input.setSelectionRange(head.length, head.length);
+    this._chatViewSlashClose();
+    view.input.dispatchEvent(new Event('input'));
+  },
+
+  /**
+   * The menu's keys, while it is open: arrows move, Tab completes, Enter completes and Esc closes.
+   * Once the word is the highlighted command's whole name, Enter closes the menu and is left to
+   * the composer, which sends on a desktop and adds a line on a touch device (chatViewEnterSends).
+   * The same holds when the word is a whole command name the menu does not offer (a hidden
+   * command, `/quit`, `/new`) and the arrows have not moved the highlight, so Enter never swaps a
+   * typed command for another one that matches by its description. A highlighted name that
+   * continues the word, such as the user's own `/new-ticket` for `/new`, is completed: sending
+   * `/new` there would end the conversation. Tab always completes the highlighted row. True when the
+   * key was the menu's.
+   */
+  _chatViewSlashKey(ev) {
+    const view = this._chatView;
+    const slash = view?.slash;
+    if (!view || !slash || ev.isComposing || ev.keyCode === 229) return false;
+    const count = slash.items.length;
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      slash.moved = true;
+      slash.index = (slash.index + (ev.key === 'ArrowDown' ? 1 : count - 1)) % count;
+      this._chatViewSlashRender();
+      return true;
+    }
+    if (ev.key === 'Escape') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      view.slashDismissed = true;
+      this._chatViewSlashClose();
+      return true;
+    }
+    if (ev.key === 'Tab' && !ev.shiftKey) {
+      ev.preventDefault();
+      this._chatViewSlashAccept(slash.index);
+      return true;
+    }
+    if (ev.key === 'Enter' && !ev.shiftKey && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+      const commands = this._chatViewSlashCache?.get(view.sessionId)?.commands;
+      const row = String(slash.items[slash.index]?.name ?? '').toLowerCase();
+      const typed = slash.query.toLowerCase();
+      const typedWhole =
+        !slash.moved && !row.startsWith(typed) && !!window.CodemanChatView?.slashTypedWhole(commands, slash.query);
+      if (typedWhole || row === typed) {
+        this._chatViewSlashClose();
+        return false;
+      }
+      ev.preventDefault();
+      this._chatViewSlashAccept(slash.index);
+      return true;
+    }
+    return false;
+  },
+
   // ─── Sending ─────────────────────────────────────────────────
 
   async _chatViewSend() {
@@ -1123,6 +1401,19 @@ Object.assign(CodemanApp.prototype, {
     const value = view.input.value;
     const payload = window.CodemanChatView?.sendPayload(value);
     if (!payload) return;
+    const known = this._chatViewSlashCache?.get(sessionId)?.commands;
+    const intent = window.CodemanChatView?.slashIntent(value, known) ?? null;
+    // `/quit` and `/exit` close the session at once, without the dialog the tab's close button
+    // opens and without waiting for the agent to exit and the server to notice the pane is gone.
+    if (intent?.kind === 'close' && typeof this.closeSession === 'function') {
+      view.input.value = '';
+      this._chatViewSlashClose();
+      this._chatViewDrafts().delete(sessionId);
+      this._chatViewAutosize();
+      this._chatViewSyncComposer();
+      void this.closeSession(sessionId, true);
+      return;
+    }
     // A dialog in the pane would take the text and the Enter. The box keeps the message.
     if (this._chatViewDialogPending(sessionId)) {
       const agent = this._getResponseViewerAgentLabel?.() || 'Claude';
@@ -1141,34 +1432,63 @@ Object.assign(CodemanApp.prototype, {
       return;
     }
     view.sending.add(sessionId);
-    // Show the prompt at once and empty the box; a failed send puts the text back.
-    // The pending copy shows what goes to the pane: the payload without its submitting CR.
-    const pending = this._chatViewAddPending(sessionId, payload.slice(0, -1));
+    // Show the prompt at once and empty the box; a failed send puts the text back. `/clear` gets
+    // no bubble: it empties the thread instead (_chatViewClearThread). The pending copy shows what
+    // goes to the pane: the payload without its submitting CR.
+    const pending = intent?.kind === 'clear' ? null : this._chatViewAddPending(sessionId, payload.slice(0, -1));
     if (view.sessionId === sessionId) {
       view.input.value = '';
+      this._chatViewSlashClose();
       this._chatViewAutosize();
     }
     this._chatViewDrafts().delete(sessionId);
     this._chatViewSyncComposer();
-    const { sent, refusal } = await this._postConversationPrompt(sessionId, payload).finally(() => {
-      view.sending.delete(sessionId);
-    });
+    let sent = false;
+    let refusal = '';
+    try {
+      ({ sent, refusal } = await this._postConversationPrompt(sessionId, payload));
+    } finally {
+      // A sent command that may open a picker keeps the box locked until it is decided.
+      if (!(sent && intent?.kind === 'command')) view.sending.delete(sessionId);
+    }
+    if (sent && intent?.kind === 'command') {
+      // The command list may still be unread, and the picker's keys would take a second message.
+      // The wait is bounded, so a read that hangs cannot lock the box.
+      let timer;
+      const bound = new Promise((resolve) => {
+        timer = setTimeout(resolve, CHAT_VIEW_PICKER_WAIT_MS);
+      });
+      void Promise.race([this._chatViewOpenPicker(sessionId, intent).catch(() => {}), bound]).then(() => {
+        clearTimeout(timer);
+        view.sending.delete(sessionId);
+        this._chatViewSyncComposer();
+      });
+    }
     if (sent) {
+      if (intent?.kind === 'clear') this._chatViewClearThread(sessionId);
+      // A resumed conversation is an older one, so the cut of an earlier `/clear` must not hide it.
+      if (intent?.kind === 'command' && (intent.name === 'resume' || intent.name === 'continue')) {
+        this._chatViewClearedAfter?.delete(sessionId);
+      }
+    }
+    if (sent && pending) {
       pending.postedAt = Date.now();
       // The user's own prompt makes the running turn theirs, as the server's endKeepAliveTurn()
       // treats any other submit, so the status line and Stop show for it again.
       this._chatViewKeepAliveTurns?.delete(sessionId);
       if (view.sessionId === sessionId) this._chatViewRenderStatus();
       if (/^\s*\//.test(value)) {
-        // A command such as `/compact` or a skill runs a turn, which can last minutes. While it
-        // runs, the bubble stays drawn, and the end of the turn lets it go (onChatViewTurnEvent).
+        // Claude Code writes `/compact` to the transcript only when its turn ends, which can be
+        // minutes later. While that turn runs, the bubble stays drawn, and the end of the turn
+        // lets it go (onChatViewTurnEvent). A skill's row arrives as its turn starts and takes
+        // the bubble's place then.
         setTimeout(() => {
           if (!this._chatViewBusy(sessionId)) this._chatViewDropPending(pending);
         }, CHAT_VIEW_SLASH_PENDING_MS);
       }
       this._chatViewReload();
-    } else {
-      this._chatViewDropPending(pending);
+    } else if (!sent) {
+      if (pending) this._chatViewDropPending(pending);
       // Put the text back. When something was typed meanwhile, the failed message goes first and
       // what was typed follows it after a blank line, so neither is lost. The draft is written
       // too: a view switch that bypasses onChatViewActiveSession (the tile grid) reloads the box
@@ -1240,6 +1560,66 @@ Object.assign(CodemanApp.prototype, {
       }
     }
     return { sent, refusal };
+  },
+
+  /**
+   * After `/clear`: empty the thread at once. Until the server reads the new conversation, every
+   * message no newer than the newest one drawn now belongs to the old one, so a read that still
+   * returns it is cut to what came after (_chatViewFetch). The cut is the newest drawn timestamp,
+   * which comes from the server's clock. A second `/clear` sent before the server has moved finds
+   * the thread empty and keeps the earlier cut. Only when there is no earlier cut either does the
+   * browser's clock stand in, so a browser clock ahead of the server's can hide the new
+   * conversation's first messages until their timestamps pass it. The server moves to the new
+   * conversation when Claude's statusline reports it, about a second after the `/clear`. A
+   * session without the statusline exporter (Docker, or Plan Usage Limits off) moves with its
+   * next prompt.
+   */
+  _chatViewClearThread(sessionId) {
+    const view = this._chatView;
+    const drawn = view?.sessionId === sessionId ? view.lastMessages : [];
+    const newest = Math.max(0, ...drawn.map((m) => Date.parse(m.timestamp)).filter((t) => Number.isFinite(t)));
+    if (!this._chatViewClearedAfter) this._chatViewClearedAfter = new Map();
+    this._chatViewClearedAfter.set(sessionId, newest || this._chatViewClearedAfter.get(sessionId) || Date.now());
+    if (view?.sessionId === sessionId && this._chatViewShowing()) this._chatViewRender([]);
+  },
+
+  /**
+   * The messages of a read, without the ones from before a `/clear` sent from this page while
+   * the server still reads the old conversation. Once a read holds nothing older, the server has
+   * moved to the new conversation, and the cut is dropped. A `/resume` or `/continue` sent from
+   * this page ends the cut too, since it opens an earlier conversation.
+   */
+  _chatViewAfterClear(sessionId, messages) {
+    const cut = this._chatViewClearedAfter?.get(sessionId);
+    if (cut === undefined) return messages;
+    const kept = messages.filter((m) => Date.parse(m.timestamp) > cut);
+    if (kept.length === messages.length) this._chatViewClearedAfter.delete(sessionId);
+    return kept;
+  },
+
+  /**
+   * A built-in such as a bare `/model`, or `/btw` with its question, answers in a picker or panel
+   * inside Claude's terminal interface, which the chat view cannot draw. Show the terminal for
+   * it, without changing the session's remembered choice; switching back (the switch or
+   * Alt+Shift+C) ends it.
+   */
+  async _chatViewOpenPicker(sessionId, intent) {
+    let commands = this._chatViewSlashCommands(sessionId);
+    if (!commands) {
+      // Nothing cached yet: wait for the read that call has just started.
+      await this._chatViewSlashCache.get(sessionId)?.promise;
+      commands = this._chatViewSlashCache.get(sessionId)?.commands ?? [];
+    }
+    if (!window.CodemanChatView.opensTerminal(commands, intent)) return;
+    if (!this._chatViewPickerSessions) this._chatViewPickerSessions = new Set();
+    this._chatViewPickerSessions.add(sessionId);
+    if (this.activeSessionId === sessionId) this._chatViewSync({ focus: true });
+    this.showToast?.(
+      this._chatViewT('/{command} opens in the terminal. Press Alt+Shift+C to go back to Chat.', {
+        command: intent.name,
+      }),
+      'info'
+    );
   },
 
   /** Interrupt the running turn: Esc, the key Claude stops on. */
