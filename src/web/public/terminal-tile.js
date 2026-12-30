@@ -262,7 +262,7 @@
       // File paths and URLs printed here are clickable, through the SAME
       // provider as the primary pane (registerFilePathLinkProvider,
       // terminal-ui.js), and open against THIS pane's session.
-      global.app?.registerFilePathLinkProvider?.({
+      this._linkProvider = global.app?.registerFilePathLinkProvider?.({
         terminal: this.terminal,
         getSessionId: () => this.sessionId,
         setHovered: (hovered) => {
@@ -1230,6 +1230,7 @@
         global.app?._handleDesktopTerminalClick?.(ev, {
           terminal: this.terminal,
           sessionId: this.sessionId,
+          linkProvider: this._linkProvider,
           linkHovered: this._linkHovered,
           // Like every mouse report from this pane (_onTerminalData): once,
           // never persisted, so a reload cannot replay it onto a later screen.

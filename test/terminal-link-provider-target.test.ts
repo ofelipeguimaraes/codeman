@@ -21,7 +21,7 @@ type Provider = { provideLinks: (line: number, cb: (links: Link[] | undefined) =
 
 function loadHarness(fetchResponse = vi.fn()) {
   const CodemanApp = function CodemanApp(this: unknown) {};
-  const windowRef: Record<string, unknown> = {};
+  const windowRef: Record<string, unknown> = { confirm: () => true };
   const context = vm.createContext({
     window: windowRef,
     AbortSignal,
@@ -256,4 +256,52 @@ describe('Codex response click fallback', () => {
       if (outcome === 'superseded click') expect(match).not.toHaveBeenCalled();
     }
   );
+});
+
+describe('Conversation links in tiled terminals', () => {
+  it.each(['url', 'file'])('opens an underlined %s label using the clicked tile transcript', async (type) => {
+    const messages = [{ role: 'assistant', text: 'Download the book' }];
+    const fetchResponse = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { messages } }) });
+    const app = loadHarness(fetchResponse);
+    app.activeSessionId = 'other-session';
+    app.sessions = new Map([['tile-session', { mode: 'codex', status: 'idle' }]]);
+    app.terminal = fakeTerminal(['Primary terminal']);
+    app._readingPaneSkin = () => 'chatgpt';
+    app._trustedTapMouseSuppressUntil = -1;
+    const value = type === 'url' ? 'https://example.com/book.zip' : '/tile/book.zip';
+    app._findConversationTerminalLink = vi.fn(() => ({ type, value }));
+    app._openTerminalUrl = vi.fn();
+    app._resolveLinkedFilePath = vi.fn(() => value);
+    app.openFilePreview = vi.fn();
+    const terminal = fakeTerminal(['Unrelated wrapped paragraph', '  Download the book', '› ']);
+    const buffer = terminal.buffer.active;
+    const getLine = buffer.getLine;
+    Object.assign(buffer, {
+      baseY: 0,
+      cursorY: 2,
+      getLine: (row: number) => {
+        const line = getLine(row);
+        if (row !== 1 || !line) return line;
+        return {
+          ...line,
+          isWrapped: true,
+          getCell: (col: number) => ({ ...line.getCell(col), isUnderline: () => col >= 2 && col < 19 }),
+        };
+      },
+    });
+    Object.assign(terminal, { element: { isConnected: true } });
+    app._clientPointToCell = vi.fn(() => ({ row: 2, col: 5 }));
+
+    app._handleDesktopTerminalClick(
+      { isTrusted: true, button: 0, detail: 1, clientX: 40, clientY: 20, target: { closest: () => true } },
+      { terminal, sessionId: 'tile-session' }
+    );
+
+    await vi.waitFor(() => {
+      if (type === 'url') expect(app._openTerminalUrl).toHaveBeenCalledWith(value);
+      else expect(app.openFilePreview).toHaveBeenCalledWith(value, 'tile-session');
+    });
+    expect(fetchResponse).toHaveBeenCalledWith('/api/sessions/tile-session/last-response?context=full', expect.anything());
+    expect(app._findConversationTerminalLink).toHaveBeenCalledWith(messages, 'Download the book');
+  });
 });

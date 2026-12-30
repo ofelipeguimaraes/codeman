@@ -2727,11 +2727,10 @@ Object.assign(CodemanApp.prototype, {
    * keeps its normal meaning instead of opening a link late, after the gesture
    * that made `window.open` permissible is gone.
    */
-  _terminalLinkAtPoint(clientX, clientY) {
-    const provider = this._terminalLinkProvider;
-    const buffer = this.terminal?.buffer?.active;
+  _terminalLinkAtPoint(clientX, clientY, terminal = this.terminal, provider = this._terminalLinkProvider) {
+    const buffer = terminal?.buffer?.active;
     if (!provider || !buffer) return null;
-    const pos = this._clientPointToCell(clientX, clientY);
+    const pos = this._clientPointToCell(clientX, clientY, terminal);
     if (!pos) return null;
     // Link ranges are 1-based ABSOLUTE buffer lines (xterm adds ydisp to the
     // viewport row before asking), which is what the provider's coordAt() emits.
@@ -2745,7 +2744,7 @@ Object.assign(CodemanApp.prototype, {
       return null;
     }
     if (!links || links.length === 0) return null;
-    const cols = Math.max(1, this.terminal.cols || 1);
+    const cols = Math.max(1, terminal.cols || 1);
     const current = y * cols + pos.col;
     return (
       links.find((link) => {
@@ -2771,10 +2770,10 @@ Object.assign(CodemanApp.prototype, {
    * The caret's line is walked out through soft wraps, since a long prompt spans
    * rows.
    */
-  _tapIsOnCaretLine(clientX, clientY) {
-    const buffer = this.terminal?.buffer?.active;
+  _tapIsOnCaretLine(clientX, clientY, terminal = this.terminal) {
+    const buffer = terminal?.buffer?.active;
     if (!buffer?.getLine) return false;
-    const pos = this._clientPointToCell(clientX, clientY);
+    const pos = this._clientPointToCell(clientX, clientY, terminal);
     if (!pos) return false;
     // Compare ABSOLUTE buffer lines: cursorY is baseY-relative and the tap is
     // viewport-relative, so they only agree while the viewport sits at the bottom
@@ -6802,7 +6801,6 @@ Object.assign(CodemanApp.prototype, {
       const entry = sidebar.entries.find(({ start, end }) => col >= start && col < end);
       return entry ? { ...entry, row, sidebar: true } : null;
     }
-    if (line.isWrapped || buffer.getLine(row)?.isWrapped) return null;
     const underlined = (index) => {
       const cell = line.getCell(index);
       return cell?.getWidth() === 0 || Boolean(cell?.isUnderline?.());
@@ -6812,6 +6810,8 @@ Object.assign(CodemanApp.prototype, {
     let end = col + 1;
     while (start > 0 && underlined(start - 1)) start--;
     while (end < terminal.cols && underlined(end)) end++;
+    // The surrounding paragraph can wrap while the label itself is on one row.
+    if ((start === 0 && line.isWrapped) || (end === terminal.cols && buffer.getLine(row)?.isWrapped)) return null;
     const label = line.translateToString(false, start, end).trim();
     return label && label.length <= 240 ? { label, row, start, end } : null;
   },
@@ -6900,7 +6900,7 @@ Object.assign(CodemanApp.prototype, {
   // clicks outside the cell grid, and sessions where xterm's own encoder is
   // live (it reported the click itself — a second report would double-move).
   //
-  // `target` ({ terminal, sessionId, linkHovered, ephemeral }) runs the same
+  // `target` ({ terminal, sessionId, linkProvider, linkHovered, ephemeral }) runs the same
   // skips for a TerminalTile's click: its own terminal, its own session's
   // tracking flag and its own link hover (the primary pane's _linkHovered
   // belongs to its terminal alone). `ephemeral` reaches _sendSyntheticSgrTap,
@@ -6926,8 +6926,10 @@ Object.assign(CodemanApp.prototype, {
     // A terminal exposed by switching out of Conversation can receive a click
     // before xterm has populated its mouse-hover link. Resolve at the clicked
     // cell as well, leaving editable prompt text to the CLI.
-    if (terminal === this.terminal && !this._tapIsOnCaretLine(clientX, clientY)) {
-      const link = this._terminalLinkAtPoint(clientX, clientY);
+    const onCaretLine = this._tapIsOnCaretLine(clientX, clientY, terminal);
+    const provider = terminal === this.terminal ? this._terminalLinkProvider : target.linkProvider;
+    if (provider && !onCaretLine) {
+      const link = this._terminalLinkAtPoint(clientX, clientY, terminal, provider);
       if (link) {
         link.activate(ev, link.text);
         return;
@@ -6943,8 +6945,8 @@ Object.assign(CodemanApp.prototype, {
     // Behind the Codex files setting (owner decision for 1.52.1): off, every click goes on to
     // Codex as before, an underlined label in the pane included.
     const codexFiles = this._codexFilePreviewsEnabled?.() && this._supportsCodexResponseFiles?.(sessionId);
-    const conversationLinks = terminal === this.terminal && this._readingPaneSkin?.() &&
-      this.sessions?.get(sessionId)?.mode !== 'shell' && !this._tapIsOnCaretLine(clientX, clientY);
+    const session = this.sessions?.get(sessionId);
+    const conversationLinks = this._readingPaneSkin?.() && session && session.mode !== 'shell' && !onCaretLine;
     const link = (codexFiles || conversationLinks) &&
       this._codexTerminalLinkLabel(terminal, clientX, clientY, Boolean(codexFiles));
     if (!link) {
@@ -6957,10 +6959,10 @@ Object.assign(CodemanApp.prototype, {
     const stillCurrent = () =>
       this._codexTerminalLinkClicks.get(terminal) === click &&
       !terminal.hasSelection?.() &&
-      (target.sessionId ? terminal.element?.isConnected : this.activeSessionId === sessionId && this.terminal === terminal);
+      (target.sessionId ? terminal.element?.isConnected && !terminal.element.inert : this.activeSessionId === sessionId && this.terminal === terminal);
     const open = conversationLinks && !link.sidebar ? this._openConversationTerminalLink : this._openCodexTerminalResponseFile;
     void open.call(this, terminal, sessionId, { clientX, clientY }, link, stillCurrent, forward)
-      .catch((error) => console.error('Unable to open Codex terminal response file:', error));
+      .catch((error) => console.error('Unable to open terminal link:', error));
   },
 
   /**
