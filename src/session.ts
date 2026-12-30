@@ -4194,7 +4194,10 @@ export class Session extends EventEmitter {
       this._blockedRecheckTimer = null;
       // No pane left to read (detached): nothing can change until a re-attach, whose
       // `_resetBuffers()` clears the state and whose repaint reads the screen afresh.
-      if (this._isStopped || !this._screenBlocked || !this._mux?.capturePaneText || !this._muxSession) return;
+      const mux = this._mux;
+      const pane = this._muxSession;
+      if (this._isStopped || !this._screenBlocked || !pane || (!mux?.capturePaneStatus && !mux?.capturePaneText))
+        return;
       // A dialog leaves the screen only through a repaint, and tmux sends every repaint
       // to this client as PTY output (`_markActivity`). So while the last reading saw
       // the dialog and nothing has been drawn since, it is still up: skip the capture
@@ -4209,13 +4212,20 @@ export class Session extends EventEmitter {
         this._armBlockedRecheck();
         return;
       }
-      const text = this._mux.capturePaneText(this._muxSession.muxName) ?? null;
-      // Unreadable this time: keep the state, keep looking (_noteBlockedReading ignores a null).
-      if (text === null) {
-        this._armBlockedRecheck();
-        return;
-      }
-      this._noteBlockedReading(this._paneShowsBlocked(text), text);
+      const checkedAt = this._blockedSeenAt;
+      const receive = (text: string | null) => {
+        if (this._isStopped || !this._screenBlocked || this._muxSession !== pane) return;
+        // A newer probe may already have observed a different frame and armed its recheck.
+        if (this._blockedSeenAt !== checkedAt) return;
+        if (text === null) this._armBlockedRecheck();
+        else this._noteBlockedReading(this._paneShowsBlocked(text), text);
+      };
+      if (mux.capturePaneStatus)
+        void mux
+          .capturePaneStatus(pane.muxName)
+          .catch(() => null)
+          .then(receive);
+      else receive(mux.capturePaneText?.(pane.muxName) ?? null);
     }, BLOCKED_RECHECK_MS);
   }
 
