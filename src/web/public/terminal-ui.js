@@ -231,7 +231,9 @@
   //    the same way, and its debt lasts PAGE_KEY_NOTCH_DEBT_MS, so the notches that follow repay it
   //    however slowly they come instead of each paging a screen of its own;
   //  - everything else accumulates through pageKeysForTravel, carried across notches.
-  // Returns { state, keys } with keys '' when nothing is due.
+  // An opening notch can be sent immediately. Subtle motion keeps the batch
+  // window so a quick reversal can cancel an unsent page.
+  // Returns { state, keys, immediate } with keys '' when nothing is due.
   function pageKeysForGesture(state, ev, lines, rows, now) {
     const prev = state || {};
     if (ev?.ctrlKey) return { state: prev, keys: '' };
@@ -239,6 +241,7 @@
     const dy = Math.abs(ev?.deltaY || 0);
     if (dx && dy && dx > dy) return { state: prev, keys: '' };
     const perPage = pageKeyRows(rows);
+    const size = Math.abs(lines);
     const dir = lines < 0 ? -1 : 1;
     const touchId = typeof ev?.touchId === 'number' ? ev.touchId : null;
     const prevTouchId = typeof prev.touchId === 'number' ? prev.touchId : null;
@@ -260,8 +263,8 @@
       if (prepaid) pending = 0;
       prepaid = false;
     }
+    const immediate = gestureStart && size >= PAGE_KEY_IMMEDIATE_MAX_ROWS;
     if (gestureStart) {
-      const size = Math.abs(lines);
       // Plain travel left over from the gesture before (what was left once its debt was repaid) is
       // not dropped by the new opener: it counts toward the page, so a gesture made of notches pages
       // once per `perPage` rows of travel, as it did before the first notch paged at once.
@@ -278,6 +281,7 @@
             touchId,
           },
           keys: dir < 0 ? KEY_PAGE_UP : KEY_PAGE_DOWN,
+          immediate,
         };
       }
     }
@@ -289,6 +293,7 @@
     return {
       state: { pending: step.pending, lastAt: now, dir, prepaid, notch: prepaid && !!prev.notch, touchId },
       keys: step.keys,
+      immediate,
     };
   }
 
@@ -6547,8 +6552,8 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Coalesces sustained scroll input into 40ms batches (SGR wheel reports and
-   * the PageUp/PageDown fallback alike). Each flush becomes a
+   * Sends the leading native report or page-sized wheel movement immediately
+   * and coalesces sustained input into 40ms batches. Each flush becomes a
    * tmux send-keys server-side, so per-event writes would spawn a process storm
    * on a single flick. Per-event report limits preserve the upstream wheel/touch
    * scaling; a change of direction discards only movement that is still unsent.
@@ -6557,7 +6562,7 @@ Object.assign(CodemanApp.prototype, {
    * terminal-tile.js: same 40ms window and report limits) because this queue
    * flushes to the active session only; keep the two in step.
    */
-  _queueScrollBytes(data) {
+  _queueScrollBytes(data, immediate = false) {
     if (!data || !this.activeSessionId) return;
     // Start native wheel gestures immediately. Selection generation also
     // covers A -> B -> A when B was never scrolled.
@@ -6576,6 +6581,8 @@ Object.assign(CodemanApp.prototype, {
     if (firstNativeForVisit || firstNativeForGesture) {
       this._wheelNativeStartSession = this.activeSessionId;
       this._wheelNativeStartGeneration = this._selectGeneration;
+    }
+    if (immediate || firstNativeForVisit || firstNativeForGesture) {
       if (this._wheelSgrFlushTimer) clearTimeout(this._wheelSgrFlushTimer);
       this._flushWheelSgrQueue();
       return;
@@ -6727,7 +6734,7 @@ Object.assign(CodemanApp.prototype, {
       performance.now()
     );
     this._pageKeyGesture = step.state;
-    if (step.keys) this._queueScrollBytes(step.keys);
+    if (step.keys) this._queueScrollBytes(step.keys, step.immediate);
     this._logScrollRouting('page-keys');
     return true;
   },

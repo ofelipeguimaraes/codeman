@@ -1306,8 +1306,7 @@ describe('consistent scroll gesture adapters', () => {
   it('pages a coarse Codex wheel notch at once and keeps the travel after it as repayment', () => {
     const { app, sent } = hollowApp({ mode: 'codex', rows: 43 });
     app._maybePageCliTranscript({ deltaY: -100 }, -4);
-    app._flushWheelSgrQueue();
-    expect(sent).toHaveLength(1);
+    expect(sent).toEqual([{ id: 'sess-1', data: '\x1b[5~' }]);
     // Five more notches (20 rows, a page is 22) repay the page the first one took: no second page.
     for (let i = 0; i < 5; i++) app._maybePageCliTranscript({ deltaY: -100 }, -4);
     app._flushWheelSgrQueue();

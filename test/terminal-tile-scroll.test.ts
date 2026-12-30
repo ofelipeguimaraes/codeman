@@ -238,8 +238,10 @@ describe('a tile pages a hollow buffer through the primary pane gates', () => {
 
     expect(up.preventDefault).toHaveBeenCalled();
     expect(up.stopPropagation).toHaveBeenCalled();
-    expect(ws.inputFrames()).toEqual([]); // fallback page reports remain batched
-    expect(flushed(ws)).toEqual([{ t: 'i', d: PAGE_UP }]); // no seq: never persisted
+    expect(ws.inputFrames()).toEqual([{ t: 'i', d: PAGE_UP }]); // opens immediately, without a persisted seq
+    mount.fire('wheel', wheelLines(-term.rows / 2));
+    expect(ws.inputFrames()).toEqual([{ t: 'i', d: PAGE_UP }]); // sustained travel is still batched
+    expect(flushed(ws)).toEqual([{ t: 'i', d: PAGE_UP }, { t: 'i', d: PAGE_UP }]);
 
     mount.fire('wheel', wheelLines(term.rows / 2));
     expect(flushed(ws).at(-1)).toEqual({ t: 'i', d: PAGE_DOWN });
@@ -619,14 +621,16 @@ describe('page-key travel, cap and coalescing', () => {
     expect(flushed(ws)).toEqual([{ t: 'i', d: PAGE_UP.repeat(3) }]);
   });
 
-  it('sends two pages queued within 40 ms as one frame', async () => {
+  it('sends the first page immediately and coalesces the following two', async () => {
     const { ws, mount } = await connectTile(makeApp({ 's-tile': { mode: 'opencode' } }));
 
     mount.fire('wheel', wheelLines(-18));
     vi.advanceTimersByTime(20);
     mount.fire('wheel', wheelLines(-18));
+    mount.fire('wheel', wheelLines(-18));
 
-    expect(flushed(ws)).toEqual([{ t: 'i', d: PAGE_UP.repeat(2) }]);
+    expect(ws.inputFrames()).toEqual([{ t: 'i', d: PAGE_UP }]);
+    expect(flushed(ws)).toEqual([{ t: 'i', d: PAGE_UP }, { t: 'i', d: PAGE_UP.repeat(2) }]);
   });
 
   it('sends exactly the bytes the primary pane sends for the same wheel sequence', async () => {
@@ -1122,7 +1126,7 @@ describe('a tile reports a plain click to a CLI with mouse tracking on', () => {
 describe('destroy()', () => {
   it('drops queued page keys and detaches both listeners it registered', async () => {
     const { tile, ws, mount } = await connectTile(makeApp({ 's-tile': { mode: 'opencode' } }));
-    mount.fire('wheel', wheelLines(-12)); // queued, not yet flushed
+    mount.fire('wheel', wheelLines(-1)); // fine motion waits in the queue
     const wheelFn = mount.listeners.wheel[0].fn;
     const clickFn = mount.listeners.click[0].fn;
 

@@ -1294,7 +1294,7 @@
       if (this._pageKeyGesture?.dir && this._pageKeyGesture.dir !== Math.sign(lines)) this._scrollBytes = '';
       const step = input.pageKeysForGesture(this._pageKeyGesture, ev, lines, this.terminal.rows, performance.now());
       this._pageKeyGesture = step.state;
-      if (step.keys) this._queueScrollBytes(step.keys);
+      if (step.keys) this._queueScrollBytes(step.keys, step.immediate);
       return true;
     }
 
@@ -1305,7 +1305,7 @@
     // (terminal-ui.js; keep the two in step), which flushes to the active
     // session only. Sent ephemeral (no seq, never persisted) to THIS pane's
     // session, over this pane's socket while it is open.
-    _queueScrollBytes(data) {
+    _queueScrollBytes(data, immediate = false) {
       if (!data || this._destroyed) return;
       this._scrollBytes = global.CodemanTerminalInput.coalesceScrollBytes(this._scrollBytes, data);
       const native = data.startsWith('\x1b[<');
@@ -1313,7 +1313,7 @@
       const firstNativeForGesture =
         native && now - (this._wheelLastNativeAt ?? -Infinity) > global.CodemanTerminalInput.PAGE_KEY_GESTURE_GAP_MS;
       if (native) this._wheelLastNativeAt = now;
-      if (firstNativeForGesture) {
+      if (immediate || firstNativeForGesture) {
         if (this._scrollFlushTimer) clearTimeout(this._scrollFlushTimer);
         this._scrollFlushTimer = null;
         const bytes = this._scrollBytes;
