@@ -164,7 +164,7 @@ Object.assign(CodemanApp.prototype, {
     return session.mode !== 'shell';
   },
 
-  /** Show or hide the view, the return pill and the header button to match skin, session and choice. */
+  /** Show or hide the conversation and its view switches. */
   refreshReadingPane() {
     const pane = document.getElementById('readingPane');
     if (!pane) return;
@@ -180,11 +180,6 @@ Object.assign(CodemanApp.prototype, {
     // The conversation's composer has its own mic and attach buttons, so the bottom
     // bar drops its copies while the view is on screen (CSS: html.reading-pane-shown).
     document.documentElement.classList.toggle('reading-pane-shown', show);
-    const button = document.querySelector('.btn-reading-pane');
-    if (button) {
-      button.classList.toggle('btn-reading-pane--hidden', !site || chatShowing);
-      button.setAttribute('aria-pressed', String(show));
-    }
     const pill = document.getElementById('readingPaneReturn');
     if (pill) pill.hidden = !(eligible && !show);
     pane.dataset.site = site || '';
@@ -197,6 +192,7 @@ Object.assign(CodemanApp.prototype, {
     const headingHost = show ? document.getElementById('readingPaneHistory') : pane.parentElement;
     if (heading && headingHost && heading.parentElement !== headingHost) headingHost.prepend(heading);
     this._hookReadingPaneTerminal();
+    this._schedulePlanPanel?.();
     if (pane.hidden === !show) {
       if (show) {
         this._scheduleReadingPaneLoad(0);
@@ -219,7 +215,7 @@ Object.assign(CodemanApp.prototype, {
     this.renderReadingPaneAgents?.();
   },
 
-  /** Conversation <-> full terminal for this device (header and floating switches). */
+  /** Conversation <-> full terminal for this device (floating switches). */
   toggleReadingPane() {
     const hide = !this._readingPaneHiddenByUser();
     const from = hide ? 'readingPaneTerminal' : 'readingPaneReturn';
@@ -842,9 +838,14 @@ Object.assign(CodemanApp.prototype, {
     const term = this.terminal;
     if (!term || this._readingPaneHookedTerminal === term) return;
     this._readingPaneHookedTerminal = term;
-    const refresh = () => this._scheduleReadingPaneChrome();
+    const refresh = () => {
+      this._scheduleReadingPaneChrome();
+      this._schedulePlanPanel?.();
+    };
     term.onWriteParsed?.(refresh);
     term.onRender?.(refresh);
+    term.onScroll?.(() => this._schedulePlanPanel?.());
+    term.onResize?.(() => this._schedulePlanPanel?.());
   },
 
   _scheduleReadingPaneChrome(delay = 150) {
@@ -973,9 +974,9 @@ Object.assign(CodemanApp.prototype, {
    * runs of spans, text through textContent only. Without a buffer (tests) the
    * plain text is used.
    */
-  _buildReadingPaneLiveRows(rowIndexes, fallback) {
+  _buildReadingPaneLiveRows(rowIndexes, fallback, bounds = {}) {
     const buf = this.terminal?.buffer?.active;
-    const base = this._readingPaneLineBase || 0;
+    const base = bounds.base ?? this._readingPaneLineBase ?? 0;
     const cell = buf?.getNullCell?.();
     return rowIndexes.map((rowIndex, n) => {
       const div = document.createElement('div');
@@ -987,15 +988,18 @@ Object.assign(CodemanApp.prototype, {
       }
       let run = null;
       let runKey = '';
-      let width = line.length;
-      while (width > 0 && !(line.getCell(width - 1, cell)?.getChars() || '').trim()) width--;
-      for (let x = 0; x < width; x++) {
+      const start = bounds.start ?? 0;
+      let width = Math.min(bounds.end ?? line.length, line.length);
+      while (width > start && !(line.getCell(width - 1, cell)?.getChars() || '').trim()) width--;
+      for (let x = start; x < width; x++) {
         line.getCell(x, cell);
         if (cell.getWidth() === 0) continue;
         let fg = this._readingPaneCellColor(cell, true);
         let bg = this._readingPaneCellColor(cell, false);
         if (cell.isInverse()) [fg, bg] = [bg || 'var(--rp-code-bg)', fg || 'var(--text)'];
-        const key = `${fg}|${bg}|${cell.isBold()}|${cell.isItalic()}|${cell.isDim()}|${cell.isUnderline()}`;
+        const decorations = [cell.isUnderline() && 'underline', cell.isStrikethrough?.() && 'line-through']
+          .filter(Boolean).join(' ');
+        const key = `${fg}|${bg}|${cell.isBold()}|${cell.isItalic()}|${cell.isDim()}|${decorations}`;
         if (!run || key !== runKey) {
           run = document.createElement('span');
           if (fg) run.style.color = fg;
@@ -1003,7 +1007,7 @@ Object.assign(CodemanApp.prototype, {
           if (cell.isBold()) run.style.fontWeight = '700';
           if (cell.isItalic()) run.style.fontStyle = 'italic';
           if (cell.isDim()) run.style.opacity = '0.6';
-          if (cell.isUnderline()) run.style.textDecoration = 'underline';
+          if (decorations) run.style.textDecoration = decorations;
           div.appendChild(run);
           runKey = key;
         }

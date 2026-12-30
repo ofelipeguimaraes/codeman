@@ -7579,6 +7579,7 @@ class CodemanApp {
     const mask = document.getElementById?.('sessionSwitchLoading');
     if (mask) mask.hidden = true;
     document.querySelector?.('.terminal-wrap')?.classList.remove('session-switching');
+    this._schedulePlanPanel?.();
   }
 
   _updateTerminalLoadTab(sessionId) {
@@ -12376,6 +12377,7 @@ class CodemanApp {
 
   // Shared cleanup for all session data — called from both closeSession() and session:deleted handler
   _cleanupSessionData(sessionId) {
+    this._hiddenPlanPanels?.delete(sessionId);
     this._seenSessionNotices?.delete(sessionId);
     this.closeTabRailActionMenu?.();
     // A dead session has no buffer to reconcile; leaving the marker set would

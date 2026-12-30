@@ -25993,9 +25993,62 @@ body.keyboard-visible .terminal-container .xterm-screen {
 .btn-reading-pane.btn-reading-pane--hidden {
   display: none;
 }
-.btn-reading-pane[aria-pressed='true'] {
+.btn-reading-pane[aria-expanded='true'] {
   color: var(--text);
   background: var(--control-bg-hover);
+}
+.terminal-wrap {
+  --plan-panel-width: clamp(320px, 36%, 580px);
+}
+.session-plan-panel {
+  --rp-code-bg: var(--plan-surface, var(--bg-dark));
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 22;
+  width: var(--plan-panel-width);
+  display: flex;
+  flex-direction: column;
+  background: var(--rp-code-bg);
+  border-inline-start: 1px solid var(--border);
+}
+.session-plan-panel[hidden],
+.session-plan-mask[hidden] {
+  display: none;
+}
+.session-plan-terminal {
+  align-self: flex-end;
+  margin: 8px 12px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text);
+  cursor: pointer;
+}
+.session-plan-content {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 12px 12px;
+  font-family: var(--mono-font, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.session-plan-content .rp-live-row {
+  min-height: 1.45em;
+}
+.plan-panel-docked > :is(.reading-pane, .chat-view) {
+  inset-inline-end: var(--plan-panel-width);
+}
+.plan-panel-docked > .chat-view-toggle {
+  inset-inline-end: calc(var(--plan-panel-width) + 14px);
+}
+.plan-panel-native > .reading-pane-switch--conversation {
+  inset-inline-end: calc(var(--native-plan-offset, 0px) + 14px);
+}
+.session-plan-mask {
+  position: absolute;
+  z-index: 5;
+  background: var(--bg-dark);
 }
 .reading-pane {
   --rp-bubble: #f4f4f4;
