@@ -644,6 +644,22 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsShowInstanceCount').checked = settings.showInstanceCount !== false;
     document.getElementById('appSettingsShowRunMenuHistory').checked = settings.showRunMenuHistory !== false;
     document.getElementById('appSettingsShowRunMenuWeb').checked = settings.showRunMenuWeb !== false;
+    const runMenuAgents = document.getElementById('appSettingsRunMenuAgents');
+    if (runMenuAgents) {
+      const selected = new Set(settings.runMenuAgents || []);
+      runMenuAgents.replaceChildren(...(window.__codemanCliCatalog || []).filter((cli) => cli.kind === 'agent' && cli.enabled).map((cli) => {
+        const label = document.createElement('label');
+        label.className = 'set-chip';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = cli.id;
+        input.checked = selected.has(cli.id);
+        const name = document.createElement('span');
+        name.textContent = cli.label;
+        label.append(input, name);
+        return label;
+      }));
+    }
     document.getElementById('appSettingsShowVersion').checked = settings.showVersion !== false;
     document.getElementById('appSettingsShowCaseGit').checked = settings.showCaseGit === true;
     document.getElementById('appSettingsCasePickerLabel').value = settings.casePickerLabel === 'path' ? 'path' : 'name';
@@ -3420,6 +3436,7 @@ Object.assign(CodemanApp.prototype, {
       showInstanceCount: document.getElementById('appSettingsShowInstanceCount').checked,
       showRunMenuHistory: document.getElementById('appSettingsShowRunMenuHistory').checked,
       showRunMenuWeb: document.getElementById('appSettingsShowRunMenuWeb').checked,
+      runMenuAgents: Array.from(document.querySelectorAll('#appSettingsRunMenuAgents input:checked'), (input) => input.value),
       showVersion: document.getElementById('appSettingsShowVersion').checked,
       showCaseGit: document.getElementById('appSettingsShowCaseGit').checked,
       casePickerLabel: document.getElementById('appSettingsCasePickerLabel').value === 'path' ? 'path' : 'name',
@@ -3663,6 +3680,7 @@ Object.assign(CodemanApp.prototype, {
       showRunMenuHistory: _srmh,
       // The Run menu's Web / URL section: per-device display, same strip.
       showRunMenuWeb: _srmw,
+      runMenuAgents: _runMenuAgents,
       showVersion: _sver,
       showCaseGit: _scg,
       casePickerLabel: _cpl,
@@ -5820,6 +5838,7 @@ Object.assign(CodemanApp.prototype, {
       'showInstanceCount',
       'showRunMenuHistory',
       'showRunMenuWeb',
+      'runMenuAgents',
       'showVersion',
       'showCaseGit',
       'casePickerLabel',

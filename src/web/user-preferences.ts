@@ -56,6 +56,7 @@ const browserSettings = z
     showInstanceCount: z.boolean(),
     showRunMenuHistory: z.boolean(),
     showRunMenuWeb: z.boolean(),
+    runMenuAgents: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)).max(64),
     showVersion: z.boolean(),
     showCaseGit: z.boolean(),
     showTileGridButton: z.boolean(),

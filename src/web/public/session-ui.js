@@ -1560,10 +1560,12 @@ Object.assign(CodemanApp.prototype, {
     // An unreachable (adopted) container hides every agent mode and explains why,
     // instead of silently offering modes that cannot start; see _runModeAvailableForCase.
     const probeError = isDocker ? this._dockerCaseProbeError?.[caseName] : null;
+    const chosen = this.loadAppSettingsFromStorage?.()?.runMenuAgents;
+    const offers = (mode) => !chosen?.length || chosen.includes(mode);
     for (const option of menu.querySelectorAll('.run-mode-option[data-mode]')) {
       const mode = option.dataset.mode;
       if (!mode || mode === 'shell') continue;
-      option.style.display = this._runModeAvailableForCase(mode, caseName) ? 'flex' : 'none';
+      option.style.display = offers(mode) && this._runModeAvailableForCase(mode, caseName) ? 'flex' : 'none';
     }
     this._renderRunModeNotice(menu, probeError);
     // DeepSeek is the one mode whose availability has two halves: `dsh` can be
@@ -1573,13 +1575,13 @@ Object.assign(CodemanApp.prototype, {
     const avail = window.__codemanCliAvailable || {};
     const dsInstall = menu.querySelector('#runModeDeepSeekInstall');
     if (dsInstall) {
-      dsInstall.style.display = !avail.deepseek && avail.deepseekBinary ? 'flex' : 'none';
+      dsInstall.style.display = offers('deepseek') && !avail.deepseek && avail.deepseekBinary ? 'flex' : 'none';
     }
     // The web UI needs only the BINARY: it is the one interactive surface
     // DeepSeek ships itself, so it works on a box with no terminal profile at
     // all (and is the honest thing to offer there).
     const dsWeb = menu.querySelector('#runModeDeepSeekWeb');
-    if (dsWeb) dsWeb.style.display = avail.deepseekBinary ? 'flex' : 'none';
+    if (dsWeb) dsWeb.style.display = offers('deepseek') && avail.deepseekBinary ? 'flex' : 'none';
   },
 
   /**
@@ -1671,7 +1673,10 @@ Object.assign(CodemanApp.prototype, {
     // Matches _refreshRunModeAvailability's own gate: a stock entry for an
     // uninstalled CLI is hidden, so a generated one must be too, or a box with
     // no codex still offers "Codex (llama.cpp)" and fails at launch.
-    const capableClis = (window.__codemanCustomModelClis || []).filter((cli) => this.isCliAvailable(cli.id));
+    const chosen = settings.runMenuAgents;
+    const capableClis = (window.__codemanCustomModelClis || []).filter(
+      (cli) => (!chosen?.length || chosen.includes(cli.id)) && this.isCliAvailable(cli.id)
+    );
     if (!settings.customModelEndpointsEnabled || capableClis.length === 0) return hide();
 
     const caseName = document.getElementById('quickStartCase')?.value;
