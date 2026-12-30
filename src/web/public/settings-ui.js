@@ -544,7 +544,7 @@ Object.assign(CodemanApp.prototype, {
     }
     document.getElementById('appSettingsShowLifecycleLog').checked = settings.showLifecycleLog ?? defaults.showLifecycleLog ?? false;
     document.getElementById('appSettingsShowResponseViewer').checked = settings.showResponseViewer ?? defaults.showResponseViewer ?? false;
-    document.getElementById('appSettingsShowFileViewerButton').checked = settings.showFileViewerButton ?? defaults.showFileViewerButton ?? true;
+    document.getElementById('appSettingsShowFileViewerButton').checked = settings.showFileViewerButton ?? defaults.showFileViewerButton ?? false;
     document.getElementById('appSettingsShowAttachmentsButton').checked = settings.showAttachmentsButton ?? defaults.showAttachmentsButton ?? false;
     // A device that stored an explicit light/dark variant of an auto skin shows the
     // one entry the picker now has for it (resolveCodemanSkin, constants.js).
@@ -5334,10 +5334,10 @@ Object.assign(CodemanApp.prototype, {
       attachmentsBtn.classList.toggle('btn-attachments-history--hidden', !showAttachmentsButton);
     }
 
-    // File Viewer header button: default ON on desktop, opt-in on phones.
+    // The File Viewer header button is opt-in on all devices.
     // Marker class (base is display:inline-flex !important); clicking it toggles
     // the file browser panel on either device.
-    const showFileViewerButton = settings.showFileViewerButton ?? defaults.showFileViewerButton ?? true;
+    const showFileViewerButton = settings.showFileViewerButton ?? defaults.showFileViewerButton ?? false;
     const fileViewerBtn = document.querySelector('.btn-file-viewer');
     if (fileViewerBtn) {
       fileViewerBtn.classList.toggle('btn-file-viewer--hidden', !showFileViewerButton);

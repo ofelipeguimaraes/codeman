@@ -200,12 +200,15 @@ describe('File Viewer on a phone: off until it is switched on (#759)', () => {
     expect(defaultsOn(true).showFileViewerButton).toBe(false);
   });
 
-  it('a desktop leaves the key unset, which every reader resolves to on', () => {
+  it('a desktop leaves the key unset and the button starts hidden', () => {
     expect(defaultsOn(false)).not.toHaveProperty('showFileViewerButton');
+    expect(readFileSync(join(PUBLIC, 'index.html'), 'utf-8')).toContain(
+      'class="btn-icon-header btn-file-viewer btn-file-viewer--hidden"'
+    );
   });
 
   it('the header and the App Settings chip both read the setting through the device default', () => {
-    const read = 'settings.showFileViewerButton ?? defaults.showFileViewerButton ?? true;';
+    const read = 'settings.showFileViewerButton ?? defaults.showFileViewerButton ?? false;';
     expect(settingsUi).toContain(`const showFileViewerButton = ${read}`);
     expect(settingsUi).toContain(`document.getElementById('appSettingsShowFileViewerButton').checked = ${read}`);
     // Every reader goes through it: one that skipped the device default would resolve to on.
