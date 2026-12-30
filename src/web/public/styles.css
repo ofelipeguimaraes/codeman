@@ -5460,6 +5460,69 @@ html[data-tab-logos='off'] .home-sessions-harness {
   background: transparent !important;
 }
 
+.terminal-scrollback {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  color: var(--scrollback-fg);
+  background: var(--scrollback-bg);
+}
+
+.terminal-scrollback[hidden] { display: none; }
+
+.terminal-scrollback-content {
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scroll-behavior: auto;
+  padding: 8px 12px 44px;
+  user-select: text;
+}
+
+.terminal-scrollback-entry {
+  position: relative;
+  padding: 0 0 0 2ch;
+  margin-block: 1em;
+  overflow-wrap: anywhere;
+}
+
+.terminal-scrollback-entry::before {
+  position: absolute;
+  inset-inline-start: 0;
+  content: '•';
+  opacity: .6;
+}
+
+.terminal-scrollback-entry[data-role='user'] {
+  background: color-mix(in srgb, var(--scrollback-fg) 12%, transparent);
+  white-space: pre-wrap;
+}
+
+.terminal-scrollback-entry[data-role='user']::before { content: '›'; }
+.terminal-scrollback .terminal-scrollback-text { color: inherit; font: inherit; }
+.terminal-scrollback .terminal-scrollback-text a { color: var(--scrollback-link); }
+.terminal-scrollback .terminal-scrollback-text h1,
+.terminal-scrollback .terminal-scrollback-text h2,
+.terminal-scrollback .terminal-scrollback-text h3,
+.terminal-scrollback .terminal-scrollback-text pre,
+.terminal-scrollback .terminal-scrollback-text code { font-size: 1em; }
+.terminal-scrollback .terminal-scrollback-text > :first-child { margin-block-start: 0; }
+.terminal-scrollback .terminal-scrollback-text > :last-child { margin-block-end: 0; }
+
+.terminal-scrollback-live {
+  position: absolute;
+  inset: auto 20px 9px auto;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--scrollback-fg) 40%, transparent);
+  border-radius: 6px;
+  color: inherit;
+  background: var(--scrollback-bg);
+  font: inherit;
+  cursor: pointer;
+}
+
 /* The terminal is wider than the box that shows it (issue #464). Two causes,
    one affordance: another device holds the sizing claim so this terminal has
    adopted a width it did not ask for, or the 40-column floor has widened it

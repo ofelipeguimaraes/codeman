@@ -86,6 +86,72 @@ describe('TerminalTile wheel paging in a real browser', () => {
   }
   const wheelUp = (rows: number) => wheelBy(-rows);
 
+  it('scrolls a fullscreen transcript by pixels, loads older turns in place, and returns to the live pane', async () => {
+    await page.evaluate(async (id) => {
+      const w = window as any;
+      const app = w.app;
+      app.sessions.set(id, { id, mode: 'codex' });
+      const mount = document.createElement('div');
+      mount.style.cssText = 'position:fixed;left:0;top:0;width:640px;height:300px;z-index:99999';
+      document.body.append(mount);
+      const messages = Array.from({ length: 180 }, (_, i) => ({ role: 'assistant', text: `Fixture ${i}` }));
+      const capture = { terminalBuffer: 'Live prompt', captureRows: 16, paneUsesAlternateScreen: true };
+      const realFetch = w.fetch;
+      const RealWebSocket = w.WebSocket;
+      const realEphemeral = app._sendInputEphemeral;
+      const sent: string[] = [];
+      app._sendInputEphemeral = (_id: string, bytes: string) => sent.push(bytes);
+      w.fetch = async (url: string, init?: unknown) => {
+        if (String(url).includes(`/api/sessions/${id}/terminal`)) {
+          return new Response(JSON.stringify({ data: capture }));
+        }
+        if (String(url).includes(`/api/sessions/${id}/last-response`)) {
+          return new Response(JSON.stringify({ messages }));
+        }
+        return realFetch(url, init);
+      };
+      w.WebSocket = class { send() {} close() {} };
+      const tile = new w.TerminalTile(id, mount, { mode: 'codex' });
+      w.__tileProbe = { tile, mount, sent, realFetch, RealWebSocket, realEphemeral };
+      await tile.connect();
+    }, PROBE_ID);
+
+    const history = page.locator('.terminal-scrollback-content');
+    const scrollTop = () => history.evaluate((element) => element.scrollTop);
+    try {
+      await page.mouse.move(200, 100);
+      await page.mouse.wheel(0, -4);
+      await expect.poll(() => history.isVisible()).toBe(true);
+      const start = await scrollTop();
+      await page.mouse.wheel(0, -7);
+      await expect.poll(scrollTop).toBe(start - 7);
+      await page.mouse.wheel(0, -240);
+      await expect.poll(scrollTop).toBe(start - 247);
+
+      // A large flick reaches the oldest displayed entry and fills in the
+      // previous batch without a page key going to the terminal.
+      await page.mouse.wheel(0, -12000);
+      await expect.poll(() => history.locator('.terminal-scrollback-entry').count()).toBeGreaterThan(80);
+      expect(await page.evaluate(() => (window as any).__tileProbe.sent)).toEqual([]);
+      await page.mouse.wheel(0, 12000);
+      await expect.poll(() => history.isVisible()).toBe(false);
+      expect(await page.evaluate(() => (window as any).__tileProbe.tile.terminal.buffer.active.getLine(0).translateToString(true)))
+        .toBe('Live prompt');
+    } finally {
+      await page.evaluate((id) => {
+        const w = window as any;
+        const probe = w.__tileProbe;
+        probe.tile.destroy();
+        probe.mount.remove();
+        w.fetch = probe.realFetch;
+        w.WebSocket = probe.RealWebSocket;
+        w.app._sendInputEphemeral = probe.realEphemeral;
+        w.app.sessions.delete(id);
+        delete w.__tileProbe;
+      }, PROBE_ID);
+    }
+  });
+
   it('pages a hollow tile, keeps xterm still, survives a shrink, returns an off-bottom wheel, and stops at real lines', async () => {
     await page.evaluate(async (id) => {
       const w = window as any;

@@ -1648,11 +1648,16 @@ describe('session-routes', () => {
       (harness.ctx.mux as { captureActivePaneBuffer?: unknown }).captureActivePaneBuffer = vi.fn(
         (
           _name: string,
-          opts?: { capturedGeometry?: { cols: number; rows: number }; capturedHistoryLines?: number }
+          opts?: {
+            capturedGeometry?: { cols: number; rows: number };
+            capturedHistoryLines?: number;
+            capturedAlternateOn?: boolean;
+          }
         ) => {
           if (opts) {
             opts.capturedGeometry = { cols: 100, rows: 50 };
             opts.capturedHistoryLines = 0;
+            opts.capturedAlternateOn = true;
           }
           return 'visible frame';
         }
@@ -1666,6 +1671,7 @@ describe('session-routes', () => {
       const body = JSON.parse(res.body);
       expect(body.data.truncated).toBe(true);
       expect(body.data.paneHistoryLines).toBe(0);
+      expect(body.data.paneUsesAlternateScreen).toBe(true);
     });
 
     it("omits paneHistoryLines for a remote session, whose local pane's 0 is not the remote history", async () => {
@@ -1675,8 +1681,11 @@ describe('session-routes', () => {
       session.remote = { hostId: 'h1', label: 'proxx', host: 'proxx.lan', username: 'tim', remotePath: '/home/tim' };
       harness.ctx._session.terminalBuffer = 'x'.repeat(4096);
       (harness.ctx.mux as { captureActivePaneBuffer?: unknown }).captureActivePaneBuffer = vi.fn(
-        (_name: string, opts?: { capturedHistoryLines?: number }) => {
-          if (opts) opts.capturedHistoryLines = 0;
+        (_name: string, opts?: { capturedHistoryLines?: number; capturedAlternateOn?: boolean }) => {
+          if (opts) {
+            opts.capturedHistoryLines = 0;
+            opts.capturedAlternateOn = true;
+          }
           return 'visible frame';
         }
       );
@@ -1688,6 +1697,7 @@ describe('session-routes', () => {
         const body = JSON.parse(res.body);
         expect(body.data.truncated).toBe(true);
         expect(body.data.paneHistoryLines).toBeUndefined();
+        expect(body.data.paneUsesAlternateScreen).toBeUndefined();
       } finally {
         session.remote = undefined;
       }

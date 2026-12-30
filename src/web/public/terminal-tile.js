@@ -903,6 +903,19 @@
               (cancel) => (this._cancelReplay = cancel)
             );
             if (!this._destroyed && this.terminal) this._overflowRows = this._overflowAfterLoad(payload);
+            const Scrollback = global.CodemanTerminalScrollback;
+            const app = global.app;
+            if (!this._destroyed && Scrollback && this.terminal && typeof payload.paneUsesAlternateScreen === 'boolean') {
+              if (Scrollback.supports(app?.sessions.get(this.sessionId), payload)) {
+                if (!this._terminalScrollback) {
+                  this._terminalScrollback = new Scrollback(app, this.mountEl, this.terminal, this.sessionId);
+                  if (app.activeSessionId === this.sessionId) void this._terminalScrollback.load();
+                }
+              } else {
+                this._terminalScrollback?.destroy();
+                this._terminalScrollback = null;
+              }
+            }
           }
         } catch {
           /* Best-effort: live output still arrives once the socket connects. */
@@ -1128,8 +1141,9 @@
     // scrollLines(): xterm's scroll area can go stale after reset and replay.
     _installWheelListener() {
       this._onWheel = (ev) => {
-        if (ev.target?.closest?.('.tile-conversation')) return;
-        if (this._maybeForwardWheelToCli(ev) || this._maybePageCliTranscript(ev) || this._maybeScrollLocal(ev)) {
+        if (ev.target?.closest?.('.tile-conversation, .terminal-scrollback')) return;
+        if (this._terminalScrollback?.wheel(ev) || this._maybeForwardWheelToCli(ev) ||
+            this._maybePageCliTranscript(ev) || this._maybeScrollLocal(ev)) {
           ev.preventDefault();
           ev.stopPropagation();
           return;
@@ -1667,6 +1681,8 @@
       this._scrollFlushTimer = null;
       this._scrollBytes = '';
       this._pageKeyGesture = null;
+      this._terminalScrollback?.destroy();
+      this._terminalScrollback = null;
       if (this._localScrollFrame != null) cancelAnimationFrame(this._localScrollFrame);
       this._localScrollFrame = null;
       this._detachSocket();
