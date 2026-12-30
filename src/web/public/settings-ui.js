@@ -687,6 +687,7 @@ Object.assign(CodemanApp.prototype, {
     // Default ON, so an absent key reads as enabled rather than as off.
     document.getElementById('appSettingsCopyStripMargin').checked = settings.copyStripMargin !== false;
     document.getElementById('appSettingsTerminalFont').value = settings.terminalFontFamily || '';
+    document.getElementById('appSettingsTerminalAppearance').value = settings.terminalAppearance ?? 'follow-skin';
     this.populateTerminalFontWeight(document.getElementById('appSettingsTerminalFontWeight'), settings.terminalFontWeight);
     this.populateTerminalFontWeight(
       document.getElementById('appSettingsTerminalFontWeightBold'),
@@ -3454,6 +3455,7 @@ Object.assign(CodemanApp.prototype, {
       autoCopySelection: document.getElementById('appSettingsAutoCopySelection').checked,
       copyStripMargin: document.getElementById('appSettingsCopyStripMargin').checked,
       terminalFontFamily: document.getElementById('appSettingsTerminalFont').value.trim(),
+      terminalAppearance: document.getElementById('appSettingsTerminalAppearance').value,
       terminalFontWeight: this.readTerminalFontWeight(document.getElementById('appSettingsTerminalFontWeight')),
       terminalFontWeightBold: this.readTerminalFontWeight(
         document.getElementById('appSettingsTerminalFontWeightBold')
@@ -3683,6 +3685,7 @@ Object.assign(CodemanApp.prototype, {
       // Per-device by nature (the font must exist on the device) and absent
       // from SettingsUpdateSchema (.strict()) — sending it would 400 the PUT.
       terminalFontFamily: _tff,
+      terminalAppearance: _termAppearance,
       // Same two reasons: which weights a family can actually render is a
       // property of the faces installed on THIS device, and neither key is
       // declared in the .strict() schema.
@@ -4901,6 +4904,7 @@ Object.assign(CodemanApp.prototype, {
     // carries the resolved variant, and a change of the system mode re-applies it.
     const skin = resolveCodemanSkin(chosen);
     document.documentElement.setAttribute('data-skin', skin);
+    document.documentElement.dataset.terminalAppearance = settings.terminalAppearance ?? 'follow-skin';
     window.__codemanSkin = skin;
     // The case box's width and git chip exist under the product-inspired skins.
     this.fitCasePickerWidth?.();
@@ -5798,7 +5802,7 @@ Object.assign(CodemanApp.prototype, {
       'subagentActiveTabOnly', 'tabTwoRows', 'showTabCliLogos', 'tabOrientation', 'tabRailWidth', 'tabRailDetail', 'tabRailSort', 'tabArrangement', 'tabStateOrder', 'sessionListLayout', 'sessionSidebarFontSize', 'localEchoEnabled', 'keyboardHoldsRows', 'cjkInputEnabled', 'cjkInputHoldUntilEnter', 'extendedKeyboardBar',
       'skin', 'showPlanUsageLimits', 'showAttachmentsButton', 'showFileViewerButton', 'webglRendererEnabled',
       'desktopPlanUsageLayout', 'desktopPlanUsageProviders',
-      'terminalFontFamily', 'terminalFontWeight', 'terminalFontWeightBold',
+      'terminalFontFamily', 'terminalFontWeight', 'terminalFontWeightBold', 'terminalAppearance',
       'language',
       'terminalWheelLocalScrollback',
       'historyReloadAction',

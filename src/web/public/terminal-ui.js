@@ -476,12 +476,20 @@
   function currentSkin() {
     return (typeof document !== 'undefined' && document.documentElement.dataset.skin) || 'daylight-blue';
   }
-  function currentXtermTheme() {
-    const skin = currentSkin();
-    return CODEMAN_XTERM_THEMES[skin] || CODEMAN_XTERM_THEMES['daylight-blue'];
+  function terminalSkin(skin) {
+    const appearance = typeof document !== 'undefined' && document.documentElement.dataset.terminalAppearance;
+    if (appearance !== 'light' && appearance !== 'dark') return skin;
+    const family = typeof autoSkinFamily === 'function' ? autoSkinFamily(skin) : null;
+    if (family) return `${family}-${appearance}`;
+    const light = appearance === 'light';
+    if (CODEMAN_LIGHT_SKINS.has(skin) === light) return skin;
+    return light ? 'paper-gray' : 'daylight-blue';
+  }
+  function currentXtermTheme(skin = currentSkin()) {
+    return CODEMAN_XTERM_THEMES[terminalSkin(skin)] || CODEMAN_XTERM_THEMES['daylight-blue'];
   }
   function currentSkinIsLight(skin = currentSkin()) {
-    return CODEMAN_LIGHT_SKINS.has(skin);
+    return CODEMAN_LIGHT_SKINS.has(terminalSkin(skin));
   }
 
   global.CodemanTerminalInput = {
@@ -7669,12 +7677,13 @@ Object.assign(CodemanApp.prototype, {
     }, 100);
   },
 
-  // Re-theme all live xterm terminals (main pane and tiles) to the given skin's palette.
+  // Re-theme all live xterm terminals, including split panes and tiles.
   // Uses the xterm v5+ live setter (full object assignment triggers a repaint for both
   // DOM and WebGL renderers) plus a belt-and-suspenders refresh().
   applyTerminalSkin(skin) {
-    const theme = { ...(window.CODEMAN_XTERM_THEMES[skin] || window.CODEMAN_XTERM_THEMES['daylight-blue']) };
+    const theme = { ...window.codemanCurrentXtermTheme(skin) };
     const minimumContrastRatio = window.codemanCurrentSkinIsLight(skin) ? 4.5 : 1;
+    document.documentElement.style?.setProperty('--terminal-viewport-bg', theme.background);
     if (this.terminal) {
       this.terminal.options.minimumContrastRatio = minimumContrastRatio;
       this.terminal.options.theme = theme;

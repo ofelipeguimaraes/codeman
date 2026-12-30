@@ -2694,7 +2694,7 @@
                   <div class="set-row has-field" data-search="skin theme palette colors dark light">
                     <div class="set-row-text">
                       <span class="set-row-label">Skin</span>
-                      <span class="set-row-desc">Palette for the terminal and the UI.</span>
+                      <span class="set-row-desc">Palette for the UI and the default terminal colors.</span>
                     </div>
                     <select id="appSettingsSkin" class="set-select">
                       <optgroup label="Light">
@@ -2713,6 +2713,17 @@
                         <option value="claude-like">Claude</option>
                         <option value="gemini-like">Gemini</option>
                       </optgroup>
+                    </select>
+                  </div>
+                  <div class="set-row has-field" data-search="terminal appearance theme palette colors dark light">
+                    <label class="set-row-text" for="appSettingsTerminalAppearance">
+                      <span class="set-row-label">Terminal appearance</span>
+                      <span class="set-row-desc">Choose a color mode for the terminal independently of the app and Conversation view.</span>
+                    </label>
+                    <select id="appSettingsTerminalAppearance" class="set-select">
+                      <option value="follow-skin">Follow app theme</option>
+                      <option value="light">Always light</option>
+                      <option value="dark">Always dark</option>
                     </select>
                   </div>
                 </div>

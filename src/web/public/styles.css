@@ -5437,7 +5437,7 @@ html[data-tab-logos='off'] .home-sessions-harness {
 
 .terminal-container {
   flex: 1;
-  background: var(--term-bg, #161b23);
+  background: var(--terminal-viewport-bg, var(--term-bg, #161b23));
   overflow: hidden;
   position: relative;
   /* Performance: isolate layout and paint operations.
@@ -21547,6 +21547,7 @@ html[data-session-list="sidebar"][data-sidebar="collapsed"] .btn-sidebar-toggle 
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  background: var(--terminal-viewport-bg, var(--term-bg, #161b23));
 }
 
 .tile-body .xterm {

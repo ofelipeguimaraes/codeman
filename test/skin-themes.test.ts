@@ -74,9 +74,9 @@ function contrastRatio(first: string, second: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function loadTerminalThemes() {
+function loadTerminalThemes(appearance = 'follow-skin') {
   const FakeCodemanApp = function () {} as unknown as { prototype: Record<string, (...args: unknown[]) => unknown> };
-  const document = { documentElement: { dataset: { skin: 'paper-gray' } } };
+  const document = { documentElement: { dataset: { skin: 'paper-gray', terminalAppearance: appearance } } };
   const window: Record<string, unknown> = {};
   vm.runInNewContext(terminalSource, { CodemanApp: FakeCodemanApp, document, window }, { filename: 'terminal-ui.js' });
   return {
@@ -189,6 +189,17 @@ describe('Codeman light skins', () => {
     expect(main.options.minimumContrastRatio).toBe(1);
     expect((main.options.theme as Record<string, string>).background).toBe('#161b23');
     expect(refreshFont).toHaveBeenCalledTimes(2);
+  });
+
+  it('can force a color mode independently of the app skin', () => {
+    const main = { options: {} as Record<string, unknown>, rows: 24, refresh: vi.fn() };
+    loadTerminalThemes('dark').mixin.applyTerminalSkin.call({ terminal: main }, 'paper-gray');
+    expect(main.options.minimumContrastRatio).toBe(1);
+    expect(main.options.theme).toMatchObject({ background: '#161b23' });
+
+    loadTerminalThemes('light').mixin.applyTerminalSkin.call({ terminal: main }, 'daylight-green');
+    expect(main.options.minimumContrastRatio).toBe(4.5);
+    expect(main.options.theme).toMatchObject({ background: '#f6f8fa' });
   });
 
   it('themes stateful input and response surfaces instead of pinning dark colors', () => {

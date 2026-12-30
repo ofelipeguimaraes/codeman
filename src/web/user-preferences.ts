@@ -81,6 +81,7 @@ const browserSettings = z
       'gemini-like-dark',
     ]),
     terminalFontFamily: z.string().max(200),
+    terminalAppearance: z.enum(['follow-skin', 'light', 'dark']),
     terminalFontWeight: fontWeight,
     terminalFontWeightBold: fontWeight,
     gitStatusMaxRepos: z.number().int().min(1).max(50),
