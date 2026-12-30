@@ -157,7 +157,6 @@ console.log('\n[build] content-hash cache busting');
     'tab-rail-resize.js',
     'header-divider.js',
     'terminal-ui.js',
-    'terminal-scrollback.js',
     'respawn-ui.js',
     'ralph-panel.js',
     'settings-ui.js',

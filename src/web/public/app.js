@@ -10789,8 +10789,6 @@ class CodemanApp {
   // `skipSnapshot`: the tile grid opening on the session it parks
   // (tile-grid.js openTileGrid), whose snapshot closing the grid discards.
   _cleanupPreviousSession(newSessionId, { skipSnapshot = false, keepCjkDraft = false } = {}) {
-    this._terminalScrollback?.destroy();
-    this._terminalScrollback = null;
     // Clear CJK input to prevent sending stale text to the wrong session.
     // Must go through CjkInput.clear() — a raw value wipe leaves the module's
     // pending flush timers armed and drops the phantom char it relies on.
@@ -11289,10 +11287,6 @@ class CodemanApp {
 
   /** Drop banner state for a session that is going away. */
   _clearHistoryTruncation(sessionId) {
-    if (this._terminalScrollback?.sessionId === sessionId) {
-      this._terminalScrollback.destroy();
-      this._terminalScrollback = null;
-    }
     this._historyTruncation?.delete(sessionId);
     this._historyNoticeDismissed?.delete(sessionId);
     this._paneHistoryLines?.delete(sessionId);
@@ -11311,20 +11305,6 @@ class CodemanApp {
    */
   _notePaneHistory(sessionId, payload) {
     if (!sessionId) return;
-    const Scrollback = window.CodemanTerminalScrollback;
-    const mount = this.terminal?.element?.parentElement;
-    if (sessionId === this.activeSessionId && Scrollback && mount &&
-        typeof payload?.paneUsesAlternateScreen === 'boolean') {
-      if (Scrollback.supports(this.sessions.get(sessionId), payload)) {
-        if (!this._terminalScrollback) {
-          this._terminalScrollback = new Scrollback(this, mount, this.terminal, sessionId);
-          void this._terminalScrollback.load();
-        }
-      } else {
-        this._terminalScrollback?.destroy();
-        this._terminalScrollback = null;
-      }
-    }
     const lines = payload?.paneHistoryLines;
     if (typeof lines === 'number' && Number.isFinite(lines) && lines >= 0) {
       (this._paneHistoryLines ||= new Map()).set(sessionId, lines);

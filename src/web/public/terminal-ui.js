@@ -1741,13 +1741,11 @@ Object.assign(CodemanApp.prototype, {
     container.addEventListener(
       'wheel',
       (ev) => {
-        if (ev.target?.closest?.('.terminal-scrollback')) return;
         const trackingMode = this.terminal?.modes?.mouseTrackingMode;
         if (trackingMode && trackingMode !== 'none') return;
         if (this.terminal?.buffer?.active?.type === 'alternate') return;
         ev.preventDefault();
         ev.stopPropagation();
-        if (this._terminalScrollback?.wheel(ev)) return;
         if (this._shouldForwardWheelToApp(ev)) {
           if (ev.ctrlKey || Math.abs(ev.deltaX || 0) > Math.abs(ev.deltaY || 0)) return;
           this._logScrollRouting('forward-sgr');
