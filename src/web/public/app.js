@@ -3854,12 +3854,14 @@ class CodemanApp {
       // is allowed to pay for a full replay.
       // TUI modes still recover the whole picture, with the downgrade guard for
       // repaint-mode panes whose tmux capture can be smaller than xterm's buffer.
-      const useFullHistory = this.sessions.get(sessionId)?.mode !== 'shell';
+      const session = this.sessions.get(sessionId);
+      const useFullHistory = session?.mode !== 'shell';
+      const startupQuery = session?.codexConfig?.inlineScrollback ? '&startup=1' : '';
       // Keep live output received during the capture marked for another full-history pull.
       const liveOutputGen = this._liveOutputGen?.get(sessionId) || 0;
       let capture = await this._fetchTerminalCapture(
         useFullHistory
-          ? `/api/sessions/${sessionId}/terminal?full=1`
+          ? `/api/sessions/${sessionId}/terminal?full=1${startupQuery}`
           : `/api/sessions/${sessionId}/terminal?${SHELL_LOAD_QUERY}`,
         { full: useFullHistory }
       );
@@ -3870,7 +3872,7 @@ class CodemanApp {
       // and apply it past the ownership guard below, so the next tap does not run
       // another forced full capture only to be refused.
       let refusedFullCapture = false;
-      if (useFullHistory && data.terminalBuffer && this._replayWouldShrinkBuffer(data.terminalBuffer)) {
+      if (useFullHistory && !data.startupFrame && data.terminalBuffer && this._replayWouldShrinkBuffer(data.terminalBuffer)) {
         refusedFullCapture = true;
         capture = await this._fetchTerminalCapture(`/api/sessions/${sessionId}/terminal?tail=${TERMINAL_TAIL_SIZE}`);
         headersReceivedAt = capture.headersAt;
@@ -11935,16 +11937,17 @@ class CodemanApp {
       // Sample before fetching, as other replays do, so output during download keeps the session marked.
       const liveOutputGen = this._liveOutputGen?.get(sessionId) || 0;
       const fetchStartedAt = performance.now();
+      const startupQuery = session?.codexConfig?.inlineScrollback ? '&startup=1' : '';
       const tailUrl = `/api/sessions/${sessionId}/terminal?tail=${TERMINAL_TAIL_SIZE}`;
       let capture;
       let fullHistoryReplay = useFullHistory;
       try {
         capture = await this._fetchTerminalCapture(
           useFullHistory
-            ? `/api/sessions/${sessionId}/terminal?full=1`
+            ? `/api/sessions/${sessionId}/terminal?full=1${startupQuery}`
             : shellSession
               ? `/api/sessions/${sessionId}/terminal?${SHELL_LOAD_QUERY}`
-              : tailUrl,
+              : `${tailUrl}${startupQuery}`,
           { full: useFullHistory }
         );
       } catch (err) {

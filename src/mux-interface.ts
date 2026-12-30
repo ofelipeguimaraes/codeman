@@ -224,7 +224,7 @@ export interface PaneCaptureOptions {
    * caller reads as "nothing to replay" and keeps its existing history.
    */
   fullHistory?: boolean;
-  /** Bound the full-history capture to this many scrollback lines (`-S -<N>`). */
+  /** Bound full-history capture to this many scrollback lines. Zero takes only the current screen. */
   historyLimitLines?: number;
   /**
    * Full-history only: scrollback rows read from somewhere other than this pane

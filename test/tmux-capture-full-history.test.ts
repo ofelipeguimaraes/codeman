@@ -351,4 +351,14 @@ describe('how many tmux calls one visible-frame capture makes', () => {
     tmux.capturePaneBuffer('codeman-12345678', undefined, { fullHistory: true });
     expect(tmux.calls).toEqual(['capture', 'cursor']);
   });
+
+  it('starts at the current screen for a zero-row scrollback limit', () => {
+    const answer = vi.fn((cmd: string) =>
+      cmd.includes('display-message') ? '0 0 80 24 30 0\n' : 'current prompt\n'
+    );
+    const tmux = new ScriptedTmux(answer);
+    const opts = { fullHistory: true, historyLimitLines: 0 };
+    expect(tmux.capturePaneBuffer('codeman-12345678', undefined, opts)).toContain('current prompt');
+    expect(answer.mock.calls[0][0]).toContain('capture-pane -p -e -J -S 0');
+  });
 });

@@ -1640,6 +1640,28 @@ describe('session-routes', () => {
       expect(body.data.captureRows).toBeUndefined();
     });
 
+    it('loads just the startup screen when requested and keeps explicit history complete', async () => {
+      Object.assign(harness.ctx._session, { prefersStartupTerminalFrame: true });
+      type Capture = { historyLimitLines?: number; capturedHistoryLines?: number };
+      const capture = vi.fn((_name: string, opts: Capture) => {
+        opts.capturedHistoryLines = 19;
+        return opts.historyLimitLines === 0 ? 'current prompt' : 'earlier rows\r\ncurrent prompt';
+      });
+      Object.assign(harness.ctx.mux, { captureActivePaneBuffer: capture });
+      const url = `/api/sessions/${harness.ctx._sessionId}/terminal?full=1`;
+
+      const startup = await harness.app.inject({ method: 'GET', url: `${url}&startup=1` });
+      expect(startup.json().data).toMatchObject({
+        startupFrame: true,
+        terminalBuffer: 'current prompt',
+        truncated: false,
+      });
+
+      const history = await harness.app.inject({ method: 'GET', url });
+      expect(history.json().data.startupFrame).toBeUndefined();
+      expect(history.json().data.terminalBuffer).toContain('earlier rows');
+    });
+
     it('reports how many scrollback rows tmux holds for the captured pane', async () => {
       // `truncated` measures the byte stream; this is what a `full=1` pull can
       // return. 0 (a fullscreen CLI in the alternate screen) is the case where

@@ -3674,12 +3674,13 @@ export function registerSessionRoutes(
   // Query params:
   //   tail=<bytes> - Only return last N bytes (faster initial load)
   //   full=1       - Explicitly request the entire tmux scrollback (COD-47)
+  //   startup=1    - On a fresh inline Codex pane, capture only the current screen
   //   alt=recording - With full=1: if the pane is in the alternate screen, load
   //                  the visible frame over the byte recording instead
   app.get('/api/sessions/:id/terminal', async (req, reply) => {
     const routeStartedAt = performance.now();
     const { id } = req.params as { id: string };
-    const query = req.query as { tail?: string; full?: string; lines?: string; alt?: string };
+    const query = req.query as { tail?: string; full?: string; lines?: string; alt?: string; startup?: string };
     const session = findSessionOrFail(ctx, id, req);
 
     // `full=1` is the EXPLICIT full-history signal (COD-47): capture the ENTIRE
@@ -3687,7 +3688,8 @@ export function registerSessionRoutes(
     // Requests WITHOUT it — shell selection/tab switches (`tail=`) and legacy
     // no-param callers — keep the fast visible-frame capture.
     const tailBytes = query.tail ? parseInt(query.tail, 10) : 0;
-    let isFullReload = query.full === '1' || query.full === 'true';
+    const startupFrame = query.startup === '1' && session.prefersStartupTerminalFrame;
+    let isFullReload = startupFrame || query.full === '1' || query.full === 'true';
     const { tmuxHistoryLimit, terminalBufferMaxBytes } = await ctx.getTerminalHistoryConfig();
 
     // Prepend the live tmux pane buffer so tab-switch replay shows the current
@@ -3708,7 +3710,7 @@ export function registerSessionRoutes(
     let captureOpts: PaneCaptureOptions = isFullReload
       ? {
           fullHistory: true,
-          historyLimitLines: captureHistoryLines(query.lines, tmuxHistoryLimit),
+          historyLimitLines: startupFrame ? 0 : captureHistoryLines(query.lines, tmuxHistoryLimit),
           maxCaptureBytes: terminalBufferMaxBytes,
         }
       : {};
@@ -3811,6 +3813,7 @@ export function registerSessionRoutes(
     const capturedHistoryLines = captureOpts.capturedHistoryLines;
     const historyLinesCut =
       isFullCapture &&
+      !startupFrame &&
       captureOpts.historyLimitLines !== undefined &&
       captureOpts.historyLimitLines < tmuxHistoryLimit &&
       capturedHistoryLines !== undefined &&
@@ -3934,6 +3937,7 @@ export function registerSessionRoutes(
       // damage that does not exist.
       captureCols: hasLiveMuxBuffer ? captureOpts.capturedGeometry?.cols : undefined,
       captureRows: hasLiveMuxBuffer ? captureOpts.capturedGeometry?.rows : undefined,
+      startupFrame: startupFrame && isFullCapture ? true : undefined,
       // Rows tmux holds above the visible frame, which is the most a `full=1`
       // pull can add. `truncated` measures the BYTE stream, and for a pane that
       // keeps no scrollback (a fullscreen CLI in the alternate screen) the bytes

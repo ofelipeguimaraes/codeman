@@ -861,6 +861,7 @@
               ? `${SHELL_LOAD_BASE_QUERY}${this._historyLinesQuery()}`
               : `full=1&tail=${TERMINAL_TAIL_SIZE}${this._historyLinesQuery()}`;
           }
+          if (global.app?.sessions?.get(this.sessionId)?.codexConfig?.inlineScrollback) query += '&startup=1';
           this._loadAbort = controller;
           armDeadline(global.CodemanFetchDeadline?.terminalFetchDeadlineMs?.({ full: !shell }) ?? 45000);
           let payload;

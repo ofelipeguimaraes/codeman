@@ -736,6 +736,7 @@ export class Session extends EventEmitter {
   /** Re-sends Enter while a programmatic prompt still sits in the composer (session-submit-verifier.ts). */
   private _submitVerifier: SubmitVerifier | null = null;
   private _interactiveStartedAt = 0; // When the interactive pane launched (bounds that scan)
+  private _inlineCodexStartupFrameUntil = 0;
   private _taskTracker: TaskTracker;
 
   // Token tracking for auto-clear
@@ -3277,6 +3278,7 @@ export class Session extends EventEmitter {
     // Bounds the workspace-trust scan (see _maybeAcceptTrustDialog). Stamped here
     // rather than at PTY spawn so a slow mux attach still counts as startup.
     this._interactiveStartedAt = Date.now();
+    this._inlineCodexStartupFrameUntil = 0;
     this._trustDialogAttempts = 0;
     this._lastTrustDialogScanAt = 0;
     this._lastPaneProbeTrustDialog = false; // the last pane's verdict, not this one's
@@ -3461,6 +3463,19 @@ export class Session extends EventEmitter {
         // For NEW mux sessions: wait for readiness then clean buffer
         // For RESTORED mux sessions: leave the buffer alone - client will fetch it on tab switch
         if (!isRestored) {
+          if (
+            this.mode === 'codex' &&
+            this._codexConfig?.inlineScrollback === true &&
+            !this._remote &&
+            !this._docker &&
+            !this._adopt &&
+            !this._resumeSessionId &&
+            !this._codexConfig.resumeSessionId &&
+            this._claudeSessionChain.length === 0
+          ) {
+            // Covers tab selection and the startup refresh queued by _armPaneSettle.
+            this._inlineCodexStartupFrameUntil = Date.now() + 12_000;
+          }
           if (isExternalCliMode(this.mode)) {
             // External CLIs use custom TUIs — no ❯ prompt to detect.
             // Wait for TUI to stabilize (output stops changing), then mark ready.
@@ -5425,6 +5440,11 @@ export class Session extends EventEmitter {
   /** Wall-clock ms of this pane's last Enter; 0 if it has never submitted. */
   get lastSubmitAt(): number {
     return this._lastSubmitAt;
+  }
+
+  /** The first automatic paints of a new inline Codex only need its current pane. */
+  get prefersStartupTerminalFrame(): boolean {
+    return !this._lastSubmitAt && Date.now() < this._inlineCodexStartupFrameUntil;
   }
 
   /**

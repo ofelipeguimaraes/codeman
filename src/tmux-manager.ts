@@ -4854,7 +4854,7 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
       const scrollbackOverride = fullHistory ? opts?.scrollbackOverride : undefined;
       const captureFlags = !fullHistory
         ? 'capture-pane -p -e'
-        : scrollbackOverride !== undefined
+        : scrollbackOverride !== undefined || requestedLines === 0
           ? 'capture-pane -p -e -J -S 0'
           : `capture-pane -p -e -J -S -${historyLines}`;
       // execSync's default maxBuffer (1MB) kills multi-MB scrollback dumps
