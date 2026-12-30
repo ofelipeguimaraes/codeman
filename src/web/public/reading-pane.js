@@ -184,9 +184,13 @@ Object.assign(CodemanApp.prototype, {
     if (pill) pill.hidden = !(eligible && !show);
     pane.dataset.site = site || '';
     // The page translator reads this attribute (a placeholder is not the user's text).
+    const placeholder = site === 'claude' ? 'Reply…' : 'Ask anything';
     for (const id of ['readingPaneInput', 'readingPaneDraftPreview']) {
       const field = document.getElementById(id);
-      if (field) field.placeholder = site === 'claude' ? 'Reply…' : 'Ask anything';
+      if (field) field.placeholder = placeholder;
+    }
+    for (const { conversation } of this._tileGrid?.tiles.values() || []) {
+      if (conversation && conversation.input.placeholder !== placeholder) conversation.input.placeholder = placeholder;
     }
     const heading = document.getElementById('activeSessionHeading');
     const headingHost = show ? document.getElementById('readingPaneHistory') : pane.parentElement;
