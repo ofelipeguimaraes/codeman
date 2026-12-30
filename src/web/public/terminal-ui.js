@@ -131,10 +131,16 @@
         : delta / 25; // DOM_DELTA_PIXEL (Chrome/WebKit, and every trackpad)
   }
 
-  // Ease out local scrollback while keeping the sub-line remainder for the next wheel event.
-  function localScrollStep(pending) {
-    if (Math.abs(pending) < 1) return 0;
-    return Math.sign(pending) * Math.max(1, Math.floor(Math.abs(pending) * 0.22));
+  function localCellHeight(terminal) {
+    return terminal?._core?._renderService?.dimensions?.css?.cell?.height || 16;
+  }
+
+  // A pixel-mode trackpad already sends its own acceleration and momentum.
+  // Convert its travel at the measured cell size, preserving line/page wheel units.
+  function localWheelLines(ev, terminal) {
+    if (ev.deltaMode === 1 || ev.deltaMode === 2) return wheelDeltaLines(ev, terminal?.rows);
+    const delta = ev.shiftKey && Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY;
+    return (delta || 0) / localCellHeight(terminal);
   }
 
   // Ticks one input event may report: Claude applies its own scroll-speed
@@ -523,7 +529,8 @@
     PAGE_KEY_SCREEN_FRACTION,
     PAGE_KEY_MAX_PER_BATCH,
     wheelDeltaLines,
-    localScrollStep,
+    localCellHeight,
+    localWheelLines,
     SGR_WHEEL_MAX_TICKS,
     sgrWheelReports,
     wheelTicksForGesture,
@@ -1753,8 +1760,9 @@ Object.assign(CodemanApp.prototype, {
         // CLI's own transcript instead of doing nothing (_maybePageCliTranscript).
         if (this._maybePageCliTranscript(ev, lines)) return;
         this._logScrollRouting('local-scrollback');
-        this._noteTerminalUserScroll(lines);
-        this._smoothScrollBy(lines);
+        const localLines = ev.shiftKey ? lines : window.CodemanTerminalInput.localWheelLines(ev, this.terminal);
+        this._noteTerminalUserScroll(localLines);
+        this._scrollLocalBy(localLines);
       },
       { passive: false, capture: true }
     );
@@ -4452,41 +4460,32 @@ Object.assign(CodemanApp.prototype, {
   },
 
   /**
-   * Ease-out smooth scrolling for the local wheel path. The capture-phase
-   * wheel handler owns local scrolling (xterm's own smooth scroller is
-   * bypassed, see the listener comment), so without this every notch was an
-   * instant multi-line jump. Wheel deltas accumulate into a pending line
-   * count (fractional — see _wheelScrollLinesFloat) and drain ~22% per
-   * animation frame with a one-line floor, so a single notch starts with a
-   * gentle step and glides to an exact landing; more notches mid-glide deepen
-   * the pending count, which reads as natural acceleration. A sub-line
-   * residual stays pending until further input pushes it past a whole line
-   * (that is what makes slow trackpad drags track the finger). Direction
-   * reversals cancel arithmetically. The pending amount is dropped when the
-   * active session changes mid-glide — leftover momentum must never scroll
-   * the tab the user just switched to.
+   * Apply local wheel travel once per frame at the input's own pace. Keep
+   * fractions for the next event, since xterm addresses its viewport by row.
+   * Momentum arrives in the wheel events; a second easing made the text lag
+   * behind the hand. Fractions belong to the session that received them.
    */
-  _smoothScrollBy(lines) {
+  _scrollLocalBy(lines) {
     if (!lines) return;
-    this._smoothScrollPending = (this._smoothScrollPending || 0) + lines;
-    this._smoothScrollSession = this.activeSessionId;
-    if (this._smoothScrollFrame) return;
+    const pending = this._localWheelSession === this.activeSessionId ? this._localWheelPending || 0 : 0;
+    this._localWheelPending = pending + lines;
+    this._localWheelSession = this.activeSessionId;
+    if (this._localWheelFrame) return;
     const step = () => {
-      this._smoothScrollFrame = null;
-      const pending = this._smoothScrollPending || 0;
+      this._localWheelFrame = null;
+      const pending = this._localWheelPending || 0;
       if (!pending) return;
-      if (this.activeSessionId !== this._smoothScrollSession) {
-        this._smoothScrollPending = 0;
+      if (this.activeSessionId !== this._localWheelSession) {
+        this._localWheelPending = 0;
         return;
       }
-      const move = window.CodemanTerminalInput.localScrollStep(pending);
+      const move = Math.trunc(pending);
       if (!move) return;
-      this._smoothScrollPending = pending - move;
+      this._localWheelPending = pending - move;
       this.terminal.scrollLines(move);
       this._maybeLoadMoreHistoryOnScroll(move);
-      if (Math.abs(this._smoothScrollPending) >= 1) this._smoothScrollFrame = requestAnimationFrame(step);
     };
-    this._smoothScrollFrame = requestAnimationFrame(step);
+    this._localWheelFrame = requestAnimationFrame(step);
   },
 
   /**

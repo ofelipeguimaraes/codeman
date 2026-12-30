@@ -922,19 +922,22 @@ describe('rows the tile pushed above the screen itself are not history', () => {
     expect(flushed(ws)).toEqual([{ t: 'i', d: PAGE_UP }]);
   });
 
-  it('scrolls through captured history locally in gradual steps', async () => {
+  it('follows pixel travel in local history at the terminal cell size', async () => {
     serveCapture(lines(60), 24);
     const { ws, term, mount } = await connectTile(makeApp({ 's-tile': { mode: 'codex' } }), { mode: 'codex' });
     expect(term.buffer.active.baseY).toBeGreaterThan(0);
 
-    const ev = wheel(-100);
+    const ev = wheel(-8);
     mount.fire('wheel', ev);
     expect(ev.preventDefault).toHaveBeenCalled();
+    vi.advanceTimersByTime(16);
     expect(term.scrolledLines).toEqual([]);
+    mount.fire('wheel', wheel(-8));
     vi.advanceTimersByTime(16);
     expect(term.scrolledLines).toEqual([-1]);
-    vi.advanceTimersByTime(48);
-    expect(term.scrolledLines).toEqual([-1, -1, -1, -1]);
+    mount.fire('wheel', wheel(-160));
+    vi.advanceTimersByTime(16);
+    expect(term.scrolledLines).toEqual([-1, -10]);
     expect(ws.inputFrames()).toEqual([]);
   });
 

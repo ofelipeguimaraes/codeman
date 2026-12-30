@@ -23,8 +23,8 @@
  *    wheel reports, while this xterm holds only replayed repaint frames, so
  *    the wheel goes to the CLI as reports at the pointer's cell in this pane,
  *    through the primary pane's forwarding gate and its encoding
- *    (sgrWheelReports). The local wheel path (_maybeScrollLocal) uses eased
- *    steps like the primary pane. Shift+wheel always requests local history.
+ *    (sgrWheelReports). The local wheel path (_maybeScrollLocal) applies the
+ *    event's travel like the primary pane. Shift+wheel requests local history.
  *  - Hollow-buffer paging (#555): a CLI that draws in place (opencode and codex
  *    on the alternate screen, Claude's repaint mode) leaves the xterm no
  *    scrollback, so the wheel pages the CLI's own transcript with
@@ -1182,7 +1182,7 @@
 
     // Shift+wheel explicitly requests local history, including when Windows
     // Chrome reports the wheel on its horizontal axis. A plain wheel uses the
-    // same eased steps as the primary pane when there are local rows to scroll.
+    // same cell dimensions as the primary pane when there are local rows to scroll.
     _maybeScrollLocal(ev) {
       if (this._destroyed || !this.terminal || !ev || ev.ctrlKey) return false;
       const input = global.CodemanTerminalInput;
@@ -1193,7 +1193,7 @@
       if (tracking && tracking !== 'none') return false;
       const buffer = this.terminal.buffer?.active;
       if (buffer?.type === 'alternate') return false;
-      const delta = input.wheelDeltaLines(ev, this.terminal.rows);
+      const delta = ev.shiftKey ? input.wheelDeltaLines(ev, this.terminal.rows) : input.localWheelLines(ev, this.terminal);
       if (!ev.shiftKey) {
         if (!buffer?.baseY || !delta || Math.abs(ev.deltaX || 0) > Math.abs(ev.deltaY || 0)) return false;
         this._localScrollPending += delta;
@@ -1201,12 +1201,11 @@
           const step = () => {
             this._localScrollFrame = null;
             if (this._destroyed || !this.terminal) return;
-            const move = input.localScrollStep(this._localScrollPending);
+            const move = Math.trunc(this._localScrollPending);
             if (!move) return;
             this._localScrollPending -= move;
             this.terminal.scrollLines(move);
             if (move < 0) this._maybeLoadMoreHistory();
-            if (Math.abs(this._localScrollPending) >= 1) this._localScrollFrame = requestAnimationFrame(step);
           };
           this._localScrollFrame = requestAnimationFrame(step);
         }
