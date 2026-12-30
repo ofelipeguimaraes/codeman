@@ -2605,7 +2605,6 @@ class CodemanApp {
     // silent wait that long is indistinguishable from a hung app.
     this._nextSseRetryAt = Date.now() + delay;
     this._updateConnectionLossUi();
-    void this._reloadIfSignedOut({ auto: true });
     this.sseReconnectTimeout = setTimeout(() => this.connectSSE(), delay);
     this._probeSseAuthFailure();
   }
@@ -2624,7 +2623,7 @@ class CodemanApp {
         : '/api/status';
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), SSE_AUTH_PROBE_TIMEOUT_MS);
-    fetch(statusUrl, { headers: { 'X-Requested-With': 'fetch' }, signal: controller.signal })
+    fetch(statusUrl, { cache: 'no-store', headers: { 'X-Requested-With': 'fetch' }, signal: controller.signal })
       .then((res) => {
         if (res && res.status === 401 && this._connectionStatus !== 'connected') {
           this._markSignedOut();
@@ -5828,7 +5827,6 @@ class CodemanApp {
     this.isOnline = navigator.onLine;
     this._lastOfflineUiKey = '';
     this._updateConnectionLossUi();
-    this._reloadIfSignedOut();
     this.connectSSE();
     // The terminal socket does not always come back on its own (planWsReconnect
     // 'give-up'), so the same button re-arms it. With the tile grid open the
@@ -5845,28 +5843,6 @@ class CodemanApp {
       this._lastOfflineUiKey = '';
       this._updateConnectionLossUi();
     }, 1500);
-  }
-
-  /** A sign-in that ended (sessions live in the server's memory, so a restart ends
-   *  them all) looks like an unreachable server to an EventSource. Every failed attempt
-   *  and Retry ask once and, on a 401, load the page again: its 401 body is the sign-in
-   *  page. Text not sent yet keeps the page here until the person presses Retry. */
-  async _reloadIfSignedOut({ auto = false } = {}) {
-    try {
-      const res = await fetch(CodemanBase.url('/api/status'), { cache: 'no-store' });
-      if (res.status !== 401) return;
-      if (auto && this._hasUnsentText()) return;
-      location.reload();
-    } catch {
-      // Unreachable: the reconnect loop owns that.
-    }
-  }
-
-  _hasUnsentText() {
-    if (this._localEchoOverlay?.pendingText) return true;
-    return [...document.querySelectorAll('textarea:not(.xterm-helper-textarea)')].some(
-      (field) => field.offsetParent !== null && field.value.trim() !== ''
-    );
   }
 
   /** "Show cached view": demote the blocking overlay to the banner for the rest
