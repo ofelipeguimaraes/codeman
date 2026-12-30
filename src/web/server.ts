@@ -43,7 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, mkdirSync, readFileSync, chmodSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import { execSync } from 'node:child_process';
-import { uptime as osUptime } from 'node:os';
+import { hostname, uptime as osUptime } from 'node:os';
 import {
   looksLikeHostReboot,
   newestPersistedActivity,
@@ -2351,12 +2351,13 @@ export class WebServer extends EventEmitter {
       );
     }
     const userPreferences = escapeScriptJson(JSON.stringify(readUserPreferences(stored, owner)));
+    const fileLinkHost = escapeScriptJson(JSON.stringify(hostname()));
     const preferenceMarker = '  <!-- Synchronous skin selection';
     const preferenceOwner = owner ? escapeScriptJson(JSON.stringify(owner)) : '';
     html = html.replace(
       preferenceMarker,
       () =>
-        `<script>window.__codemanUserPreferences=${userPreferences};</script>\n${
+        `<script>window.__codemanUserPreferences=${userPreferences};window.__codemanFileLinkHost=${fileLinkHost};</script>\n${
           preferenceOwner ? `<script>window.__codemanPreferenceOwner=${preferenceOwner};</script>\n` : ''
         }${preferenceMarker}`
     );

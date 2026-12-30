@@ -2683,18 +2683,24 @@ Object.assign(CodemanApp.prototype, {
     return {
       allowNonHttpProtocols: true,
       activate: (event, text) => {
-        this._noteTerminalLinkActivation?.(event);
         if (/^https?:\/\/[^\s\x00-\x1f]+$/i.test(text)) {
+          this._noteTerminalLinkActivation?.(event);
           if (window.confirm(`Open this link?\n\n${text}`)) this._openTerminalUrl(text);
           return;
         }
         const sessionId = getSessionId();
-        if (!sessionId || !/^file:\/\/(?:localhost)?\/(?!\/)/i.test(text)) return;
-        let path;
-        try { path = decodeURIComponent(new URL(text).pathname); } catch { return; }
-        if (/^\/(?!\/)[^\x00-\x1f]+$/.test(path) && window.confirm(`Open this file?\n\n${path}`)) {
-          this.openFilePreview(path, sessionId);
-        }
+        if (!sessionId || !/^file:\/\//i.test(text) || /[\x00-\x1f]/.test(text)) return;
+        let url;
+        try { url = new URL(text); } catch { return; }
+        const host = url.hostname.replace(/\.$/, '').toLowerCase();
+        const serverHost = window.__codemanFileLinkHost?.replace(/\.$/, '').toLowerCase();
+        // Only this server's filesystem is local. Let an unhandled label
+        // reach the transcript fallback instead of swallowing its click.
+        if (host && host !== serverHost) return;
+        const path = decodeFileLinkPath(url.pathname);
+        if (!/^\/(?!\/)[^\x00-\x1f]+$/.test(path) || path.includes('\\')) return;
+        this._noteTerminalLinkActivation?.(event);
+        if (window.confirm(`Open this file?\n\n${path}`)) this.openFilePreview(path, sessionId);
       },
     };
   },

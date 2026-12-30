@@ -3296,12 +3296,7 @@ class CodemanApp {
       if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) continue;
       // `#L42`, `?plain=1` and a `:42:7` suffix name a spot in the file, not the
       // file. The suffix is cut before decoding, so an encoded `%3A` stays a name.
-      let path = href.split('#')[0].split('?')[0].replace(/:\d+(?::\d+)?$/, '');
-      try {
-        path = decodeURIComponent(path);
-      } catch {
-        /* malformed escape: keep the path as written */
-      }
+      const path = decodeFileLinkPath(href.split('#')[0].split('?')[0]);
       // A bare `#fragment` (and every `.rv-path`, whose href is `#`) ends up empty.
       if (!path) continue;
       // rv-path-link keeps the label in the prose font (styles.css): it is a label,

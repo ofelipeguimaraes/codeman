@@ -12,6 +12,7 @@
 // All URLs here are synthetic (example.com); none come from real output.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { URL as NodeURL } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -549,6 +550,39 @@ describe('native OSC 8 terminal URLs', () => {
     }
     expect(open).toHaveBeenCalledTimes(1);
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('previews files on the Codeman host and leaves other hosts to the transcript fallback', () => {
+    const confirm = vi.fn(() => true);
+    const openFilePreview = vi.fn();
+    const noteActivation = vi.fn();
+    const context = vm.createContext({
+      console,
+      URL: NodeURL,
+      CodemanApp: class CodemanApp {},
+      document: { addEventListener: vi.fn() },
+      window: { addEventListener: vi.fn(), removeEventListener: vi.fn(), confirm, __codemanFileLinkHost: 'Codeman-Mac.local' },
+    });
+    vm.runInContext(`${CONSTANTS}\n${TERMINAL_UI}\nglobalThis.__proto = CodemanApp.prototype;`, context);
+    const proto = (context as unknown as {
+      __proto: { _terminalOsc8LinkHandler: (getSessionId: () => string) => { activate: (event: unknown, url: string) => void } };
+    }).__proto;
+    const handler = proto._terminalOsc8LinkHandler.call({ openFilePreview, _noteTerminalLinkActivation: noteActivation }, () => 'tile');
+    const event = { type: 'mouseup' };
+
+    handler.activate(event, 'file://codeman-mac.local/Volumes/docs/Conference%20notes.md');
+    handler.activate(event, 'file://CODEMAN-MAC.local/Volumes/docs/Email.txt:23:5');
+    handler.activate(event, 'file://localhost/Volumes/docs/Unusual%3A7.txt');
+    handler.activate(event, 'file://other-host.local/Volumes/docs/Other.txt');
+    handler.activate(event, 'file://codeman-mac.local/%2Fother-host.local/Volumes/docs/Other.txt');
+
+    expect(openFilePreview.mock.calls).toEqual([
+      ['/Volumes/docs/Conference notes.md', 'tile'],
+      ['/Volumes/docs/Email.txt', 'tile'],
+      ['/Volumes/docs/Unusual:7.txt', 'tile'],
+    ]);
+    expect(noteActivation).toHaveBeenCalledTimes(3);
+    expect(confirm).toHaveBeenCalledTimes(3);
   });
 });
 

@@ -345,7 +345,7 @@ describe('response viewer file-path linkifier', () => {
     // either leaves inert paths (no linkify) or dead links (no handler).
     expect(APP_SOURCE).toContain('this._linkifyFilePaths(renderedText)');
     expect(APP_SOURCE).toMatch(/closest\('a\.rv-path'\)/);
-    expect(APP_SOURCE).toMatch(/const sessionId = pathLink\.dataset\.sessionId \|\| this\.activeSessionId;/);
+    expect(APP_SOURCE).toMatch(/const sessionId = pathLink\.dataset\.sessionId \|\| body\.dataset\.sessionId \|\| this\.activeSessionId;/);
     // Only the linkifier's own links are resolved; a markdown document's rebased
     // links keep the path the rebase computed.
     expect(APP_SOURCE).toMatch(

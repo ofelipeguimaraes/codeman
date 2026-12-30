@@ -2710,6 +2710,16 @@ function folderLinkPath(candidate) {
   return /^\.?[^.]+$/.test(last) ? path : null;
 }
 
+function decodeFileLinkPath(value) {
+  // Strip a source location before decoding so an encoded colon stays in the filename.
+  const path = value.replace(/:\d+(?::\d+)?$/, '');
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 /**
  * Where a clicked path points, as the preview routes need it.
  *
