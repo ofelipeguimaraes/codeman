@@ -4815,6 +4815,20 @@ export class TmuxManager extends EventEmitter implements TerminalMultiplexer {
     }
   }
 
+  async capturePaneStatus(muxName: string): Promise<string | null> {
+    const target = resolveTmuxPaneTarget(muxName);
+    if (IS_TEST_MODE || !target) return null;
+    try {
+      const { stdout } = await execAsync(`${this.tmux()} capture-pane -p -t ${shellescape(target)}`, {
+        encoding: 'utf-8',
+        timeout: EXEC_TIMEOUT_MS,
+      });
+      return stdout;
+    } catch {
+      return null;
+    }
+  }
+
   capturePaneBuffer(muxName: string, paneTarget?: string, opts?: PaneCaptureOptions): string | null {
     const exec = this.captureRunner();
     if (!exec) return '';

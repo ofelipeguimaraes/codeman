@@ -467,4 +467,7 @@ export interface TerminalMultiplexer extends EventEmitter {
     paneTarget?: string,
     opts?: { styles?: boolean; historyLines?: number }
   ): string | null;
+
+  /** Read the visible pane for background status checks without blocking terminal I/O. */
+  capturePaneStatus?(muxName: string): Promise<string | null>;
 }

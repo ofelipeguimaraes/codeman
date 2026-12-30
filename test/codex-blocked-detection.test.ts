@@ -202,15 +202,19 @@ function feed(session: Session, data: string): void {
 }
 
 /**
- * What the pane shows, and how often the session has read it: every read is a synchronous
- * `tmux capture-pane` on the live server.
+ * What the pane shows, and how often the session has read it.
  */
 type FakeScreen = { text: string | null; captures?: number };
 
 /** A session whose mux answers captures from `screen.text` (null = unreadable). */
-function withFakePane(screen: FakeScreen, mode: SessionMode = 'codex'): Session {
+function withFakePane(
+  screen: FakeScreen,
+  mode: SessionMode = 'codex',
+  capturePaneStatus?: () => Promise<string | null>
+): Session {
   const mux = {
     isAvailable: () => true,
+    capturePaneStatus,
     capturePaneText: () => {
       screen.captures = (screen.captures ?? 0) + 1;
       return screen.text;
@@ -377,10 +381,33 @@ describe('Session.screenBlocked', () => {
     settle(session);
     vi.advanceTimersByTime(PANE_PROBE_MIN_INTERVAL_MS);
     screen.text = fixture('after-approve.txt'); // and not one byte of output, from here on
-    (session as unknown as { _probePaneWorking(): boolean | null })._probePaneWorking();
+    (session as unknown as { _withPaneWorking(apply: (working: boolean | null) => void): void })._withPaneWorking(
+      () => {}
+    );
     expect(session.screenBlocked).toBe(true);
     vi.advanceTimersByTime(BLOCKED_RECHECK_MS);
     expect(session.screenBlocked).toBe(false);
+  });
+
+  it('shares one asynchronous status capture between simultaneous callers', async () => {
+    let finishCapture: (value: string) => void = () => {};
+    const pending = new Promise<string>((resolve) => { finishCapture = resolve; });
+    const capture = vi.fn(() => pending);
+    const screen: FakeScreen = { text: null };
+    const session = withFakePane(screen, 'codex', capture);
+    const internals = session as unknown as { _withPaneWorking(apply: (working: boolean | null) => void): void };
+    const first = vi.fn();
+    const second = vi.fn();
+    internals._withPaneWorking(first);
+    internals._withPaneWorking(second);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(screen.captures).toBeUndefined();
+    expect(first).not.toHaveBeenCalled();
+    finishCapture(fixture('working.txt'));
+    await vi.waitFor(() => {
+      expect(first).toHaveBeenCalledWith(true);
+      expect(second).toHaveBeenCalledWith(true);
+    });
   });
 
   it('raises again for the next dialog after a clear', () => {

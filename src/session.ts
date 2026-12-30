@@ -638,6 +638,7 @@ export class Session extends EventEmitter {
   private _lastPaneProbeHasComposer = false;
   private _activityStreak: ActivityStreak | null = null; // Unbroken run of PTY repaints (working detection)
   private _lastPaneProbeAt = 0; // Throttle for the tmux screen probe
+  private _paneWorkingProbe: Promise<boolean | null> | null = null;
   private _lastPaneProbeWorking: boolean | null = null; // Its last verdict (null = could not read)
   private _lastPaneProbeTrustDialog = false; // Same capture showed the workspace-trust dialog (see _confirmIdle)
   /**
@@ -3841,8 +3842,10 @@ export class Session extends EventEmitter {
       // also produces a steady stream of repaints. The screen settles it, and only
       // an explicit "no working line" vetoes; a probe that cannot read the pane
       // (null) leaves the streak in charge.
-      if (!this._isWorking && isSustainedActivity(this._activityStreak) && this._probePaneWorking() !== false) {
-        this._markWorking();
+      if (!this._isWorking && !this._paneWorkingProbe && isSustainedActivity(this._activityStreak)) {
+        this._withPaneWorking((working) => {
+          if (working !== false && !this._isStopped) this._markWorking();
+        });
       }
     }
   }
@@ -3857,19 +3860,50 @@ export class Session extends EventEmitter {
    * Silence therefore proves nothing, and the rendered frame is the only cheap
    * source that is right in both directions.
    *
-   * Costs one `capture-pane`, floored at PANE_PROBE_MIN_INTERVAL_MS per session
-   * and only ever called at a transition, never on the output hot path.
+   * Shares one asynchronous `capture-pane` between the activity and idle
+   * detectors, floored at PANE_PROBE_MIN_INTERVAL_MS per session.
    *
-   * @returns true/false when the screen could be read, null when it could not
-   *   (no mux, capture failed, tests). Callers must treat null as "no evidence"
-   *   and fall back to their stream heuristics.
+   * The callback receives null when the screen could not be read. That means
+   * "no evidence" and callers fall back to their stream heuristics.
    */
-  private _probePaneWorking(): boolean | null {
-    if (!this._mux || !this._muxSession) return null;
+  private _withPaneWorking(apply: (working: boolean | null) => void): void {
+    const mux = this._mux;
+    const pane = this._muxSession;
+    const pty = this.ptyProcess;
+    if (!mux || !pane) {
+      apply(null);
+      return;
+    }
+    const isCurrent = () => !this._isStopped && this._muxSession === pane && this.ptyProcess === pty;
+    if (this._paneWorkingProbe) {
+      void this._paneWorkingProbe.then((working) => {
+        if (isCurrent()) apply(working);
+      });
+      return;
+    }
     const now = Date.now();
-    if (now - this._lastPaneProbeAt < PANE_PROBE_MIN_INTERVAL_MS) return this._lastPaneProbeWorking;
+    if (now - this._lastPaneProbeAt < PANE_PROBE_MIN_INTERVAL_MS) {
+      apply(this._lastPaneProbeWorking);
+      return;
+    }
     this._lastPaneProbeAt = now;
-    const text = this._mux.capturePaneText?.(this._muxSession.muxName) ?? null;
+    if (!mux.capturePaneStatus) {
+      apply(this._recordPaneWorking(mux.capturePaneText?.(pane.muxName) ?? null));
+      return;
+    }
+    const probe: Promise<boolean | null> = mux
+      .capturePaneStatus(pane.muxName)
+      .catch(() => null)
+      .then((text) => (isCurrent() && this._paneWorkingProbe === probe ? this._recordPaneWorking(text) : null));
+    this._paneWorkingProbe = probe;
+    void probe.then((working) => {
+      if (this._paneWorkingProbe !== probe) return;
+      this._paneWorkingProbe = null;
+      if (isCurrent()) apply(working);
+    });
+  }
+
+  private _recordPaneWorking(text: string | null): boolean | null {
     this._lastPaneProbeHasComposer =
       text?.includes(getCli(this.mode)?.capabilities.workDetect?.promptGlyph ?? '❯') ?? false;
     // A dialog the CLI is blocked on is not work, whatever else is on screen: codex's
@@ -3891,7 +3925,7 @@ export class Session extends EventEmitter {
       if (
         trustDialog &&
         !this._lastPaneProbeTrustDialog &&
-        now - this._interactiveStartedAt <= TRUST_DIALOG_WINDOW_MS
+        Date.now() - this._interactiveStartedAt <= TRUST_DIALOG_WINDOW_MS
       ) {
         console.log(`[Session] Holding idle while the workspace trust dialog is on screen: ${this.id}`);
       }
@@ -4200,7 +4234,7 @@ export class Session extends EventEmitter {
   /**
    * The regex matching this CLI's "a turn is running" status line.
    *
-   * Compiled once per session and cached: `_probePaneWorking` runs it against a whole
+   * Compiled once per session and cached: `_recordPaneWorking` runs it against a whole
    * pane capture on a timer, and the throttled text detector runs it against every
    * accumulated chunk. A CLI that declares no pattern falls back to Claude's, which is
    * the pattern every session used before the registry carried one.
@@ -4271,10 +4305,19 @@ export class Session extends EventEmitter {
     }
     // Quiet is necessary but NOT sufficient: a turn can go silent mid-tool-call.
     // Ask the screen before concluding, and keep asking on a slow cadence.
-    const paneWorking = this._probePaneWorking();
+    const activityAt = this._lastActivityAt;
+    this._withPaneWorking((paneWorking) => this._finishIdleConfirmation(paneWorking, activityAt));
+  }
+
+  private _finishIdleConfirmation(paneWorking: boolean | null, activityAt: number): void {
+    if (!this._awaitingIdleConfirmation || this._isStopped) return;
+    if (activityAt !== this._lastActivityAt) {
+      this.activityTimeout = setTimeout(() => this._confirmIdle(), IDLE_RECHECK_MS);
+      return;
+    }
     if (
       paneWorking === true ||
-      (paneWorking === null && this._mux?.capturePaneText && this._muxSession) ||
+      (paneWorking === null && (this._mux?.capturePaneStatus || this._mux?.capturePaneText) && this._muxSession) ||
       (this._idleConfirmationNeedsComposer && !this._lastPaneProbeHasComposer)
     ) {
       // An unreadable attached pane proves nothing. Retry instead of announcing
@@ -4774,6 +4817,8 @@ export class Session extends EventEmitter {
 
   private _resetBuffers(): void {
     this._status = 'busy';
+    this._lastPaneProbeAt = 0;
+    this._paneWorkingProbe = null;
     this._terminalBuffer.clear();
     this._textOutput.clear();
     this._errorBuffer = '';
