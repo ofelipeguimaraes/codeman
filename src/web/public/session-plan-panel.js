@@ -17,7 +17,7 @@ function findPlanPanel(terminal) {
   for (let row = terminal.rows - 1; row >= Math.floor(terminal.rows / 2); row--) {
     const line = buffer.getLine(base + row);
     if (!line?.translateToString(true, firstColumn).toLowerCase().includes('esc to close')) continue;
-    for (let start = firstColumn; start < terminal.cols;) {
+    for (let start = firstColumn; start < terminal.cols; ) {
       const color = background(line, start);
       let end = start + 1;
       while (end < terminal.cols && background(line, end) === color) end++;
@@ -85,8 +85,13 @@ Object.assign(CodemanApp.prototype, {
     const sessionId = this.activeSessionId;
     const terminal = this.terminal;
     const buffer = terminal?.buffer?.active;
-    const eligible = this.sessions?.get(sessionId)?.mode === 'claude' && !this._tilesOwnTerminal?.() &&
-      !this.activeWebviewId && !this._sessionSwitchMask && !this._isLoadingBuffer && window.innerWidth >= 1024;
+    const eligible =
+      this.sessions?.get(sessionId)?.mode === 'claude' &&
+      !this._tilesOwnTerminal?.() &&
+      !this.activeWebviewId &&
+      !this._sessionSwitchMask &&
+      !this._isLoadingBuffer &&
+      window.innerWidth >= 1024;
     const bounds = eligible ? findPlanPanel(terminal) : null;
     this._planPanel = bounds ? { ...bounds, sessionId } : null;
     const showing = !!bounds && !this._hiddenPlanPanels?.has(sessionId);
@@ -130,7 +135,14 @@ Object.assign(CodemanApp.prototype, {
     const text = rows.map((row) => buffer.getLine(bounds.base + row)?.translateToString(true, start, bounds.end));
     const footerCell = buffer.getLine(bounds.base + bounds.footer)?.getCell(bounds.start);
     const background = footerCell && this._readingPaneCellColor(footerCell, false);
-    const signature = JSON.stringify([sessionId, start, bounds.end, document.documentElement.dataset.skin, background, text]);
+    const signature = JSON.stringify([
+      sessionId,
+      start,
+      bounds.end,
+      document.documentElement.dataset.skin,
+      background,
+      text,
+    ]);
     if (this._planPanelText === signature) return;
     this._planPanelText = signature;
     panel.style.setProperty('--plan-surface', background || 'var(--bg-dark)');
@@ -141,15 +153,21 @@ Object.assign(CodemanApp.prototype, {
 
   _scrollPlanPanel(event) {
     const bounds = this._planPanel;
-    if (!bounds || bounds.sessionId !== this.activeSessionId || event.ctrlKey || event.shiftKey ||
-        Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    if (
+      !bounds ||
+      bounds.sessionId !== this.activeSessionId ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      Math.abs(event.deltaX) > Math.abs(event.deltaY)
+    )
+      return;
     event.preventDefault();
     const screen = this.terminal.element?.querySelector('.xterm-screen')?.getBoundingClientRect();
     if (!screen?.width) return;
     this.terminal.scrollToBottom();
     this._sendSyntheticSgrWheel(
-      screen.left + ((bounds.start + bounds.end) / 2) * screen.width / this.terminal.cols,
-      screen.top + (bounds.top + 1.5) * screen.height / this.terminal.rows,
+      screen.left + (((bounds.start + bounds.end) / 2) * screen.width) / this.terminal.cols,
+      screen.top + ((bounds.top + 1.5) * screen.height) / this.terminal.rows,
       this._wheelScrollLinesFloat(event)
     );
   },

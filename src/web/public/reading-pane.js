@@ -998,7 +998,8 @@ Object.assign(CodemanApp.prototype, {
         let bg = this._readingPaneCellColor(cell, false);
         if (cell.isInverse()) [fg, bg] = [bg || 'var(--rp-code-bg)', fg || 'var(--text)'];
         const decorations = [cell.isUnderline() && 'underline', cell.isStrikethrough?.() && 'line-through']
-          .filter(Boolean).join(' ');
+          .filter(Boolean)
+          .join(' ');
         const key = `${fg}|${bg}|${cell.isBold()}|${cell.isItalic()}|${cell.isDim()}|${decorations}`;
         if (!run || key !== runKey) {
           run = document.createElement('span');
