@@ -314,7 +314,9 @@ const CLAUDE: CliEntry = {
     echo: { policy: 'buffer', anchor: { kind: 'glyph', glyph: '❯', offset: 2 } },
     // Read by `_shouldForwardWheelToApp` (terminal-ui.js) through `window.__codemanWheelForward`;
     // forwarding also needs the server-published `cliMouseTracking` flag (#498).
-    wheelForward: { mode: 'version-gated', minVersion: '2.1.187' },
+    // 2.1.358 measured with both slow and accelerated gestures in the real
+    // fullscreen renderer. Claude still applies its own wheel-speed setting.
+    wheelForward: { mode: 'version-gated', minVersion: '2.1.187', proportionalMinVersion: '2.1.358' },
     // A repaint-mode Claude pane keeps no local history, so when the wheel is not
     // forwarded (older CLI, inline renderer, the local-scrollback opt-out) a scroll is
     // turned into PageUp/PageDown, which Claude pages its transcript on (#205).

@@ -346,7 +346,21 @@ describe('a fullscreen Claude tile forwards the wheel to the CLI as SGR reports'
     expect(flushed(ws).at(-1)).toEqual({ t: 'i', d: DOWN.repeat(2) });
   });
 
-  it('uses fractional native scrolling for a tracked Codex tile, never PageUp', async () => {
+  it('uses cell height for a current tracked Claude tile when the mux capture is unavailable', async () => {
+    const session = { mode: 'claude', cliVersion: '2.1.358', cliMouseTracking: true };
+    const { ws, mount } = await connectTile(makeApp({ 's-tile': session }), { mode: 'claude' });
+    fetchMock.mockClear();
+
+    mount.fire('wheel', wheel(-8, AT));
+    expect(ws.inputFrames()).toEqual([]);
+    mount.fire('wheel', wheel(-8, AT));
+    mount.fire('wheel', wheel(-160, AT));
+
+    expect(flushed(ws)).toEqual([{ t: 'i', d: UP }, { t: 'i', d: UP.repeat(10) }]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('uses fractional native scrolling for a tracked Codex tile with unknown version', async () => {
     const { ws, mount } = await connectTile(makeApp({ 's-tile': { mode: 'codex', cliMouseTracking: true } }), {
       mode: 'codex',
     });
@@ -354,10 +368,12 @@ describe('a fullscreen Claude tile forwards the wheel to the CLI as SGR reports'
     expect(flushed(ws)).toEqual([{ t: 'i', d: UP }]);
   });
 
-  it('scrolls an untracked fullscreen Codex tile one row or many according to wheel travel', async () => {
+  it.each([
+    { mode: 'codex', cliVersion: '0.180.0', cliMouseTracking: false },
+    { mode: 'claude', cliVersion: '2.1.358', cliMouseTracking: true },
+  ])('scrolls a confirmed fullscreen $mode tile directly through tmux', async (session) => {
     serveCapture(lines(10), 24, true);
-    const session = { mode: 'codex', cliVersion: '0.180.0' };
-    const { ws, mount } = await connectTile(makeApp({ 's-tile': session }), { mode: 'codex' });
+    const { ws, mount } = await connectTile(makeApp({ 's-tile': session }), { mode: session.mode });
     fetchMock.mockClear();
 
     mount.fire('wheel', wheel(-8, AT));

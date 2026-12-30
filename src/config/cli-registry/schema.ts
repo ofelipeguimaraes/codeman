@@ -337,6 +337,7 @@ const capabilitiesSchema = z
       .object({
         mode: z.enum(['never', 'version-gated', 'always']),
         minVersion: z.string().max(20).optional(),
+        proportionalMinVersion: z.string().max(20).optional(),
         untrackedAlternateMinVersion: z.string().max(20).optional(),
       })
       .strict(),

@@ -617,7 +617,9 @@ export interface CliCapabilities {
   /**
    * Forwarding the wheel to the CLI's own transcript. 'never' keeps local scrollback;
    * 'version-gated' forwards from `minVersion` on; 'always' forwards at any version. Either
-   * forwarding mode normally requires `cliMouseTracking`. `untrackedAlternateMinVersion`
+   * forwarding mode normally requires `cliMouseTracking`. `proportionalMinVersion`
+   * converts pixel travel at the terminal's cell height and carries fractional rows.
+   * `untrackedAlternateMinVersion` also enables proportional travel and
    * allows wheel reports with tracking off when tmux confirms an alternate-screen pane
    * and the local CLI version has been verified.
    * Read by the browser's gate (`_shouldForwardWheelToApp` in terminal-ui.js) through
@@ -636,6 +638,7 @@ export interface CliCapabilities {
   wheelForward: {
     mode: 'never' | 'version-gated' | 'always';
     minVersion?: string;
+    proportionalMinVersion?: string;
     untrackedAlternateMinVersion?: string;
   };
   /**

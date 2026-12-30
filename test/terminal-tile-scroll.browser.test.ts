@@ -420,25 +420,31 @@ describe('TerminalTile wheel paging in a real browser', () => {
         await fire(options);
       expect(await page.evaluate(() => (window as any).__primaryWheelProbe.sent.length)).toBe(0);
 
-      const cellHeight = await page.evaluate((id) => {
-        const a = (window as any).app;
-        a.sessions.set(id, { id, mode: 'codex', cliVersion: '0.180.0', cliMouseTracking: false });
-        a._notePaneHistory(id, { paneUsesAlternateScreen: true, paneHistoryLines: 0 });
-        a._wheelTickGesture = null;
-        return a.terminal._core._renderService.dimensions.css.cell.height as number;
-      }, id);
-      await fire({ deltaY: -cellHeight / 2 });
-      expect(await page.evaluate(() => (window as any).__primaryWheelProbe.sent.length)).toBe(0);
-      await fire({ deltaY: -cellHeight / 2 });
-      await fire({ deltaY: -9 * cellHeight });
-      await expect.poll(() => page.evaluate(() => (window as any).__primaryWheelProbe.sent)).toEqual([
-        [id, '\x1b[<64;1;1M'],
-        [id, '\x1b[<64;1;1M'.repeat(9)],
-      ]);
-      expect(await page.evaluate(() => (window as any).__primaryWheelProbe.deliveredViaMux)).toEqual([
-        '\x1b[<64;1;1M',
-        '\x1b[<64;1;1M'.repeat(9),
-      ]);
+      for (const session of [
+        { id, mode: 'codex', cliVersion: '0.180.0', cliMouseTracking: false },
+        { id, mode: 'claude', cliVersion: '2.1.358', cliMouseTracking: true },
+      ]) {
+        const cellHeight = await page.evaluate((session) => {
+          const a = (window as any).app;
+          a.sessions.set(session.id, session);
+          a._notePaneHistory(session.id, { paneUsesAlternateScreen: true, paneHistoryLines: 0 });
+          a._wheelTickGesture = null;
+          a._selectGeneration++;
+          const probe = (window as any).__primaryWheelProbe;
+          probe.sent.length = 0;
+          probe.deliveredViaMux.length = 0;
+          return a.terminal._core._renderService.dimensions.css.cell.height as number;
+        }, session);
+        await fire({ deltaY: -cellHeight / 2 });
+        expect(await page.evaluate(() => (window as any).__primaryWheelProbe.sent.length)).toBe(0);
+        await fire({ deltaY: -cellHeight / 2 });
+        await fire({ deltaY: -9 * cellHeight });
+        const reports = ['\x1b[<64;1;1M', '\x1b[<64;1;1M'.repeat(9)];
+        await expect.poll(() => page.evaluate(() => (window as any).__primaryWheelProbe.sent)).toEqual(
+          reports.map((report) => [id, report])
+        );
+        expect(await page.evaluate(() => (window as any).__primaryWheelProbe.deliveredViaMux)).toEqual(reports);
+      }
     } finally {
       await page.evaluate((id) => {
         const a = (window as any).app,

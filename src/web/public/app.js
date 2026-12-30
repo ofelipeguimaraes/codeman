@@ -4829,7 +4829,8 @@ class CodemanApp {
   _sendInputEphemeral(sessionId, input, useMux = false) {
     if (!sessionId || !input) return;
     // The attach client consumes mouse reports when tmux mouse mode is off.
-    // Only untracked fullscreen wheel reports use the direct pane input path.
+    // Proportional wheel reports for a local fullscreen pane go directly to
+    // the pane even if the CLI requested mouse tracking inside tmux.
     const sock = useMux ? null : this._inputSocketFor(sessionId);
     if (sock) {
       try {

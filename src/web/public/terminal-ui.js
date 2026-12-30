@@ -6546,22 +6546,33 @@ Object.assign(CodemanApp.prototype, {
 
   _usesProportionalWheel(sessionId) {
     const session = this.sessions?.get(sessionId);
-    const minimum = window.__codemanWheelForward?.[session?.mode]?.untrackedAlternateMinVersion;
+    const rule = window.__codemanWheelForward?.[session?.mode];
+    const minimum = rule?.proportionalMinVersion ?? rule?.untrackedAlternateMinVersion;
     return !!minimum && this._cliVersionAtLeast(session?.cliVersion, minimum);
   },
 
-  // A confirmed local fullscreen pane can accept a wheel report even when
-  // tmux mouse mode is off. Inline panes keep xterm's local history.
-  _canForwardUntrackedWheel(sessionId, alternate = this._alternateScreenPanes?.has(sessionId)) {
+  _isLocalMuxAlternateScreen(sessionId, alternate = this._alternateScreenPanes?.has(sessionId)) {
     const session = this.sessions?.get(sessionId);
-    return !!alternate && !session?.remote && !session?.docker && !session?.adopt && this._usesProportionalWheel(sessionId);
+    return !!alternate && !session?.remote && !session?.docker && !session?.adopt;
+  },
+
+  // A confirmed local fullscreen pane can accept a wheel report even when
+  // the CLI's mouse tracking is off. Inline panes keep xterm's local history.
+  _canForwardUntrackedWheel(sessionId, alternate) {
+    const session = this.sessions?.get(sessionId);
+    const minimum = window.__codemanWheelForward?.[session?.mode]?.untrackedAlternateMinVersion;
+    return (
+      !!minimum &&
+      this._isLocalMuxAlternateScreen(sessionId, alternate) &&
+      this._cliVersionAtLeast(session?.cliVersion, minimum)
+    );
   },
 
   _sendTerminalScroll(sessionId, data, alternate) {
     const useMux =
       data.startsWith('\x1b[<') &&
-      this.sessions?.get(sessionId)?.cliMouseTracking !== true &&
-      this._canForwardUntrackedWheel(sessionId, alternate);
+      this._usesProportionalWheel(sessionId) &&
+      this._isLocalMuxAlternateScreen(sessionId, alternate);
     this._sendInputEphemeral(sessionId, data, useMux);
   },
 
