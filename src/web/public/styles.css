@@ -21555,6 +21555,70 @@ html[data-session-list="sidebar"][data-sidebar="collapsed"] .btn-sidebar-toggle 
   height: 100%;
 }
 
+.tile-conversation {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  color: var(--text);
+}
+
+.tile-conversation[hidden],
+.tile-conversation form[hidden] {
+  display: none;
+}
+
+.tile-conversation-thread {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+}
+
+.tile-conversation-status {
+  padding: 0 12px 6px;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.tile-conversation form {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.tile-conversation textarea,
+.tile-conversation form button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text);
+  padding: 6px 8px;
+  font: inherit;
+}
+
+.tile-conversation textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+}
+
+.tile-conversation form button:disabled {
+  opacity: 0.5;
+}
+
+.tile-actions .tile-conversation-toggle {
+  width: auto;
+  padding-inline: 5px;
+  font-size: 0.75rem;
+}
+
 /* As .terminal-container's: xterm paints its viewport black, and the rows
    rarely fill the tile exactly, so without this every tile had a black band
    under its last row instead of the terminal background. */

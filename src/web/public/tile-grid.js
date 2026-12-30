@@ -406,6 +406,7 @@ Object.assign(CodemanApp.prototype, {
     // main terminal's snapshot of every tiled id (stale by then), so taking one
     // here (a 1000-line serialize and up to 256 KB of localStorage for a
     // non-shell session) only ever produced a copy that was thrown away.
+    grid.showConversations = !!(this._readingPaneVisible?.() || this._chatViewShowing?.());
     this._cleanupPreviousSession(focus, { skipSnapshot: wanted.includes(this.activeSessionId) });
     // A grid closed a moment ago may still be fading out over the stage.
     this._purgeTileGhosts();
@@ -1486,7 +1487,9 @@ Object.assign(CodemanApp.prototype, {
     // included (owner: best practice). A drag never ends in a click.
     el.addEventListener('pointerdown', (e) => {
       if (header.el.contains?.(e?.target)) return;
-      if (this._tileGrid?.has(sessionId)) this.selectSession(sessionId);
+      if (!this._tileGrid?.has(sessionId)) return;
+      if (e.target?.closest?.('.tile-conversation')) this._selectTiledSession(sessionId, { focus: false });
+      else this.selectSession(sessionId);
     });
     header.el.addEventListener('click', () => {
       if (this._tileGrid?.has(sessionId)) this.selectSession(sessionId);
@@ -1515,6 +1518,7 @@ Object.assign(CodemanApp.prototype, {
       // Its screen plays the terminal entrance once its first capture lands.
       screenOwed,
     });
+    this._mountTileConversation?.(sessionId, grid.tiles.get(sessionId), grid.showConversations);
     // Where it goes is the caller's (grid.cells).
     this._renderTileHeader(sessionId);
     return true;
@@ -2313,7 +2317,7 @@ Object.assign(CodemanApp.prototype, {
   _connectTile(sessionId) {
     const grid = this._tileGrid;
     const entry = grid?.tiles.get(sessionId);
-    if (!entry || entry.connected) return;
+    if (!entry || entry.connected || (entry.conversation && !entry.conversation.root.hidden)) return;
     entry.connected = true;
     entry.tile.connect().catch(() => {
       /* Best-effort, as the split's Pane B: live output arrives once the socket opens. */
@@ -2726,7 +2730,9 @@ Object.assign(CodemanApp.prototype, {
     this._noteFocusedTile(entry.tile);
     grid.focusOnConnect = null;
     if (options.focus !== false) {
-      if (entry.connected) entry.tile.terminal?.focus();
+      if (entry.conversation && !entry.conversation.root.hidden)
+        entry.conversation.input.focus({ preventScroll: true });
+      else if (entry.connected) entry.tile.terminal?.focus();
       else grid.focusOnConnect = sessionId;
     }
     this._persistTileGrid();

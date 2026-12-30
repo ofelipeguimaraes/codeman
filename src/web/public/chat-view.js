@@ -736,6 +736,7 @@ Object.assign(CodemanApp.prototype, {
   /** SSE `transcript:update`: new transcript lines for `data.sessionId`. */
   _onChatViewTranscriptUpdate(data) {
     this.onReadingPaneSessionEvent?.(data?.sessionId);
+    this._scheduleTileConversation?.(data?.sessionId);
     if (data?.sessionId && data.sessionId === this._chatView?.sessionId && this._chatViewShowing()) {
       this._chatViewReload();
     }
@@ -747,6 +748,7 @@ Object.assign(CodemanApp.prototype, {
    * stay hidden for it, so Stop never sends Esc into that turn.
    */
   onChatViewTurnEvent(sessionId, idle, keepAlive) {
+    this._scheduleTileConversation?.(sessionId);
     if (!this._chatViewTurnStarts) this._chatViewTurnStarts = new Map();
     if (!this._chatViewIdleSeen) this._chatViewIdleSeen = new Set();
     if (!this._chatViewKeepAliveTurns) this._chatViewKeepAliveTurns = new Set();
@@ -779,6 +781,7 @@ Object.assign(CodemanApp.prototype, {
 
   /** app.js updateTabAlertFromHooks(): a dialog appeared or was answered. */
   onChatViewHooksChanged(sessionId) {
+    this._scheduleTileConversation?.(sessionId);
     if (sessionId !== this._chatView?.sessionId || !this._chatViewShowing()) return;
     this._chatViewSyncDialog(sessionId);
     // Send follows the dialog: it stays off while the pane waits for an answer.
@@ -1137,11 +1140,6 @@ Object.assign(CodemanApp.prototype, {
       this.showToast?.(`Message too long to send (maximum ${limit.toLocaleString()} characters)`, 'error');
       return;
     }
-    if (!this._chatViewClientId) {
-      this._chatViewClientId = `chat-${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
-      this._chatViewSeq = 0;
-    }
-    const seq = ++this._chatViewSeq;
     view.sending.add(sessionId);
     // Show the prompt at once and empty the box; a failed send puts the text back.
     // The pending copy shows what goes to the pane: the payload without its submitting CR.
@@ -1152,35 +1150,9 @@ Object.assign(CodemanApp.prototype, {
     }
     this._chatViewDrafts().delete(sessionId);
     this._chatViewSyncComposer();
-    let sent = false;
-    let refusal = '';
-    try {
-      for (let attempt = 0; attempt < CHAT_VIEW_SEND_ATTEMPTS && !sent; attempt++) {
-        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, CHAT_VIEW_SEND_BACKOFF_MS * attempt));
-        // An attempt that hangs is aborted, which _api answers with null, so the loop retries it.
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), CHAT_VIEW_SEND_TIMEOUT_MS);
-        try {
-          const res = await this._api(`/api/sessions/${encodeURIComponent(sessionId)}/input`, {
-            method: 'POST',
-            body: { input: payload, useMux: true, clientId: this._chatViewClientId, seq },
-            signal: controller.signal,
-          });
-          if (res && res.ok) {
-            sent = true;
-          } else if (res && res.status >= 400 && res.status < 500) {
-            // Refused: the same request would be refused again.
-            const body = await res.json().catch(() => null);
-            refusal = body?.error || `HTTP ${res.status}`;
-            break;
-          }
-        } finally {
-          clearTimeout(timer);
-        }
-      }
-    } finally {
+    const { sent, refusal } = await this._postConversationPrompt(sessionId, payload).finally(() => {
       view.sending.delete(sessionId);
-    }
+    });
     if (sent) {
       pending.postedAt = Date.now();
       // The user's own prompt makes the running turn theirs, as the server's endKeepAliveTurn()
@@ -1222,6 +1194,52 @@ Object.assign(CodemanApp.prototype, {
       );
     }
     this._chatViewSyncComposer();
+  },
+
+  /** Submit one prompt through tmux with the same delivery identity on each retry. */
+  async _postConversationPrompt(sessionId, payload) {
+    const posting = (this._conversationPosts ||= new Set());
+    if (posting.has(sessionId)) return { sent: false, refusal: 'A message is already being sent.' };
+    posting.add(sessionId);
+    try {
+      return await this._tryConversationPrompt(sessionId, payload);
+    } finally {
+      posting.delete(sessionId);
+    }
+  },
+
+  async _tryConversationPrompt(sessionId, payload) {
+    if (!this._chatViewClientId) {
+      this._chatViewClientId = `chat-${Math.random().toString(36).slice(2, 12)}${Date.now().toString(36)}`;
+      this._chatViewSeq = 0;
+    }
+    const seq = ++this._chatViewSeq;
+    let sent = false;
+    let refusal = '';
+    for (let attempt = 0; attempt < CHAT_VIEW_SEND_ATTEMPTS && !sent; attempt++) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, CHAT_VIEW_SEND_BACKOFF_MS * attempt));
+      // An attempt that hangs is aborted, which _api answers with null, so the loop retries it.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), CHAT_VIEW_SEND_TIMEOUT_MS);
+      try {
+        const res = await this._api(`/api/sessions/${encodeURIComponent(sessionId)}/input`, {
+          method: 'POST',
+          body: { input: payload, useMux: true, clientId: this._chatViewClientId, seq },
+          signal: controller.signal,
+        });
+        if (res && res.ok) {
+          sent = true;
+        } else if (res && res.status >= 400 && res.status < 500) {
+          // Refused: the same request would be refused again.
+          const body = await res.json().catch(() => null);
+          refusal = body?.error || `HTTP ${res.status}`;
+          break;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return { sent, refusal };
   },
 
   /** Interrupt the running turn: Esc, the key Claude stops on. */

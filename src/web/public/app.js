@@ -3061,7 +3061,7 @@ class CodemanApp {
         // A path the linkifier found in prose may be relative: resolve it against
         // that session's working directory. A markdown document's own links
         // (rebased, no `linkified` mark) already are what the routes expect.
-        const sessionId = pathLink.dataset.sessionId || this.activeSessionId;
+        const sessionId = pathLink.dataset.sessionId || body.dataset.sessionId || this.activeSessionId;
         const target = pathLink.dataset.linkified ? this._resolveLinkedFilePath?.(filePath, sessionId) : filePath;
         if (filePath && pathLink.dataset.folder) this.openFolderGrid(target || filePath, sessionId);
         else if (filePath) this.openFilePreview(target || filePath, sessionId);

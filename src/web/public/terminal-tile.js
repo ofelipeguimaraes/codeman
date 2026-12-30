@@ -1135,6 +1135,7 @@
     // shell history pull.
     _installWheelListener() {
       this._onWheel = (ev) => {
+        if (ev.target?.closest?.('.tile-conversation')) return;
         if (this._maybeForwardWheelToCli(ev) || this._maybePageCliTranscript(ev) || this._maybeScrollLocalOnShift(ev)) {
           ev.preventDefault();
           ev.stopPropagation();
