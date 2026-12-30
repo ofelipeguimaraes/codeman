@@ -25,8 +25,8 @@ const { buildSpawnCommandFromRegistry, launchGatePasses } = await import('../src
 
 const SID = '00000000-0000-4000-8000-000000000000';
 
-function codexCommand(): string | undefined {
-  return buildSpawnCommandFromRegistry(getCli('codex')!, { mode: 'codex', sessionId: SID });
+function codexCommand(codexConfig?: { inlineScrollback: boolean; resumeSessionId?: string }): string | undefined {
+  return buildSpawnCommandFromRegistry(getCli('codex')!, { mode: 'codex', sessionId: SID, codexConfig });
 }
 
 describe('launch gates read the gated CLI version', () => {
@@ -50,6 +50,16 @@ describe('launch gates read the gated CLI version', () => {
   it('fails closed when the codex version is unknown', () => {
     versions.claude = '2.1.316';
     expect(codexCommand()).toBe('codex');
+  });
+
+  it('opts into local scrollback on the verified Codex version, including when resuming', () => {
+    const config = { inlineScrollback: true, resumeSessionId: SID };
+    expect(codexCommand(config)).toBe(`codex resume ${SID}`);
+    versions.codex = '0.179.0';
+    expect(codexCommand(config)).toBe(`codex --no-daemon resume ${SID}`);
+    versions.codex = '0.180.0';
+    expect(codexCommand(config)).toBe(`codex --no-daemon --no-alt-screen resume ${SID}`);
+    expect(codexCommand({ inlineScrollback: false })).toBe('codex --no-daemon');
   });
 
   it("still measures claude's gates on claude's version", () => {

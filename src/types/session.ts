@@ -540,6 +540,8 @@ export interface CodexConfig {
   networkAccess?: boolean;
   /** Enable Codex's decorative TUI animations. Disable to reduce remote terminal redraws. */
   animations?: boolean;
+  /** Keep the conversation in terminal scrollback where the CLI supports --no-alt-screen. */
+  inlineScrollback?: boolean;
   /** Browser rendering strategy for Codex sessions. Hybrid TUI is the only supported mode. */
   renderMode?: CodexRenderMode;
 }

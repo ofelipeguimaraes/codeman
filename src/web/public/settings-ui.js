@@ -773,6 +773,7 @@ Object.assign(CodemanApp.prototype, {
     document.getElementById('appSettingsCodexDangerouslyBypassApprovals').checked =
       settings.codexDangerouslyBypassApprovals ?? false;
     document.getElementById('appSettingsCodexNetworkAccess').checked = settings.codexNetworkAccess ?? false;
+    document.getElementById('appSettingsCodexInlineScrollback').checked = settings.codexInlineScrollback ?? false;
     document.getElementById('appSettingsCodexAnimations').checked =
       settings.codexAnimationsEnabled ?? false;
     document.getElementById('appSettingsCodexModel').value = settings.codexModel ?? '';
@@ -3508,6 +3509,7 @@ Object.assign(CodemanApp.prototype, {
       codexReasoningEffort: document.getElementById('appSettingsCodexReasoningEffort').value,
       codexDangerouslyBypassApprovals: document.getElementById('appSettingsCodexDangerouslyBypassApprovals').checked,
       codexNetworkAccess: document.getElementById('appSettingsCodexNetworkAccess').checked,
+      codexInlineScrollback: document.getElementById('appSettingsCodexInlineScrollback').checked,
       codexAnimationsEnabled: document.getElementById('appSettingsCodexAnimations').checked,
       // Claude Permissions settings
       agentTeamsEnabled: document.getElementById('appSettingsAgentTeams').checked,

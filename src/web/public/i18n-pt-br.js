@@ -1968,6 +1968,9 @@ window.CodemanPtBr = Object.freeze({
   'Schedule Type': 'Tipo de Programação',
   'Scheduled run completed!': 'Execução programada concluída!',
   Scheduling: 'Agendamento',
+  'Scroll Codex history locally': 'Rolagem local no histórico do Codex',
+  'Scroll through the transcript in the terminal. Applies when starting or resuming a session on this server with Codex CLI 0.180.0 or later.':
+    'Percorra a conversa pelo histórico do terminal. Vale ao iniciar ou retomar uma sessão neste servidor com o Codex CLI 0.180.0 ou mais recente.',
   'Scroll local history (when mouse passthrough is active)':
     'Role o histórico local (quando a passagem do mouse estiver ativa)',
   'Scrolling & rendering': 'Rolagem e renderização',

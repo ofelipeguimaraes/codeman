@@ -534,6 +534,7 @@ const capabilitiesSchema = z
           'codexModel',
           'codexReasoningEffort',
           'codexNetworkAccess',
+          'codexInlineScrollback',
         ] as const satisfies readonly LaunchDefaultSettingKey[])
       )
       .refine((v) => Object.keys(v).length >= 1 && Object.keys(v).length <= 8, 'launchDefaults takes 1 to 8 params')

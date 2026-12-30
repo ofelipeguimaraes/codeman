@@ -1,8 +1,7 @@
 /**
  * @fileoverview Launch-time defaults from synced App Settings, driven by registry data.
  *
- * A CLI entry declares `capabilities.launchDefaults` (launch param -> settings key; today
- * only codex: `model`, `reasoningEffort` and `networkAccess`), and
+ * A CLI entry declares `capabilities.launchDefaults` (launch param -> settings key), and
  * `applyLaunchDefaults()` fills those settings into the entry's `launch.legacyConfigField`
  * object, setting ONLY the fields the caller left unset. Persisted values are re-validated
  * with `SettingsUpdateSchema`, so a hand-edited settings.json can never smuggle an

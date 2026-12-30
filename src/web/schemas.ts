@@ -404,6 +404,7 @@ const CodexConfigSchema = z
     dangerouslyBypassApprovals: z.boolean().optional(),
     networkAccess: z.boolean().optional(),
     animations: z.boolean().optional(),
+    inlineScrollback: z.boolean().optional(),
     renderMode: z
       .enum(['scrollback', 'hybrid'])
       .optional()
@@ -1820,6 +1821,7 @@ export const SettingsUpdateSchema = z
     codexDangerouslyBypassApprovals: z.boolean().optional(),
     codexNetworkAccess: z.boolean().optional(),
     codexAnimationsEnabled: z.boolean().optional(),
+    codexInlineScrollback: z.boolean().optional(),
     // Terminal history and retention
     terminalScrollbackLines: z
       .number()

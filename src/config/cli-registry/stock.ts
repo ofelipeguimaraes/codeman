@@ -658,6 +658,7 @@ const CODEX: CliEntry = {
       bypassApprovals: { type: 'bool' },
       networkAccess: { type: 'bool' },
       animations: { type: 'bool' },
+      inlineScrollback: { type: 'bool' },
       // `model-plain-colon`, not `model`: the custom-model feature forces the selected id
       // onto this param (`launchModel: '{modelId}'` below), and Ollama-style ids carry a
       // `:` (`qwen3:32b`). A leading alphanumeric still keeps `--yolo` from riding a flag.
@@ -704,6 +705,12 @@ const CODEX: CliEntry = {
           },
           { flag: '--config', value: 'tui.animations=true', when: { param: 'animations', is: true } },
           { flag: '--config', value: 'tui.animations=false', when: { param: 'animations', is: false } },
+          // Inline Codex writes the transcript to tmux history. The browser can then
+          // scroll it locally even when the CLI's fullscreen mouse tracking is off.
+          {
+            flag: '--no-alt-screen',
+            when: { allOf: [{ param: 'inlineScrollback', is: true }, { capabilityGate: 'noAltScreenFlag' }] },
+          },
           { flag: '--model', valueFrom: 'model', when: { param: 'model', state: 'set' } },
           // One literal per level: an argv token cannot splice a value into a literal, and
           // `model_reasoning_effort=<level>` is a single `--config` value. The enum above is
@@ -882,6 +889,7 @@ const CODEX: CliEntry = {
       model: 'codexModel',
       reasoningEffort: 'codexReasoningEffort',
       networkAccess: 'codexNetworkAccess',
+      inlineScrollback: 'codexInlineScrollback',
     },
     // Two columns, like claude's, measured on a live 0.154.0 answer: the `•`/`›`/`⚠`
     // markers sit in the gutter, prose continuations sit at 2, and a nested YAML block
@@ -919,6 +927,7 @@ const CODEX: CliEntry = {
     // `--no-daemon` above. Evaluated against codex's OWN version (resolveSessionCliVersion).
     gates: {
       noDaemonFlag: { minVersion: '0.162.0', failClosed: true },
+      noAltScreenFlag: { minVersion: '0.180.0', failClosed: true },
     },
     mcpConfig: {
       path: '.codex/config.toml',

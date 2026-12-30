@@ -109,6 +109,14 @@ describe('Codex launch defaults', () => {
   });
 
   for (const url of ['/api/sessions', '/api/quick-start']) {
+    it(`applies the Codex terminal history preference at ${url}`, async () => {
+      await writeFile(SETTINGS_PATH, JSON.stringify({ codexInlineScrollback: true }));
+      expect(await createdConfig(url)).toMatchObject({ inlineScrollback: true });
+      expect(await createdConfig(url, { codexConfig: { inlineScrollback: false } })).toMatchObject({
+        inlineScrollback: false,
+      });
+    });
+
     it(`records Allow network access on a codex session created at ${url}`, async () => {
       await writeFile(SETTINGS_PATH, JSON.stringify({ codexNetworkAccess: true }));
       expect(await createdConfig(url)).toMatchObject({ networkAccess: true });
@@ -127,6 +135,7 @@ describe('Codex launch defaults', () => {
       model: 'codexModel',
       reasoningEffort: 'codexReasoningEffort',
       networkAccess: 'codexNetworkAccess',
+      inlineScrollback: 'codexInlineScrollback',
     });
     for (const entry of STOCK_CLIS) {
       if ((entry.id as string) === 'codex') continue;
