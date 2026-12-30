@@ -248,7 +248,7 @@
         allowTransparency: true,
         allowProposedApi: true,
         // OSC 8 hyperlinks open through the primary pane's opener (terminal-ui.js).
-        linkHandler: global.app?._terminalOsc8LinkHandler?.(),
+        linkHandler: global.app?._terminalOsc8LinkHandler?.(() => this.sessionId),
       });
 
       this.fitAddon = new FitAddon.FitAddon();

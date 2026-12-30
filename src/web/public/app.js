@@ -3496,6 +3496,26 @@ class CodemanApp {
     return match;
   }
 
+  _findConversationTerminalLink(messages, label) {
+    let target = null;
+    for (const message of messages) {
+      if (message.role !== 'assistant' || typeof message.text !== 'string' || !message.text.includes(label)) continue;
+      const rendered = document.createElement('template');
+      rendered.innerHTML = this._renderMarkdown(message.text, { localFileLinks: true });
+      this._linkifyFilePaths(rendered.content);
+      for (const link of rendered.content.querySelectorAll('a')) {
+        if (link.textContent.trim() !== label) continue;
+        const href = link.getAttribute('href') || '';
+        const choice = link.dataset.path
+          ? { type: link.dataset.folder ? 'folder' : 'file', value: link.dataset.path }
+          : /^https?:\/\/[^\s\x00-\x1f]+$/i.test(href) ? { type: 'url', value: href } : null;
+        if (!choice || (target && (choice.type !== target.type || choice.value !== target.value))) return null;
+        target = choice;
+      }
+    }
+    return target;
+  }
+
   _openResponseFile(path, sessionId) {
     const discard = 'Discard unsaved changes?';
     if (this.filePreviewEdit?.dirty && !confirm(window.codemanT?.(discard) || discard)) return;

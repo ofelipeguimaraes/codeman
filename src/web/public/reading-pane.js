@@ -369,7 +369,7 @@ Object.assign(CodemanApp.prototype, {
       const pending = (Array.isArray(data.pending) ? data.pending : []).filter(
         (q) => typeof q === 'string' && q.trim()
       );
-      this._readingPaneRawLast = { sessionId, messages };
+      this._readingPaneRawLast = { sessionId, messages, lastSubmitAt: this.sessions?.get(sessionId)?.lastSubmitAt };
       this._renderReadingPane(sessionId, this._readingPaneAfterReset(sessionId, messages), pending);
     } catch (err) {
       console.warn('[ReadingPane] read failed:', err);

@@ -2434,7 +2434,8 @@ Object.assign(CodemanApp.prototype, {
               text: url,
               range: { start: coordAt(from), end: pieces.length === 1 ? coordAt(to) : coordAt(to - 1) },
               decorations: { pointerCursor: true, underline: true },
-              activate() {
+              activate(event) {
+                self._noteTerminalLinkActivation?.(event);
                 self._openTerminalUrl(url);
               },
               hover() {
@@ -2544,7 +2545,8 @@ Object.assign(CodemanApp.prototype, {
               pointerCursor: true,
               underline: true,
             },
-            activate(_event, text) {
+            activate(event, text) {
+              self._noteTerminalLinkActivation?.(event);
               return activateFilePath(text, folder);
             },
             hover() {
@@ -2611,7 +2613,8 @@ Object.assign(CodemanApp.prototype, {
                 text: hit.path,
                 range: { start: { x: seg.startCol + 1, y: seg.row + 1 }, end: { x: seg.endCol, y: seg.row + 1 } },
                 decorations: { pointerCursor: true, underline: true },
-                activate() {
+                activate(event) {
+                  self._noteTerminalLinkActivation?.(event);
                   activateFilePath(hit.path);
                 },
                 hover() {
@@ -2664,16 +2667,31 @@ Object.assign(CodemanApp.prototype, {
   /**
    * xterm's handler for OSC 8 hyperlinks (a program's own `ESC ]8;;url` links),
    * which take precedence over the text link provider. Routed through the same
-   * opener after confirming the real target (the label may hide it), and only
-   * for web URLs: any other scheme a program sends is ignored.
+   * opener after confirming the real target (the label may hide it). A local
+   * file URI uses Codeman's guarded file viewer on the session host.
    */
-  _terminalOsc8LinkHandler() {
+  _terminalOsc8LinkHandler(getSessionId = () => this.activeSessionId) {
     return {
-      activate: (_event, text) => {
-        if (!/^https?:\/\/[^\s\x00-\x1f]+$/i.test(text)) return;
-        if (window.confirm(`Open this link?\n\n${text}`)) this._openTerminalUrl(text);
+      allowNonHttpProtocols: true,
+      activate: (event, text) => {
+        this._noteTerminalLinkActivation?.(event);
+        if (/^https?:\/\/[^\s\x00-\x1f]+$/i.test(text)) {
+          if (window.confirm(`Open this link?\n\n${text}`)) this._openTerminalUrl(text);
+          return;
+        }
+        const sessionId = getSessionId();
+        if (!sessionId || !/^file:\/\/(?:localhost)?\/(?!\/)/i.test(text)) return;
+        let path;
+        try { path = decodeURIComponent(new URL(text).pathname); } catch { return; }
+        if (/^\/(?!\/)[^\x00-\x1f]+$/.test(path) && window.confirm(`Open this file?\n\n${path}`)) {
+          this.openFilePreview(path, sessionId);
+        }
       },
     };
+  },
+
+  _noteTerminalLinkActivation(event) {
+    if (event?.type === 'mouseup') this._terminalLinkActivation = { x: event.clientX, y: event.clientY, stamp: event.timeStamp };
   },
 
   /** Open a URL clicked in a terminal (text link or OSC 8). */
@@ -6753,7 +6771,7 @@ Object.assign(CodemanApp.prototype, {
     }
   },
 
-  _codexTerminalLinkLabel(terminal, clientX, clientY) {
+  _codexTerminalLinkLabel(terminal, clientX, clientY, includeSidebar = true) {
     const pos = this._clientPointToCell(clientX, clientY, terminal);
     const buffer = terminal.buffer?.active;
     if (!pos || !buffer) return null;
@@ -6765,7 +6783,7 @@ Object.assign(CodemanApp.prototype, {
     const sidebar = codexSidebarFileRow(terminal, row - 1);
     if (sidebar && col > sidebar.divider) {
       // A sidebar tab click is taken only with the Codex files setting on; off, it reaches Codex.
-      if (!this._codexFilePreviewsEnabled?.()) return null;
+      if (!includeSidebar || !this._codexFilePreviewsEnabled?.()) return null;
       const entry = sidebar.entries.find(({ start, end }) => col >= start && col < end);
       return entry ? { ...entry, row, sidebar: true } : null;
     }
@@ -6822,6 +6840,35 @@ Object.assign(CodemanApp.prototype, {
     else forward();
   },
 
+  async _openConversationTerminalLink(terminal, sessionId, point, clicked, stillCurrent, forward) {
+    let destination = null;
+    try {
+      const cached = this._readingPaneRawLast;
+      const session = this.sessions?.get(sessionId);
+      const messages = session?.status === 'idle' && cached?.sessionId === sessionId &&
+        cached.lastSubmitAt === session.lastSubmitAt && cached.messages.length
+        ? cached.messages : await this._codexResponseMessages(sessionId);
+      if (messages && stillCurrent()) destination = this._findConversationTerminalLink(messages, clicked.label);
+    } catch {
+      // An unavailable transcript leaves the CLI in control of the click.
+    }
+    if (!stillCurrent()) return;
+    const current = this._codexTerminalLinkLabel(terminal, point.clientX, point.clientY, false);
+    if (!current || current.label !== clicked.label || current.row !== clicked.row ||
+        current.start !== clicked.start || current.end !== clicked.end) return;
+    if (!destination) {
+      forward();
+      return;
+    }
+    if (!window.confirm(`Open this link?\n\n${destination.value}`)) return;
+    if (destination.type === 'url') this._openTerminalUrl(destination.value);
+    else {
+      const path = this._resolveLinkedFilePath(destination.value, sessionId);
+      if (destination.type === 'folder') this.openFolderGrid(path, sessionId);
+      else this.openFilePreview(path, sessionId);
+    }
+  },
+
   // Desktop counterpart of the touchend tap branch: hand-encode an SGR report
   // for a plain left-click when the server strips mouse DECSETs (see
   // _shouldReportMouseToCli). With the Codex files setting on, in a session whose
@@ -6852,11 +6899,26 @@ Object.assign(CodemanApp.prototype, {
     const mode = terminal.modes?.mouseTrackingMode;
     if (mode && mode !== 'none') return;
     if (terminal.hasSelection?.()) return;
-    if (target.linkHovered ?? this._linkHovered) return; // link provider hover/leave callbacks (registerFilePathLinkProvider)
     if (performance.now() <= (this._trustedTapMouseSuppressUntil || 0)) return;
     if (!ev.target?.closest?.('.xterm-screen')) return;
     const sessionId = target.sessionId || this.activeSessionId;
     const { clientX, clientY } = ev;
+    const activation = this._terminalLinkActivation;
+    this._terminalLinkActivation = null;
+    if (activation?.x === clientX && activation.y === clientY &&
+        ev.timeStamp - activation.stamp >= 0 && ev.timeStamp - activation.stamp < 100) return;
+
+    // A terminal exposed by switching out of Conversation can receive a click
+    // before xterm has populated its mouse-hover link. Resolve at the clicked
+    // cell as well, leaving editable prompt text to the CLI.
+    if (terminal === this.terminal && !this._tapIsOnCaretLine(clientX, clientY)) {
+      const link = this._terminalLinkAtPoint(clientX, clientY);
+      if (link) {
+        link.activate(ev, link.text);
+        return;
+      }
+    }
+    if (target.linkHovered ?? this._linkHovered) return;
     const forward = () => {
       if (this._shouldReportMouseToCli(sessionId)) this._sendSyntheticSgrTap(clientX, clientY, target);
     };
@@ -6865,10 +6927,11 @@ Object.assign(CodemanApp.prototype, {
     this._codexTerminalLinkClicks.set(terminal, click);
     // Behind the Codex files setting (owner decision for 1.52.1): off, every click goes on to
     // Codex as before, an underlined label in the pane included.
-    const link =
-      this._codexFilePreviewsEnabled?.() &&
-      this._supportsCodexResponseFiles?.(sessionId) &&
-      this._codexTerminalLinkLabel(terminal, clientX, clientY);
+    const codexFiles = this._codexFilePreviewsEnabled?.() && this._supportsCodexResponseFiles?.(sessionId);
+    const conversationLinks = terminal === this.terminal && this._readingPaneSkin?.() &&
+      this.sessions?.get(sessionId)?.mode !== 'shell' && !this._tapIsOnCaretLine(clientX, clientY);
+    const link = (codexFiles || conversationLinks) &&
+      this._codexTerminalLinkLabel(terminal, clientX, clientY, Boolean(codexFiles));
     if (!link) {
       forward();
       return;
@@ -6880,7 +6943,8 @@ Object.assign(CodemanApp.prototype, {
       this._codexTerminalLinkClicks.get(terminal) === click &&
       !terminal.hasSelection?.() &&
       (target.sessionId ? terminal.element?.isConnected : this.activeSessionId === sessionId && this.terminal === terminal);
-    void this._openCodexTerminalResponseFile(terminal, sessionId, { clientX, clientY }, link, stillCurrent, forward)
+    const open = conversationLinks && !link.sidebar ? this._openConversationTerminalLink : this._openCodexTerminalResponseFile;
+    void open.call(this, terminal, sessionId, { clientX, clientY }, link, stillCurrent, forward)
       .catch((error) => console.error('Unable to open Codex terminal response file:', error));
   },
 
