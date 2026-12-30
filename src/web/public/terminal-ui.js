@@ -1564,7 +1564,8 @@ Object.assign(CodemanApp.prototype, {
     this._predictiveEcho?.setPredictWhen((terminal) => {
       const sessionId = this.activeSessionId;
       const hooks = this.pendingHooks?.get(sessionId);
-      if (this._isLoadingBuffer || hooks?.has('permission_prompt') || hooks?.has('elicitation_dialog')) return false;
+      if (this._isLoadingBuffer || this._terminalWriteInFlight || this.pendingWrites?.length ||
+          this.flickerFilterActive || hooks?.has('permission_prompt') || hooks?.has('elicitation_dialog')) return false;
       const input = window.CodemanTerminalInput;
       const mode = this.sessions.get(sessionId)?.mode;
       if (mode === 'claude') return input.isClaudeComposerRow(terminal);

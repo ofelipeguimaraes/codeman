@@ -215,8 +215,10 @@ export class PredictiveEchoAddon implements XtermAddon {
       if (this._outstanding.length === 0) {
         this._anchor = { row: buf.cursorY, col: buf.cursorX };
         this._cursorOffRowSince = null;
+        this._container.hidden = false;
       }
       const anchor = this._anchor!;
+      if (buf.cursorY !== anchor.row) return false;
       const last = this._outstanding[this._outstanding.length - 1];
       const offset = last ? last.offsetCells + last.width : 0;
       const col = anchor.col + offset;
@@ -339,10 +341,11 @@ export class PredictiveEchoAddon implements XtermAddon {
     const anchor = this._anchor!;
     const now = performance.now();
 
-    // Off-row grace: transient cursor excursions (repaints park the cursor
-    // elsewhere mid-frame) are tolerated; a sustained move means the composer
-    // relocated or the user navigated, so predictions are stale.
-    if (buf.cursorY !== anchor.row) {
+    // Keep the records briefly through a redraw, but never show their glyphs
+    // on the old row once the authoritative cursor has moved away.
+    const offRow = buf.cursorY !== anchor.row;
+    if (this._container && this._container.hidden !== offRow) this._container.hidden = offRow;
+    if (offRow) {
       this._cursorOffRowSince ??= now;
       if (now - this._cursorOffRowSince > this._options.cursorGraceMs) {
         this.clearPredictions();

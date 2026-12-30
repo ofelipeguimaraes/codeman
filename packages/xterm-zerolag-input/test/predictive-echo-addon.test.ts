@@ -230,12 +230,24 @@ describe('PredictiveEchoAddon', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('cursor off anchor row within grace keeps predictions; sustained off-row drops all', async () => {
+  it('hides predictions off the cursor row and drops them after the redraw grace period', async () => {
     addon.predictChar('a');
+    const overlay = spansOf(mock)[0].parentElement!;
     mock.setCursor(0, 5);
     mock.fireWriteParsed();
     await flushMicrotasks();
     expect(addon.state.outstanding).toBe(1); // transient excursion tolerated
+    expect(overlay.hidden).toBe(true);
+    expect(addon.predictChar('b')).toBe(false);
+
+    mock.setCursor(2, 0);
+    mock.fireWriteParsed();
+    await flushMicrotasks();
+    expect(overlay.hidden).toBe(false);
+
+    mock.setCursor(0, 5);
+    mock.fireWriteParsed();
+    await flushMicrotasks();
 
     vi.advanceTimersByTime(200); // > cursorGraceMs (150)
     mock.fireWriteParsed();
